@@ -1485,8 +1485,6 @@ pub(crate) fn host_builtin(b: Bi, a: &[Value]) -> Option<R<Value>> {
     if ISPK.load(Ordering::SeqCst) {
         if let Some(r) = ispk_hook(b) { return Some(r); }
     }
-    #[cfg(feature = "fltk-src")]
-    if crate::native_ui::active() { if let Some(r) = crate::native_ui::builtin(b, a) { return Some(r); } }
     use Value::*;
     Some(Ok(match (b, a) {
             (Bi::Random, [Int(n)]) => Int(rng_next(*n)),

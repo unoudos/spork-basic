@@ -28,7 +28,6 @@
 Necesitas Rust (`cargo`).
 
 - `crea.cmd`: compila y copia `spk.exe` y `spkw.exe` a `C:\spork`.
-- `crea_fltk.cmd`: compila la variante con ventana nativa FLTK y la copia como `C:\spork\spk-fltk.exe`.
 
 `spkw` es lo mismo que `spk` pero sin consola, para abrir apps de ventana.
 
@@ -64,7 +63,6 @@ No hace falta `main`: las instrucciones sueltas se ejecutan de arriba abajo. Tam
 
 Opciones:
 
-- `--fltk`: ventana con controles FLTK en lugar de WebView (necesita `spk-fltk`). Va antes del `.sb`: `spk-fltk run --fltk programa.sb`.
 - `--devtools`: abre las herramientas de desarrollo en las ventanas WebView.
 
 Los argumentos que pongas detrás del `.sb` llegan al programa (`os.args()`).
@@ -892,7 +890,7 @@ Al empezar: relleno blanco, borde negro, grosor 1. Las coordenadas son enteros.
 
 `ui` tiene las mismas funciones de estilo y comparte el estilo con `draw`. En `ui`, las figuras **sin color** usan el estilo (`ui.rect(x, y, w, h)`, `ui.circle(x, y, radio)`, `ui.line(x1, y1, x2, y2)`, `ui.ellipse(x, y, w, h)`) y **con color** siguen como siempre. Ojo: `ui.circle` recibe el radio y `draw.circle` el diámetro, como en p5.js.
 
-El ejemplo completo está en `example/ui/dibujo_p5.sb`. Con la ventana nativa FLTK (`--fltk`) también se dibujan, sin transparencia.
+El ejemplo completo está en `example/ui/dibujo_p5.sb`.
 
 ### Fotos, música y vídeos
 
@@ -913,7 +911,7 @@ while true { ui.wait(50) }
 - En `ispk`: `ui.open("foto.jpg")` o `.abrir C:\fotos\foto.jpg`.
 - Las rutas valen tal cual, junto al programa o en `assets/`.
 - Fotos: png, jpg, gif, webp, bmp, svg. Música: mp3, wav, ogg, opus, m4a, aac, flac. Vídeo: mp4, m4v, webm, ogv, mov, mkv. Que un vídeo se vea depende de los códecs de la ventana (H.264 y VP8/VP9 suelen ir).
-- En `#@html` las rutas son las de la página: los archivos de `assets/`, `img/`, `sound/` y `snd/` se copian; el resto hay que copiarlo a mano. No están en `--fltk`.
+- En `#@html` las rutas son las de la página: los archivos de `assets/`, `img/`, `sound/` y `snd/` se copian; el resto hay que copiarlo a mano.
 
 ### Cámara y micrófono
 
@@ -932,7 +930,7 @@ while true {
 - `ui.mic(x, y, ancho, alto)` dibuja una barra con el volumen; `ui.value(id)` lo da de 0 a 100.
 - `ui.camera_stop(id)` y `ui.mic_stop(id)` los apagan.
 - La primera vez puede salir un aviso pidiendo permiso. En una página web hace falta `https` o `localhost`.
-- No están en `--fltk` ni graban: solo ven y miden.
+- No graban: solo ven y miden.
 
 **Tu propio vúmetro.** `ui.mic` pinta una barra verde: cada 80 ms mide el volumen del micrófono y la ensancha. Si quieres otro dibujo, esconde esa barra y pinta con `ui.value(mic)`:
 
@@ -965,7 +963,7 @@ while true {
 
 ### Tamaño de la ventana y modo SVG
 
-En `spk run`, HTML, `.htv` y Kotlin (no en `--fltk`). Todos usan el mismo motor de ventana (`ts/ui_web.js`):
+En `spk run`, HTML, `.htv` y Kotlin. Todos usan el mismo motor de ventana (`ts/ui_web.js`):
 
 - Al estirar la ventana abierta con spk o Kotlin, todo crece sin deformarse. En un navegador normal no se agranda; solo se encoge si no cabe.
 - Con `col`, `row` o `grid` no se agranda: la ventana se adapta, como se explica en «Diseño automático».
@@ -983,7 +981,7 @@ ui.window("Málaga Clima", 420, 440, svg)
 window "Málaga Clima" 420 440 svg
 ```
 
-El programa no cambia: las mismas funciones de dibujo sirven. Úsalo en pantallas de aplicación; en juegos con muchos elementos es más rápido el lienzo (sin `svg`). En `--fltk` se ignora.
+El programa no cambia: las mismas funciones de dibujo sirven. Úsalo en pantallas de aplicación; en juegos con muchos elementos es más rápido el lienzo (sin `svg`).
 
 ### Tipo de letra y texto centrado
 
@@ -1006,7 +1004,7 @@ while true {
 
 - `ui.font(nombre)` cambia la letra del texto que se dibuje a partir de ahí y la de los controles. Si el equipo no tiene esa letra, se usa la monoespaciada. `ui.font("")` vuelve a la normal.
 - `ui.text_center(y, texto, tam, color)` centra la línea a lo ancho de la ventana, con cualquier letra.
-- `ui.font` y `ui.text_center` funcionan en la ventana normal, HTML y Kotlin; no en `--fltk`.
+- `ui.font` y `ui.text_center` funcionan en la ventana normal, HTML y Kotlin.
 
 ### Columna automática (sin `x`, `y`)
 
@@ -1038,7 +1036,7 @@ Entre `ui.stack(separación)` y `ui.stack_end()` los elementos se apilan en el o
 | `add_space(alto)` | un hueco |
 | `add(control)` | un control ya creado (créalo fuera del bucle, con `x` e `y` a 0) |
 
-Si la columna es más alta que la ventana, lo de abajo se corta: no hay desplazamiento. Funciona en la ventana normal, HTML y Kotlin; no en `--fltk`.
+Si la columna es más alta que la ventana, lo de abajo se corta: no hay desplazamiento. Funciona en la ventana normal, HTML y Kotlin.
 
 ### Controles
 
@@ -1102,10 +1100,6 @@ ui.web("assets/juego/index.html", "Mi juego", 800, 450)
   nada. Sirve esa carpeta (HTTP) y reenvía mensajes por salas en `/ws` (WebSocket, mismo protocolo que `servidor.ts` de Spk3d). Devuelve
   `"IP:puerto"`, o `""` si el puerto está ocupado. Cualquiera en esa red puede conectarse mientras la app esté abierta.
 - No está en `#@kt` (PC) ni en `#@kt-and compose`: dan un error al generar.
-
-### Ventana nativa (FLTK)
-
-Con `spk-fltk run --fltk programa.sb` se usan controles nativos: menos memoria y sin WebView. De momento **no** tiene sonido, ni `web`/`js`, ni el diseño automático.
 
 ### Android con Jetpack Compose (experimental)
 
@@ -1263,15 +1257,15 @@ Kotlin, HTML, HTV y HTX escriben en su propia carpeta junto al `.sb` (`programa_
 
 No todo está disponible en todos los destinos:
 
-| Función | Ventana normal (`spk run`) | HTML | Kotlin | `--fltk` |
-|---|---|---|---|---|
-| `ui.font`, `ui.text_center` | sí | sí | sí | todavía no |
-| `ui.stack` (columna automática) | sí | sí | sí | no |
-| `center` en `ui.window` | sí | no | no | no |
-| `json` | sí | sí, menos `read` y `write` | sí | sí |
-| `xml` | sí | sí, menos `read`, `write`, `encode` y `pretty` | sí | sí |
-| HTTP de `net` | sí | solo `get` y `download` | sí | sí |
-| Modo `svg` de `ui.window` | sí | sí | sí | se ignora |
+| Función | Ventana normal (`spk run`) | HTML | Kotlin |
+|---|---|---|---|
+| `ui.font`, `ui.text_center` | sí | sí | sí |
+| `ui.stack` (columna automática) | sí | sí | sí |
+| `center` en `ui.window` | sí | no | no |
+| `json` | sí | sí, menos `read` y `write` | sí |
+| `xml` | sí | sí, menos `read`, `write`, `encode` y `pretty` | sí |
+| HTTP de `net` | sí | solo `get` y `download` | sí |
+| Modo `svg` de `ui.window` | sí | sí | sí |
 
 `#@ts` y `#@js` se ejecutan en la consola: no abren ventana.
 

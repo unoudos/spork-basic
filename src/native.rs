@@ -597,8 +597,6 @@ pub fn call(idx: usize, a: &[Value]) -> Result<Value, String> {
         ("ui.pixels", [Int(id), Int(x), Int(y), Int(w), Int(h), Int(k), Int(row), px]) => {
             if *w <= 0 || *h <= 0 || *w > 4096 || *h > 4096 { return Err("ui.pixels: ancho y alto deben estar entre 1 y 4096".into()); }
             let rgb = bytes_clamped(px)?;
-            #[cfg(feature = "fltk-src")]
-            if crate::native_ui::active() { crate::native_ui::pixels(*id, *x, *y, *w, *h, *k, *row, &rgb); return Ok(Unit); }
             crate::interp::push_draw(format!("['pixels',{},{},{},{},{},{},{},'{}']", id, x, y, w, h, k, row, base64(&rgb)));
             Unit
         }

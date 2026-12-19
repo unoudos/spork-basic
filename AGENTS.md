@@ -27,9 +27,10 @@ No tocar: `src/backup/`, `src/old-backup-no-tocar/`, `_to_delete/`, `target/`.
 
 - Compilación única: `crea.cmd` (`cargo build --release`) y copia `spk.exe` y `spkw.exe` a `C:\spork` (falla si están en uso: cierra antes lite-editor y las ventanas de spk). Ya no hay `rapido.cmd` ni `target\rapido`.
 - `crea.cmd`: versión final.
-- `crea_fltk.cmd` (FLTK): ventana nativa experimental.
 
-`.cargo/config.toml` hace que se use el `spkui` local de `../spork/spkui`. No lo borres ni lo sobrescribas.
+`spkui` se toma de GitHub por etiqueta (`tag` en `Cargo.toml`). Para probar el `spkui` local sin tocar nada:
+`cargo build --release --config 'patch."https://github.com/unoudos/spkui".spkui.path="../spork/spkui"'`.
+`.cargo/config.toml` solo enlaza el runtime de C dentro del `.exe`; no lo borres.
 
 ## Probar
 

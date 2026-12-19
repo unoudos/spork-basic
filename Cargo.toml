@@ -7,10 +7,6 @@ edition = "2021"
 default = ["jit", "gui", "hw"]
 hw = ["dep:ureq", "dep:serialport", "dep:tungstenite", "dep:cpal", "dep:symphonia", "dep:rfd"]
 gui = ["dep:spkui"]
-# ventana nativa experimental sin WebView, con FLTK (`spk run --fltk`): crea_fltk.cmd
-# `fltk` usa las librerías de FLTK ya compiladas; `fltk-src` compila FLTK desde su código (CMake + C++).
-fltk = ["fltk-src", "spkui-fltk/bundled"]
-fltk-src = ["dep:spkui-fltk"]
 jit = ["dep:cranelift", "dep:cranelift-module", "dep:cranelift-jit", "dep:cranelift-native"]
 
 [dependencies]
@@ -20,7 +16,6 @@ cranelift-jit = { version = "=0.125.3", optional = true }
 cranelift-native = { version = "=0.125.3", optional = true }
 spkui = { git = "https://github.com/unoudos/spkui", tag = "v0.4.0-beta.2", optional = true }
 serde_json = "1"
-spkui-fltk = { path = "spkui-fltk", default-features = false, optional = true }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 ureq = { version = "2", default-features = false, features = ["tls", "native-certs"], optional = true }
 regex = "1"

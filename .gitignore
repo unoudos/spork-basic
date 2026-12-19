@@ -9,5 +9,3 @@
 *.jar
 *.pdb
 
-# copia local de spkui-fltk (su Cargo.lock y target propios no se usan)
-/spkui-fltk/target/

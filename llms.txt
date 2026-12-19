@@ -97,7 +97,7 @@ while true {
 }
 ```
 
-Temas: `ui.theme("light")` / `ui.theme("dark")`; acentos de color `ui.theme("verde" | "azul" | "ambar" | "azulado")` (`"estandar"` lo quita; `"primary:#rrggbb"` para uno propio). No vale en `--fltk`.
+Temas: `ui.theme("light")` / `ui.theme("dark")`; acentos de color `ui.theme("verde" | "azul" | "ambar" | "azulado")` (`"estandar"` lo quita; `"primary:#rrggbb"` para uno propio).
 
 ## Dibujo al estilo p5.js
 

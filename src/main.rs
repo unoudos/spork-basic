@@ -2,8 +2,6 @@ mod ast;
 mod checker;
 mod sugar;
 mod vector;
-#[cfg(feature = "fltk-src")]
-mod native_ui;
 mod gui;
 mod interp;
 mod lexer;
@@ -670,17 +668,6 @@ fn main() {
     let packed: Option<String> = None;
     let args: Vec<String> = match &packed { Some(e) => { let mut a = vec![e.clone()]; a.extend(args); a } _ => args };
 
-    // `--fltk` (o `--native`) (antes del archivo) o SPK_NATIVE=1: ventana nativa experimental (FLTK) en vez del WebView
-    let mut args = args;
-    let flag = args.iter().take(3).position(|a| a == "--fltk" || a == "--native").filter(|&i| args[..i].iter().all(|a| !a.to_lowercase().ends_with(".sb")));
-    if let Some(i) = flag { args.remove(i); }
-    if flag.is_some() || std::env::var("SPK_NATIVE").is_ok_and(|v| v == "1") {
-        #[cfg(feature = "fltk-src")]
-        native_ui::enable();
-        #[cfg(not(feature = "fltk-src"))]
-        { eprintln!("Este spk no incluye la ventana nativa: compílalo con `cargo build --release --features fltk` (crea_fltk.cmd)"); exit(2); }
-    }
-
     // spk [run|check|interp] archivo.sb [argumentos del programa...]
     // `ispk` = `spk ispk [archivo.sb]` (o `spk` sin nada): modo interactivo
     let ispk = !cfg!(target_arch = "wasm32") && (args.is_empty() || args[0] == "ispk");
@@ -841,11 +828,6 @@ fn main() {
     loop {
         match rx.try_recv() {
             Ok(req) => {
-                #[cfg(feature = "fltk-src")]
-                if native_ui::active() && req.html.is_none() {
-                    if let Err(e) = native_ui::run(&req.title, req.w, req.h) { eprintln!("Error abriendo la ventana: {}", e); exit(1); }
-                    exit(0);
-                }
                 let opts = crate::gui::Options {
                     title: req.title.clone(),
                     width: req.w as u32,

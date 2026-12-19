@@ -75,7 +75,7 @@ mod imp {
         })
     }
 
-    // ---- reproducción (para la ventana nativa --fltk, que no tiene sonido propio) ----
+    // ---- reproducción de WAV y tonos ----
     thread_local! { static SALIDA: RefCell<Option<cpal::Stream>> = const { RefCell::new(None) }; }
 
     fn sale<T>(dev: &cpal::Device, cfg: &cpal::StreamConfig, datos: Vec<f32>, rate: f64, repite: bool, vol: f32) -> Result<cpal::Stream, String>
@@ -177,7 +177,7 @@ pub fn call(name: &str, a: &[Value]) -> Result<Value, String> {
     }
 }
 
-/// Sonido de la ventana nativa (`--fltk`): WAV, un solo sonido a la vez.
+/// Reproduce un WAV, un solo sonido a la vez.
 #[allow(dead_code)]
 pub fn play_wav(ruta: &std::path::Path, repite: bool, volumen: f32) -> Result<(), String> {
     #[cfg(feature = "hw")]
