@@ -52,6 +52,9 @@ window.__setTheme = function(name) {
         e.setAttribute('data-theme', name === 'light' ? 'light' : 'dark');
       }
     };
+window.__setAccent = function(n) {
+  for (const h of [document.documentElement, document.body]) { h.style.removeProperty('--sz-primary'); if (n && n !== 'estandar') h.setAttribute('data-accent', n); else h.removeAttribute('data-accent'); }
+};
 document.documentElement.classList.add('sz-dark');
 (function () {
   let pending = null;

@@ -1,0 +1,33 @@
+// Temas: claro/oscuro y colores de acento (spork.css).
+//   ui.theme("light") o ui.theme("dark")                    -> aspecto
+//   ui.theme("verde" | "azul" | "ambar" | "azulado")         -> color de acento
+//   ui.theme("estandar")                                     -> el de siempre
+import ui
+
+ui.window("Temas", 420, 300)
+ui.theme("dark")
+
+let t_luz = ui.button(16, 16, 120, 34, "Claro / oscuro")
+let b_est = ui.button(16, 70, 90, 34, "Estándar")
+let b_ver = ui.button(112, 70, 90, 34, "Verde")
+let b_azu = ui.button(208, 70, 90, 34, "Azul")
+let b_amb = ui.button(304, 70, 90, 34, "Ámbar")
+let b_aza = ui.button(16, 112, 90, 34, "Azulado")
+let sl = ui.slider(16, 170, 300, 26, 0, 100, 60)
+let sw = ui.checkbox(16, 210, 200, 24, "Una casilla")
+let msg = ui.label(16, 250, 380, 24, "Tema: oscuro")
+
+var oscuro = true
+while true {
+    if ui.clicked(t_luz) {
+        oscuro = !oscuro
+        if oscuro { ui.theme("dark") ui.set_text(msg, "Tema: oscuro") }
+        else { ui.theme("light") ui.set_text(msg, "Tema: claro") }
+    }
+    if ui.clicked(b_est) { ui.theme("estandar") }
+    if ui.clicked(b_ver) { ui.theme("verde") }
+    if ui.clicked(b_azu) { ui.theme("azul") }
+    if ui.clicked(b_amb) { ui.theme("ambar") }
+    if ui.clicked(b_aza) { ui.theme("azulado") }
+    ui.wait(30)
+}

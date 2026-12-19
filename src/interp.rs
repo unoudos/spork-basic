@@ -748,6 +748,9 @@ function getImg(url) {
         e.setAttribute('data-theme', name === 'light' ? 'light' : 'dark');
       }
     };
+    window.__setAccent = function(n) {
+      for (const h of [document.documentElement, document.body]) { h.style.removeProperty('--sz-primary'); if (n && n !== 'estandar') h.setAttribute('data-accent', n); else h.removeAttribute('data-accent'); }
+    };
     document.documentElement.classList.add('sz-dark');
     window.__uiSet = function(id, prop, v) {
       const el = document.getElementById('ctrl_' + id);
@@ -1580,6 +1583,8 @@ pub(crate) fn host_builtin(b: Bi, a: &[Value]) -> Option<R<Value>> {
                 Str(rs(text.as_str()))
             }
                         (Bi::UiTheme, [Str(n)]) if &**n == "center" => { eval_ui("__setCenter()".to_string()); Unit }
+                        // color de acento por nombre (spork.css): verde, azul, ambar, azulado; "estandar" lo quita
+                        (Bi::UiTheme, [Str(n)]) if matches!(n.as_str(), "verde" | "azul" | "ambar" | "azulado" | "estandar") => { eval_ui(format!("__setAccent('{}')", n)); Unit }
                         (Bi::UiTheme, [Str(n)]) if n.starts_with("primary:") => {
                             // color de acento de los botones (--sz-primary): "primary:#4caf50"
                             let c: String = n[8..].chars().filter(|c| c.is_ascii_alphanumeric() || "#(),. %-".contains(*c)).collect();

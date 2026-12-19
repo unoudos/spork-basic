@@ -47,6 +47,24 @@ global var [int] c_mute = [0, 0]
 global var [int] l_nom = [0, 0]
 global var [int] l_info = [0, 0]
 global var int b_play = 0
+global var int b_tema = 0
+global var bool oscuro = true
+global var int b_paleta = 0
+// temas de color de spork.css: ui.theme("verde" | "azul" | "ambar" | "azulado") pone el acento (claro y oscuro)
+// t_fcla es el fondo claro de cada uno, para lo que se dibuja con ui.clear
+global var int tema = 0
+global var [string] t_nom = ["Verde", "Azul", "Ámbar", "Azulado"]
+global var [string] t_id = ["verde", "azul", "ambar", "azulado"]
+global var [string] t_fcla = ["#f4f5f7", "#f4f6fb", "#f6f4ee", "#f1f6f4"]
+global var string cFondo = "#121212"
+global var string cTexto = "#ffffff"
+global var string cSub = "#8b8f9c"
+global var string cHint = "#6a6e7c"
+global var string cRegla = "#1c1d24"
+global var string cTick = "#6a6e7c"
+global var string cBorde = "#2a2c35"
+// colores de la onda (r g b): fondo, marca propia, marca propia cada 4 tiempos, marca de la otra pista
+global var [int] pl = [13, 14, 17, 70, 74, 86, 120, 124, 140, 40, 42, 50]
 global var int b_stop = 0
 global var int b_ini = 0
 global var int b_zin = 0
@@ -239,12 +257,12 @@ fn dibuja(int d) {
             }
         }
         for y in 0..LH {
-            var r = 13
-            var g = 14
-            var bb = 17
+            var r = pl[0]
+            var g = pl[1]
+            var bb = pl[2]
             if h >= 0 && y >= mid - h && y <= mid + h { r = cr g = cg bb = cb }
-            else if marca[x] > 0 { r = 70 g = 74 bb = 86 if marca[x] == 2 { r = 120 g = 124 bb = 140 } }
-            else if marca2[x] > 0 { r = 40 g = 42 bb = 50 }
+            else if marca[x] > 0 { r = pl[3] g = pl[4] bb = pl[5] if marca[x] == 2 { r = pl[6] g = pl[7] bb = pl[8] } }
+            else if marca2[x] > 0 { r = pl[9] g = pl[10] bb = pl[11] }
             if x == phx { r = 255 g = 59 bb = 59 }
             lane[(y * LW + x) * 3] = r
             lane[(y * LW + x) * 3 + 1] = g
@@ -262,12 +280,12 @@ fn regla() {
     let pasos = [0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 120.0, 300.0, 600.0]
     var st = 600.0
     for p in pasos { if p * pxs >= 80.0 && st == 600.0 { st = p } }
-    ui.rect(LX, RY, LW, 20, "#1c1d24")
+    ui.rect(LX, RY, LW, 20, cRegla)
     var t = math.ceil(vs / st) * st
     while t < vs + float(LW) / pxs {
         let x = LX + int((t - vs) * pxs)
-        ui.line(x, RY + 12, x, RY + 20, "#6a6e7c")
-        ui.text_size(x + 3, RY + 12, fmt(t), 10, "#8b8f9c")
+        ui.line(x, RY + 12, x, RY + 20, cTick)
+        ui.text_size(x + 3, RY + 12, fmt(t), 10, cSub)
         t += st
     }
 }
@@ -280,11 +298,57 @@ fn estilo_botones() {
     }
 }
 
+// colores según el tema (oscuro / claro)
+fn paleta() {
+    if oscuro {
+        cFondo = "#121212" cTexto = "#ffffff" cSub = "#8b8f9c" cHint = "#6a6e7c"
+        cRegla = "#1c1d24" cTick = "#6a6e7c" cBorde = "#2a2c35"
+        pl = [13, 14, 17, 70, 74, 86, 120, 124, 140, 40, 42, 50]
+    } else {
+        cFondo = t_fcla[tema] cTexto = "#1b1c22" cSub = "#5b6070" cHint = "#7a7f8e"
+        cRegla = "#e3e5ea" cTick = "#8a8f9e" cBorde = "#c9ccd6"
+        pl = [238, 240, 244, 200, 204, 214, 150, 154, 168, 224, 226, 232]
+    }
+}
+
+// todo lo que se pinta (no son controles): fondo, títulos y marcos
+fn fondo() {
+    ui.clear(cFondo)
+    ui.text_size(30, 30, "Spork Mix", 20, cTexto)
+    ui.text_size(760, 30, "A", 14, "#3fb6ff")
+    ui.text_size(868, 30, "B", 14, "#ff9a3c")
+    for d in 0..2 {
+        var yb = 76
+        var nom = "A"
+        if d == 1 { yb = 244 nom = "B" }
+        ui.text_size(30, yb + 16, nom, 18, cTexto)
+        ui.text_size(30, yb + 44, "Tempo", 12, cSub)
+        ui.text_size(310, yb + 44, "Vol", 12, cSub)
+    }
+    ui.text_size(30, 430, "Arrastra una onda para alinearla · clic en la onda o la regla mueve el cursor · Igualar iguala tempo y fase a la otra pista", 12, cHint)
+    ui.rect(LX - 2, AY - 2, LW + 4, LH + 4, cBorde)
+    ui.rect(LX - 2, BY - 2, LW + 4, LH + 4, cBorde)
+}
+
+// aplica el tema actual (claro/oscuro + acento) y repinta todo
+fn aplica_tema() {
+    paleta()
+    if oscuro { ui.theme("dark") ui.set_text(b_tema, "☀") } else { ui.theme("light") ui.set_text(b_tema, "☾") }
+    ui.theme(t_id[tema])
+    ui.set_text(b_paleta, t_nom[tema])
+    fondo()
+    regla()
+    dibuja(0)
+    dibuja(1)
+}
+// botón ☀/☾: claro ↔ oscuro
+fn cambia_tema() { oscuro = !oscuro aplica_tema() }
+// botón con el nombre: siguiente tema de color
+fn sig_tema() { tema = (tema + 1) % 4 aplica_tema() }
+
 // ---- construcción de la ventana ----
 ui.window("Spork Mix (spk)", 1000, 450)
-ui.clear("#121212")
-ui.theme("primary:#4caf50")
-ui.text_size(30, 30, "Spork Mix", 20, "#ffffff")
+ui.theme(t_id[tema])
 b_ini = ui.button(180, 8, 40, 30, "⏮")
 b_play = ui.button(224, 8, 56, 30, "▶")
 b_stop = ui.button(284, 8, 40, 30, "⏹")
@@ -294,33 +358,29 @@ b_zin = ui.button(510, 8, 36, 30, "+")
 b_fit = ui.button(550, 8, 90, 30, "Ver todo")
 b_izq = ui.button(646, 8, 36, 30, "◀")
 b_der = ui.button(686, 8, 36, 30, "▶")
-ui.text_size(760, 30, "A", 14, "#3fb6ff")
-s_cf = ui.slider(778, 10, 140, 26, 0, 100, 50)
-ui.text_size(926, 30, "B", 14, "#ff9a3c")
-let rot = ["A", "B"]
+b_tema = ui.button(888, 8, 36, 30, "☀")
+b_paleta = ui.button(928, 8, 64, 30, "Verde")
+s_cf = ui.slider(776, 10, 86, 26, 0, 100, 50)
 for d in 0..2 {
     var yb = 76
     if d == 1 { yb = 244 }
-    ui.text_size(30, yb + 16, rot[d], 18, "#ffffff")
     b_carga[d] = ui.button(54, yb, 84, 28, "Cargar…")
     l_nom[d] = ui.label(146, yb + 4, 260, 22, "— sin pista —")
     l_info[d] = ui.label(410, yb + 4, 330, 22, "")
     b_mitad[d] = ui.button(744, yb, 34, 28, "÷2")
     b_doble[d] = ui.button(780, yb, 34, 28, "×2")
     b_sync[d] = ui.button(840, yb, 120, 28, "Igualar")
-    ui.text_size(30, yb + 44, "Tempo", 12, "#8b8f9c")
     s_rate[d] = ui.slider(76, yb + 30, 190, 22, 840, 1160, 1000)
     b_cero[d] = ui.button(272, yb + 28, 26, 26, "0")
-    ui.text_size(310, yb + 44, "Vol", 12, "#8b8f9c")
     s_vol[d] = ui.slider(336, yb + 30, 120, 22, 0, 120, 100)
     c_mute[d] = ui.checkbox(470, yb + 30, 70, 22, "Mute")
     b_fase[d] = ui.button(840, yb + 28, 120, 26, "Solo fase")
 }
-ui.text_size(30, 430, "Arrastra una onda para alinearla · clic en la onda o la regla mueve el cursor · Igualar iguala tempo y fase a la otra pista", 12, "#6a6e7c")
 for i in 0..LW * LH * 3 { push(lane, 0) }
-ui.rect(LX - 2, AY - 2, LW + 4, LH + 4, "#2a2c35")
-ui.rect(LX - 2, BY - 2, LW + 4, LH + 4, "#2a2c35")
+fondo()
 estilo_botones()
+ui.prop(b_tema, "variant", "outlined")
+ui.prop(b_paleta, "variant", "outlined")
 regla()
 dibuja(0)
 dibuja(1)
@@ -347,6 +407,8 @@ loop {
     if ui.clicked(b_play) { play() }
     if ui.clicked(b_stop) { if pausada == 0 { play() } seek(0.0) }
     if ui.clicked(b_ini) { seek(0.0) }
+    if ui.clicked(b_tema) { cambia_tema() }
+    if ui.clicked(b_paleta) { sig_tema() }
     if ui.clicked(b_zin) { zoom(1.5) }
     if ui.clicked(b_zout) { zoom(1.0 / 1.5) }
     if ui.clicked(b_fit) { pxs = max(2.0, float(LW) / total() * 0.98) vs = 0.0 dirty = true }

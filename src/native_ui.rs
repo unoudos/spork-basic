@@ -93,6 +93,7 @@ pub fn builtin(b: Bi, a: &[Value]) -> Option<Result<Value, String>> {
         (Bi::UiClicked, [Int(id)]) => Bool(ui::take_click(*id)),
         (Bi::UiTheme, [Str(n)]) if &**n == "center" => { eprintln!("Aviso (--fltk): window(...) center todavía no está; se ve sin centrar"); Unit }
         (Bi::UiTheme, [Str(n)]) if &**n == "svg" => Unit,
+        (Bi::UiTheme, [Str(n)]) if matches!(n.as_str(), "verde" | "azul" | "ambar" | "azulado" | "estandar") => { eprintln!("Aviso (--fltk): los colores de acento todavía no están; se ve con el estándar"); Unit }
         (Bi::UiTheme, [Str(n)]) if n.starts_with("bg:") || n.starts_with("image:") => { eprintln!("Aviso (--fltk): el fondo de la ventana (back/image) todavía no está; se ve con el del tema"); Unit }
         (Bi::UiTheme, [Str(n)]) => { ui::theme(n); Unit }
         (Bi::KeyDown, [Str(k)]) => Bool(ui::key_down(k)),

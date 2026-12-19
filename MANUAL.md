@@ -851,7 +851,9 @@ fn main() {
 | `tone(hz, ms)` | pitido |
 | `play_sound play_sound_loop (ruta)`, `play_sound_loop_volume(ruta, vol)`, `stop_sound()` | audio |
 
-`theme("light")` o `theme("dark")` cambia el aspecto.
+`theme("light")` o `theme("dark")` cambia el aspecto (claro u oscuro).
+
+**Colores de acento.** `theme("verde")`, `theme("azul")`, `theme("ambar")` y `theme("azulado")` cambian el color de acento (deslizadores, interruptores, barras, foco) y dan un tono suave al fondo claro. Valen con el tema claro y con el oscuro, y se pueden cambiar en marcha; `theme("estandar")` vuelve al de siempre (violeta en claro, plata en oscuro). Para un color propio: `theme("primary:#4caf50")`. Si usas `ui.clear(color)`, ese fondo lo pintas tú: elige uno claro u oscuro a juego (en `example/mixer/mixer_spk.sb` hay botones ☀/☾ y de color que repintan todo). Ejemplo mínimo: `example/temas/temas.sb`. En `--fltk` los acentos todavía no están.
 
 ### Estilo al modo p5.js (`draw`)
 
