@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>spk (spork-basic): un lenguaje pequeño con tipos, llaves y ventanas</title>
+<meta name="description" content="spk ejecuta programas .sb: lenguaje pequeño con tipos, intérprete con JIT, ventanas y formularios, y salida a JavaScript, TypeScript, HTML y Kotlin.">
+<style>
+:root{--bg:#f6f8f6;--card:#fff;--fg:#14201a;--mut:#53645a;--ac:#2e7d32;--ac2:#1b5e20;--on:#fff;--bd:#dfe6e1;--code:#f1f5f2;
+--k:#7b1fa2;--s:#b45309;--c:#6b7a71;--n:#1565c0}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1210;--card:#141b17;--fg:#e8efe9;--mut:#9bb0a3;--ac:#4caf50;--ac2:#81c784;--on:#0b2e0e;--bd:#25312a;--code:#101612;
+--k:#d291ff;--s:#ffb74d;--c:#7d9285;--n:#64b5f6}}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 system-ui,Segoe UI,Roboto,sans-serif}
+a{color:var(--ac)}code,pre{font-family:ui-monospace,Consolas,monospace;font-size:.9em}
+.wrap{max-width:1100px;margin:0 auto;padding:0 22px}
+header.nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--bd)}
+.nav .wrap{display:flex;align-items:center;gap:22px;height:58px}
+.nav b{font-size:1.2rem;letter-spacing:.5px;margin-right:auto}.nav b span{color:var(--ac)}
+.nav a{color:var(--mut);text-decoration:none;font-size:.95rem}.nav a:hover{color:var(--fg)}
+.hero{display:grid;grid-template-columns:1fr 1.1fr;gap:44px;align-items:center;padding:72px 0 56px}
+@media(max-width:860px){.hero{grid-template-columns:1fr;padding:40px 0}}
+.logo{font:700 clamp(3rem,9vw,5.5rem)/1 ui-monospace,Consolas,monospace;letter-spacing:-2px;margin:0 0 18px}
+.logo i{font-style:normal;color:var(--ac)}
+.hero p.lead{font-size:1.3rem;color:var(--mut);margin:0 0 28px}
+.hero p.lead b{color:var(--ac)}
+.btn{display:inline-block;padding:13px 26px;border-radius:10px;text-decoration:none;font-weight:600;margin:0 10px 10px 0}
+.btn.p{background:var(--ac);color:var(--on)}.btn.s{border:1px solid var(--bd);color:var(--fg);background:var(--card)}
+.demo{background:var(--card);border:1px solid var(--ac);border-radius:16px;overflow:hidden;box-shadow:0 12px 40px color-mix(in srgb,var(--ac) 14%,transparent)}
+.tabs{display:flex;gap:4px;padding:0 14px;border-bottom:1px solid var(--bd);overflow:auto}
+.tabs button{background:none;border:0;border-bottom:2px solid transparent;color:var(--mut);padding:14px 12px;cursor:pointer;font:inherit;font-size:.95rem;white-space:nowrap}
+.tabs button.on{color:var(--ac);border-color:var(--ac)}
+.pane{display:none}.pane.on{display:block}
+pre{margin:0;padding:18px 20px;background:var(--code);overflow:auto;max-height:420px;line-height:1.55}
+.out{border-top:1px solid var(--bd);padding:12px 20px;font-size:.9rem;color:var(--mut)}
+.out b{color:var(--fg)}
+.k{color:var(--k)}.s{color:var(--s)}.c{color:var(--c)}.n{color:var(--n)}
+section{padding:44px 0}h2{font-size:1.8rem;margin:0 0 8px}.sub{color:var(--mut);margin:0 0 24px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:22px}
+.card h3{margin:0 0 8px;font-size:1.1rem}.card p{margin:0;color:var(--mut);font-size:.97rem}
+.ico{font-size:1.5rem;margin-bottom:6px}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--bd);border-radius:12px;overflow:hidden}
+th,td{text-align:left;padding:11px 16px;border-bottom:1px solid var(--bd);font-size:.95rem}th{color:var(--mut)}tr:last-child td{border:0}
+:not(pre)>code{background:var(--code);border:1px solid var(--bd);border-radius:5px;padding:1px 6px}
+.term{background:var(--code);border:1px solid var(--bd);border-radius:12px;padding:16px 20px;line-height:1.9}
+.term span{color:var(--mut)}
+footer{border-top:1px solid var(--bd);padding:30px 0;color:var(--mut);font-size:.9rem;text-align:center}
+</style>
+</head>
+<body>
+<header class="nav"><div class="wrap">
+<b>spk<span>.</span>sb</b>
+<a href="#empezar">Empezar</a><a href="#ideas">Ideas</a><a href="#destinos">Destinos</a>
+<a href="https://github.com/unoudos/spork-basic/blob/main/MANUAL.md">Manual</a>
+<a href="https://github.com/unoudos/spork-basic">GitHub</a>
+</div></header>
+
+<main class="wrap">
+<div class="hero">
+  <div>
+    <div class="logo">spk<i>{}</i></div>
+    <p class="lead">spk es un <b>lenguaje pequeño con tipos</b> para programas <code>.sb</code>: llaves, ventanas y formularios sin complicaciones, y salida a <b>JavaScript, TypeScript, HTML y Kotlin</b>.</p>
+    <a class="btn p" href="#empezar">Empezar &rarr;</a>
+    <a class="btn s" href="https://github.com/unoudos/spork-basic">Ver en GitHub</a>
+  </div>
+
+  <div class="demo">
+    <div class="tabs" id="tabs">
+      <button class="on" data-t="0">Lo básico</button>
+      <button data-t="1">Ventana</button>
+      <button data-t="2">Formulario</button>
+      <button data-t="3">Dibujo</button>
+      <button data-t="4">Salidas</button>
+    </div>
+
+    <div class="pane on"><pre data-hl>struct Punto { int x, int y }
+
+fn distancia2(Punto p) -&gt; int {
+    return p.x * p.x + p.y * p.y
+}
+
+var [int] v = [3, 4, 5]
+let doble = fn(int x) -&gt; int =&gt; x * 2
+
+print(distancia2(Punto { x: 3, y: 4 }))
+print(v | filter -&gt; { _ &gt; 3 } | map -&gt; { _ * 10 })
+
+try { fail("algo va mal") } catch e {
+    print("error: " + e)
+}</pre><div class="out">Resultado: <b>25</b>, <b>[40, 50]</b> y <b>error: algo va mal</b></div></div>
+
+    <div class="pane"><pre data-hl>import ui
+
+ui.window("Saludo", 320, 200)
+let caja = ui.textbox(16, 16, 200, 30)
+let boton = ui.button(16, 56, 100, 36, "Saludar")
+let msg = ui.label(16, 104, 280, 24, "")
+
+while true {
+    if ui.clicked(boton) {
+        ui.set_text(msg, "Hola " + ui.get_text(caja))
+    }
+    ui.wait(20)
+}</pre><div class="out">Abre una ventana nativa. Temas con <b>ui.theme("dark")</b> y colores de acento con <b>ui.theme("azul")</b>.</div></div>
+
+    <div class="pane"><pre data-hl>import ui
+
+window "Contador" 320 200 center verde
+
+label  Label1  "Pulsa el botón" 16 16 280 24
+button Button1 "Contar"         16 52
+
+var n = 0
+
+fn Button1.click {
+    n += 1
+    Label1.Caption = "Van #{n}"
+}</pre><div class="out">Sin <b>main</b> ni bucle: declaras los controles y escribes sus eventos.</div></div>
+
+    <div class="pane"><pre data-hl>import draw
+import ui
+
+ui.window("p5", 320, 200)
+ui.clear("white")
+
+draw.fill(230, 60, 60)
+draw.stroke_weight(3)
+draw.rect(20, 20, 80, 60)
+
+draw.no_fill()
+draw.circle(180, 60, 70)
+
+while true { ui.wait(50) }</pre><div class="out">Dibujo al estilo p5.js; para juegos está el módulo <b>game</b>.</div></div>
+
+    <div class="pane"><pre data-hl># mismo programa, varios destinos
+spk programa.sb            # comprueba tipos y ejecuta
+spk check programa.sb      # solo errores
+spk js programa.sb         # JavaScript
+spk ts programa.sb         # TypeScript
+spk html programa.sb       # página web
+spk kt programa.sb         # Kotlin
+spk pack programa.sb --exe # .exe de ventana</pre><div class="out">Un solo ejecutable, sin instalar entornos.</div></div>
+  </div>
+</div>
+
+<section id="ideas">
+  <h2>Pequeño, pero completo</h2>
+  <p class="sub">Todo lo que sale arriba funciona con un solo ejecutable.</p>
+  <div class="grid">
+    <div class="card"><div class="ico">🔒</div><h3>Con tipos</h3><p><code>spk check</code> encuentra los errores antes de ejecutar: tipos, módulos que faltan y parámetros mal usados.</p></div>
+    <div class="card"><div class="ico">⚡</div><h3>Rápido</h3><p>Intérprete con JIT y el decorador <code>@fast</code> para núcleos numéricos ya probados.</p></div>
+    <div class="card"><div class="ico">🪟</div><h3>Ventanas y formularios</h3><p>Controles, temas claro/oscuro y colores de acento, con ventanas nativas hechas con <a href="https://github.com/unoudos/spkui">spkui</a>.</p></div>
+    <div class="card"><div class="ico">📦</div><h3>Módulos incluidos</h3><p><code>fs</code>, <code>net</code>, <code>sql</code> (SQLite), <code>json</code>, <code>csv</code>, <code>re</code>, <code>serial</code>, <code>game</code>, <code>draw</code> y más.</p></div>
+    <div class="card"><div class="ico">🌐</div><h3>Salida a la web</h3><p>Con <code>#@html</code> el programa se convierte en una página; también JS, TS y Kotlin.</p></div>
+    <div class="card"><div class="ico">🧩</div><h3>Extensible</h3><p>Puedes ampliar el lenguaje con tus propios módulos <code>.sb</code> o con librerías nativas.</p></div>
+  </div>
+</section>
+
+<section id="destinos">
+  <h2>Un programa, varios destinos</h2>
+  <p class="sub">Elige dónde quieres que corra.</p>
+  <table>
+    <tr><th>Comando</th><th>Resultado</th></tr>
+    <tr><td><code>spk prog.sb</code></td><td>Comprueba tipos y ejecuta en el momento</td></tr>
+    <tr><td><code>spk js | ts | html prog.sb</code></td><td>JavaScript, TypeScript o página web</td></tr>
+    <tr><td><code>spk kt prog.sb</code></td><td>Kotlin</td></tr>
+    <tr><td><code>spk pack prog.sb --exe</code></td><td>Aplicación de ventana sin consola</td></tr>
+  </table>
+</section>
+
+<section id="empezar">
+  <h2>Empezar</h2>
+  <p class="sub">Compila spk con Rust y escribe tu primer programa.</p>
+  <div class="term">
+    <div><span>$</span> git clone https://github.com/unoudos/spork-basic</div>
+    <div><span>$</span> cd spork-basic</div>
+    <div><span>$</span> cargo build --release</div>
+    <div><span>$</span> echo 'print("Hola")' &gt; hola.sb</div>
+    <div><span>$</span> target/release/spk hola.sb</div>
+  </div>
+  <p class="sub" style="margin-top:18px">Siguiente: la <a href="https://github.com/unoudos/spork-basic/blob/main/MANUAL.md">referencia completa</a> y la carpeta <a href="https://github.com/unoudos/spork-basic/tree/main/example">example/</a> con decenas de programas.</p>
+</section>
+</main>
+
+<footer>spk (spork-basic) · hecho por <a href="https://github.com/unoudos">@uno_u_dos</a> · <a href="https://github.com/unoudos/spork-basic">código en GitHub</a></footer>
+
+<script>
+(function(){
+  var KW=/\b(struct|fn|var|let|return|if|else|for|in|while|loop|try|catch|import|from|as|window|label|button|true|false|int|float|string|bool|json)\b/g;
+  document.querySelectorAll("pre[data-hl]").forEach(function(p){
+    var out=p.innerHTML.split("\n").map(function(line){
+      var m=line.match(/^(.*?)(\/\/.*|#(?!\{).*)$/);
+      var code=m?m[1]:line, com=m?m[2]:"";
+      code=code.replace(/("[^"]*")/g,"\u0001$1\u0002")
+               .split(/(\u0001[^\u0002]*\u0002)/).map(function(t){
+                 if(t.charAt(0)==="\u0001") return '<span class="s">'+t.slice(1,-1)+'</span>';
+                 return t.replace(KW,'<span class="k">$1</span>').replace(/\b(\d+)\b/g,'<span class="n">$1</span>');
+               }).join("");
+      return code+(com?'<span class="c">'+com+'</span>':"");
+    }).join("\n");
+    p.innerHTML=out;
+  });
+  var tabs=document.getElementById("tabs"),panes=document.querySelectorAll(".demo .pane");
+  tabs.addEventListener("click",function(e){
+    var b=e.target.closest("button"); if(!b) return;
+    tabs.querySelectorAll("button").forEach(function(x){x.classList.toggle("on",x===b)});
+    panes.forEach(function(p,i){p.classList.toggle("on",i==b.dataset.t)});
+  });
+})();
+</script>
+</body>
+</html>
