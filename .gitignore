@@ -1,0 +1,13 @@
+# compilación
+/target/
+# copias de seguridad de edición
+*.bak
+*.bak_*
+/_to_delete/
+# binarios generados
+*.exe
+*.jar
+*.pdb
+
+# copia local de spkui-fltk (su Cargo.lock y target propios no se usan)
+/spkui-fltk/target/

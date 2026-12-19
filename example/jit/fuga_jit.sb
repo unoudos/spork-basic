@@ -1,0 +1,47 @@
+// Reasignar arrays y diccionarios globales no debe acumular memoria en el JIT,
+// ni dejar colgando a quien tiene prestado el valor anterior.
+struct P { int a, string s }
+global var [float] g = []
+global var [string] gs = ["x"]
+global var [P] gp = []
+global var {string: int} gd = {}
+global var [int] prestado = [1, 2, 3]
+
+fn floats(int n) -> [float] {
+    var [float] r = []
+    for i in 0..n { push(r, float(i)) }
+    return r
+}
+fn cambia(int k) {
+    g = floats(200)
+    gs = ["uno" + str(k), "dos"]
+    var [P] p = []
+    push(p, P { a: k, s: "s" + str(k) })
+    gp = p
+    var {string: int} d = {}
+    d["k" + str(k)] = k
+    gd = d
+}
+// recibe el global como argumento y, con él en la mano, lo sustituye
+fn pisa([int] v) -> int {
+    prestado = [9, 9, 9, 9]
+    return v[0] + v[1] + v[2] + len(prestado)
+}
+fn main() {
+    var total = 0.0
+    var letras = 0
+    for k in 0..3000 {
+        cambia(k)
+        total += g[7] + floats(10)[3]
+        letras += len(gs[0]) + len(gp[0].s) + gd["k" + str(k)] % 10
+    }
+    print(total, letras, gp[0].a, len(prestado))
+    print(pisa(prestado))
+    var suma = 0
+    for x in prestado {
+        cambia(x)
+        prestado = [x, x]
+        suma += x
+    }
+    print(suma, len(prestado), gs[0])
+}

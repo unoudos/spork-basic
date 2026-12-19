@@ -1,0 +1,4 @@
+a = Vec2 { x: 9.0, y: 2.0 } b = Vec2 { x: 1.0, y: 2.0 }
+suma = Vec2 { x: 10.0, y: 4.0 }
+Particula { pos: Vec2 { x: 0.0, y: 0.0 }, vel: Vec2 { x: 3.0, y: 2.0 }, id: 8 }
+Particula { pos: Vec2 { x: 149999.999886408, y: 99999.9998940759 }, vel: Vec2 { x: 3.0, y: 2.0 }, id: 8 }

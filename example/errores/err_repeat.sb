@@ -1,0 +1,4 @@
+fn main() {
+    print("antes")
+    print(repeat("ab", 0 - 1))
+}

@@ -1,0 +1,2 @@
+Error de tipos: línea 2: argumento 1 de 'math.sqrt': se esperaba un número y llegó string
+1 error(es). No se ejecuta.

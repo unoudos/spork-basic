@@ -1,0 +1,24 @@
+<!doctype html>
+<html data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>camara</title>
+<link rel="stylesheet" href="assets/css/sb_ui.css"></head>
+<body><pre id="spork-console"></pre>
+<script src="assets/js/sb_runtime.js"></script>
+<script>
+function sb_top() {
+document.body.insertAdjacentHTML('beforeend', "  <div id=\"camara-root\" style=\"padding:20px;background:#222;color:white;font-family:Arial;text-align:center;\">\n    <h2 id=\"mensaje\" style=\"margin-bottom:12px;\">Iniciando cámara...</h2>\n    <video id=\"video\" autoplay playsinline style=\"width:640px;height:480px;border:2px solid #555;border-radius:8px;display:block;margin:0 auto;\"></video>\n  </div>");
+const consola = document.getElementById("spork-console");
+if (consola) consola.remove();
+const mensaje = document.getElementById("mensaje");
+const video = document.getElementById("video");
+navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } })
+.then((stream) => {
+video.srcObject = stream;
+mensaje.textContent = "Hola mundo desde spork-basic";
+})
+.catch((err) => {
+mensaje.textContent = "Sin acceso a la cámara: " + err.message;
+});
+}
+sb_args = [];
+sb_run(() => { sb_top(); });
+</script></body></html>

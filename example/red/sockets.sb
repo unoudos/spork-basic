@@ -1,0 +1,40 @@
+// sockets TCP: servidor y cliente en el mismo programa (la conexión espera en la cola hasta el accept)
+import net
+
+func main() {
+    let srv = net.listen(0)
+    let port = net.port(srv)
+    print(port > 0)
+
+    let cli = net.connect("127.0.0.1", port)
+    net.send(cli, "hola servidor\nsegunda línea\n")
+
+    let c = net.accept(srv)
+    print(net.recv_line(c))
+    print(net.recv_line(c))
+    net.send(c, "eco: recibido\n")
+    net.send_bytes(c, [65, 66, 67, 10])
+    print(net.recv_line(cli))
+    print(net.recv_line(cli))
+
+    // bytes y cierre
+    net.send(cli, "fin")
+    net.close(cli)
+    print(net.recv(c, 100))
+    print(net.recv(c, 100) == "", net.eof(c))
+
+    // timeout
+    let c2 = net.connect("127.0.0.1", port)
+    let s2 = net.accept(srv)
+    net.conn_timeout(c2, 100)
+    try { print(net.recv_line(c2)) } catch e { print("error: " + e) }
+
+    net.close(c)
+    net.close(c2)
+    net.close(s2)
+    net.close(srv)
+
+    // errores
+    try { net.send(9999, "x") } catch e { print("error: " + e) }
+    try { net.connect("127.0.0.1", 1) } catch e { print("error: " + e) }
+}

@@ -1,0 +1,7 @@
+// Divisor constante: / y % por 7 y -1 funcionan; por 0 da error con línea
+fn main() {
+    var x = 100
+    print(x / 7, x % 7, x / -1, x % -1, -x / 7, -x % 7)
+    var y = x / 0
+    print(y)
+}

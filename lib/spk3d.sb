@@ -1,0 +1,73 @@
+// spk3d — la API de scripts de Spk3d (juegos 3D por eventos), con tipos.
+//
+//   #@spk3d
+//   al_empezar(fn() { decir("¡Hola mundo!") })
+//   al_hablar("robot", fn() {
+//       decir("Soy un robot", "Robot")
+//       if tiene("moneda") { decir("¡Ya tienes una!", "Robot") }
+//   })
+//   al_recoger("moneda", fn() { dar("moneda") aviso("¡Moneda!") })
+//
+// Estas funciones solo hacen algo al compilar con `#@spk3d` (genera un .js que carga Spk3d);
+// al ejecutarlas con `spk run` no hacen nada, así que el comprobador de tipos sí las revisa.
+// decir, elegir, esperar y batalla esperan a que termine (el compilador pone el await).
+
+// ---- hablar y avisar ----
+fn decir(string texto) { }
+fn decir_a(string texto, string quien) { }
+fn elegir(string pregunta, [string] opciones) -> int { return 0 }
+fn aviso(string texto) { }
+fn sonido(string nombre) { }
+fn esperar(float segundos) { }
+fn azar(int n) -> int { return 0 }
+
+// ---- variables (se guardan solas) e inventario ----
+fn guardar(string clave, int valor) { }
+fn leer(string clave) -> int { return 0 }
+fn guardar_txt(string clave, string valor) { }
+fn leer_txt(string clave) -> string { return "" }
+fn dar(string objeto) { }
+fn dar_n(string objeto, int n) { }
+fn quitar(string objeto) -> bool { return false }
+fn quitar_n(string objeto, int n) -> bool { return false }
+fn tiene(string objeto) -> bool { return false }
+fn cuenta(string objeto) -> int { return 0 }
+
+// ---- mundo ----
+fn abrir(string sala) { }
+fn cerrar(string sala) { }
+fn ir(string mapa, float x, float y) { }
+fn poner(float x, float y) { }
+fn suelo(float x, float y) -> float { return 0.0 }
+fn aparecer(string id, float x, float y) { }
+fn aparecer_ex(string id, float x, float y, string color, string forma, float alto) { }
+fn quitar_cosa(string id) { }
+
+// ---- jugador y combate ----
+fn curar(int n) { }
+fn dar_arma(string arma) { }
+fn batalla(string id) { }
+fn descansar() { }
+
+// ---- eventos ----
+fn al_empezar(fn() f) { }
+fn al_matar(fn() f) { }
+fn al_entrar(string id, fn() f) { }
+fn al_salir(string id, fn() f) { }
+fn al_hablar(string id, fn() f) { }
+fn al_recoger(string id, fn() f) { }
+fn cada(float segundos, fn() f) { }
+
+// ---- cada fotograma, mover y física ----
+// al_fotograma recibe los segundos desde el anterior. Dentro de un evento, lo que cambie va con guardar/leer.
+fn al_fotograma(fn(float) f) { }
+fn mover(string id, float x, float y, float alto) { }
+fn caja_fisica(string id, float x, float y, float lado, string color, float alto) { }
+fn bola_fisica(string id, float x, float y, float radio, string color, float alto) { }
+fn empujar(string id, float vx, float vy, float vz) { }
+fn cosa_x(string id) -> float { return 0.0 }
+fn cosa_y(string id) -> float { return 0.0 }
+fn cosa_alto(string id) -> float { return 0.0 }
+fn jugador_x() -> float { return 0.0 }
+fn jugador_y() -> float { return 0.0 }
+fn jugador_z() -> float { return 0.0 }

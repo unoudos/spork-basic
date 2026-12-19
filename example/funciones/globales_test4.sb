@@ -1,0 +1,10 @@
+global var int vidas = 3
+
+func restar() {
+    vidas = vidas - 1
+}
+
+func main() {
+    restar()
+    print(vidas)
+}

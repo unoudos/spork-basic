@@ -1,0 +1,5 @@
+// Errores de ejecución esperados (una sola prueba por ejecución; descomenta una)
+fn main() {
+    let s = "hola"
+    print(s[10])
+}

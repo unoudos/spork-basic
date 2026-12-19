@@ -1,0 +1,51 @@
+// text — utilidades de texto que van más allá de las funciones incorporadas
+// (substr, upper, lower, trim, find, contains, starts_with, ends_with, replace, split, join, repeat, chr, ord).
+//
+//   import text
+//   print(text.pad_left("42", 6, "0"))              // 000042
+//   print(text.fixed(3.14159, 2))                   // 3.14
+//   print(text.format("{} tiene {} años", ["Ana", str(31)]))
+//   print(text.base64("hola"))                      // aG9sYQ==
+//
+// Las posiciones y longitudes cuentan caracteres (no bytes).
+
+// ---- relleno y formato ----
+@native("text.pad_left") fn pad_left(string s, int ancho, string relleno) -> string
+@native("text.pad_right") fn pad_right(string s, int ancho, string relleno) -> string
+@native("text.center") fn center(string s, int ancho, string relleno) -> string
+@native("text.fixed") fn fixed(float x, int decimales) -> string      // 3.14159, 2 -> "3.14"
+@native("text.format") fn format(string plantilla, [string] valores) -> string   // sustituye cada {} (y {{ }} son llaves)
+
+// ---- búsqueda ----
+@native("text.count") fn count(string s, string sub) -> int
+@native("text.index_of") fn index_of(string s, string sub, int desde) -> int     // -1 si no está
+@native("text.last_index_of") fn last_index_of(string s, string sub) -> int
+@native("text.left") fn left(string s, int n) -> string
+@native("text.right") fn right(string s, int n) -> string
+@native("text.strip_prefix") fn strip_prefix(string s, string prefijo) -> string
+@native("text.strip_suffix") fn strip_suffix(string s, string sufijo) -> string
+@native("text.replace_first") fn replace_first(string s, string de, string a) -> string
+
+// ---- transformar ----
+@native("text.trim_left") fn trim_left(string s) -> string
+@native("text.trim_right") fn trim_right(string s) -> string
+@native("text.reverse") fn reverse(string s) -> string
+@native("text.capitalize") fn capitalize(string s) -> string             // "hOLA mundo" -> "Hola mundo"
+@native("text.title") fn title(string s) -> string                       // "hola mundo" -> "Hola Mundo"
+@native("text.lines") fn lines(string s) -> [string]
+@native("text.words") fn words(string s) -> [string]                     // separa por espacios en blanco
+
+// ---- comprobar ----
+@native("text.is_int") fn is_int(string s) -> bool
+@native("text.is_float") fn is_float(string s) -> bool
+@native("text.is_blank") fn is_blank(string s) -> bool
+@native("text.is_alpha") fn is_alpha(string s) -> bool
+@native("text.is_digit") fn is_digit(string s) -> bool
+
+// ---- bases y codificación ----
+@native("text.hex") fn hex(int n) -> string
+@native("text.bin") fn bin(int n) -> string
+@native("text.from_hex") fn from_hex(string s) -> int
+@native("text.from_bin") fn from_bin(string s) -> int
+@native("text.base64") fn base64(string s) -> string
+@native("text.from_base64") fn from_base64(string s) -> string

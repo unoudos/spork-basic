@@ -1,0 +1,5 @@
+let nombre: string = "Ana"
+let alias: str = "Luis"
+var n: int = len(nombre) + len(alias)
+let xs: [int] = [1, 2, 3]
+print(nombre, alias, n, len(xs))

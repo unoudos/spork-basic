@@ -1,0 +1,5 @@
+Error de tipos: línea 5: 'p' es let (inmutable); usa var
+Error de tipos: línea 6: 'a' es int pero el valor es string
+Error de tipos: línea 7: 'f' es int pero el valor es float
+Error de tipos: línea 8: variable 'q' no declarada
+4 error(es). No se ejecuta.

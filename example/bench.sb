@@ -1,0 +1,14 @@
+func fib(int n) -> int {
+    if n < 2 { return n }
+    return fib(n - 1) + fib(n - 2)
+}
+
+func main() {
+    print(fib(35))
+
+    var int suma = 0
+    for i in 0..3000000 {
+        suma += i % 7
+    }
+    print(suma)
+}

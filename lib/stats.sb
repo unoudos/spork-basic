@@ -1,0 +1,91 @@
+// stats — estadística sobre arrays de float.
+//
+//   import stats
+//   [float] xs = [2.0, 4.0, 4.0, 5.0]
+//   print(stats.mean(xs), stats.stddev(xs), stats.median(xs))
+
+@native("err.fail") fn fail(string msg)
+@native("math.sqrt") fn raiz(float x) -> float
+
+fn sum([float] xs) -> float {
+    var s = 0.0
+    for x in xs { s = s + x }
+    return s
+}
+
+fn mean([float] xs) -> float {
+    if len(xs) == 0 { fail("stats.mean: array vacío") }
+    return sum(xs) / float(len(xs))
+}
+
+// Varianza de la población.
+fn variance([float] xs) -> float {
+    var m = mean(xs)
+    var s = 0.0
+    for x in xs { s = s + (x - m) * (x - m) }
+    return s / float(len(xs))
+}
+
+fn stddev([float] xs) -> float { return raiz(variance(xs)) }
+
+fn smallest([float] xs) -> float {
+    if len(xs) == 0 { fail("stats.smallest: array vacío") }
+    var r = xs[0]
+    for x in xs { if x < r { r = x } }
+    return r
+}
+
+fn largest([float] xs) -> float {
+    if len(xs) == 0 { fail("stats.largest: array vacío") }
+    var r = xs[0]
+    for x in xs { if x > r { r = x } }
+    return r
+}
+
+// Copia ordenada de menor a mayor (ordenación Shell).
+fn sorted([float] xs) -> [float] {
+    var a = xs
+    var n = len(a)
+    var gap = n / 2
+    while gap > 0 {
+        var i = gap
+        while i < n {
+            var t = a[i]
+            var j = i
+            while j >= gap && a[j - gap] > t {
+                a[j] = a[j - gap]
+                j = j - gap
+            }
+            a[j] = t
+            i = i + 1
+        }
+        gap = gap / 2
+    }
+    return a
+}
+
+fn median([float] xs) -> float {
+    var n = len(xs)
+    if n == 0 { fail("stats.median: array vacío") }
+    var a = sorted(xs)
+    if n % 2 == 1 { return a[n / 2] }
+    return (a[n / 2 - 1] + a[n / 2]) / 2.0
+}
+
+// Coeficiente de correlación de Pearson entre dos arrays de igual tamaño.
+fn corr([float] xs, [float] ys) -> float {
+    if len(xs) != len(ys) { fail("stats.corr: los arrays tienen distinto tamaño") }
+    var mx = mean(xs)
+    var my = mean(ys)
+    var sxy = 0.0
+    var sxx = 0.0
+    var syy = 0.0
+    for i in 0..len(xs) {
+        var dx = xs[i] - mx
+        var dy = ys[i] - my
+        sxy = sxy + dx * dy
+        sxx = sxx + dx * dx
+        syy = syy + dy * dy
+    }
+    return sxy / raiz(sxx * syy)
+}

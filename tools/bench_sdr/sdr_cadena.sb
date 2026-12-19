@@ -1,0 +1,97 @@
+// Cadena SDR completa con sdr a 2,4 MSPS: bytes del RTL-SDR -> I/Q -> bajar la emisora a 0 ->
+// CIC /8 -> FIR /2 -> demodulador FM -> FIR de audio /3. Más una FFT de 4096 con dB para el waterfall.
+// Mide cuánto tarda en procesar 1 s de señal (10 bloques de 0,1 s) y comprueba que sale el tono de 1 kHz.
+import sdr
+import time
+
+func main() {
+    var int n = 240000          // muestras por bloque (0,1 s a 2,4 MSPS)
+    var float fs = 2400000.0
+    var float fport = 0.125     // emisora a +300 kHz
+    var float fa = 1000.0       // audio: tono de 1 kHz
+    var float desv = 5000.0     // desviación FM de 5 kHz
+
+    // una señal FM de prueba, como bytes del RTL-SDR (se genera una vez; 0,1 s contiene un número entero de ciclos)
+    var [int] raw = []
+    for k in 0..n {
+        var float t = float(k)
+        var float ph = 2.0 * PI * fport * t + (desv / fa) * sin(2.0 * PI * fa * t / fs)
+        push(raw, int(127.5 + 100.0 * cos(ph)))
+        push(raw, int(127.5 + 100.0 * sin(ph)))
+    }
+
+    // buffers y estados: se crean una vez
+    var [float] i0 = sdr.zeros(n)
+    var [float] q0 = sdr.zeros(n)
+    var [float] i1 = sdr.zeros(n / 8 + 1)
+    var [float] q1 = sdr.zeros(n / 8 + 1)
+    var [float] i2 = sdr.zeros(n / 16 + 1)
+    var [float] q2 = sdr.zeros(n / 16 + 1)
+    var [float] aud = sdr.zeros(n / 16 + 1)
+    var [float] sal = sdr.zeros(n / 48 + 1)
+    var [float] cicI = sdr.cic_state(3)
+    var [float] cicQ = sdr.cic_state(3)
+    var taps1 = sdr.lowpass_taps(65, 0.2)      // canal FM: 60 kHz a 300 kS/s
+    var [float] fI = sdr.fir_state(65)
+    var [float] fQ = sdr.fir_state(65)
+    var [float] fmst = sdr.zeros(2)
+    var taps2 = sdr.lowpass_taps(33, 0.1)      // audio: 15 kHz a 150 kS/s
+    var [float] fA = sdr.fir_state(33)
+    var float fase = 0.0
+
+    // FFT del espectro de entrada (waterfall)
+    sdr.fft_init(4096)
+    var [float] wre = sdr.zeros(4096)
+    var [float] wim = sdr.zeros(4096)
+    var [float] wdb = sdr.zeros(4096)
+    var ventana = sdr.hann(4096)
+
+    var [float] audio_total = []
+    var float t0 = time.millis()
+    for b in 0..10 {
+        sdr.u8_to_iq(raw, n, i0, q0)
+        // waterfall: 10 FFT por bloque (100 por segundo) sobre las primeras muestras del bloque
+        for w in 0..10 {
+            for k in 0..4096 {
+                wre[k] = i0[k + w * 4096]
+                wim[k] = q0[k + w * 4096]
+            }
+            sdr.window_apply(wre, ventana, 4096)
+            sdr.window_apply(wim, ventana, 4096)
+            sdr.fft(wre, wim)
+            sdr.power_db(wre, wim, 4096, wdb)
+            sdr.fft_shift(wdb, 4096)
+        }
+        fase = sdr.mix(i0, q0, n, 0.0 - fport, fase)
+        var int c1 = sdr.cic_decim(cicI, i0, n, 8, 3, i1)
+        sdr.cic_decim(cicQ, q0, n, 8, 3, q1)
+        var int c2 = sdr.fir_decim(taps1, fI, i1, c1, 2, i2)
+        sdr.fir_decim(taps1, fQ, q1, c1, 2, q2)
+        sdr.fm_demod(i2, q2, c2, aud, fmst)
+        var int c3 = sdr.fir_decim(taps2, fA, aud, c2, 3, sal)
+        for k in 0..c3 { push(audio_total, sal[k]) }
+    }
+    var float ms = time.millis() - t0
+    print("1 s de señal a 2,4 MSPS procesado en", ms, "ms")
+    print("factor de tiempo real:", 1000.0 / ms, "x")
+
+    // el audio sale a 50 kS/s; su FFT debe tener el pico en 1 kHz = bin 81,9 de 4096
+    var int na = len(audio_total)
+    sdr.fft_init(4096)
+    for k in 0..4096 {
+        wre[k] = audio_total[na - 4096 + k]
+        wim[k] = 0.0
+    }
+    sdr.window_apply(wre, ventana, 4096)
+    sdr.fft(wre, wim)
+    var int mejor = 1
+    var float pm = 0.0
+    for k in 1..2048 {
+        var float p = wre[k] * wre[k] + wim[k] * wim[k]
+        if p > pm {
+            pm = p
+            mejor = k
+        }
+    }
+    print("muestras de audio:", na, " pico en el bin", mejor, "=", float(mejor) * 50000.0 / 4096.0, "Hz (esperado 1000)")
+}

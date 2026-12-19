@@ -1,0 +1,45 @@
+#@js
+// Simulador de RuView: mismos mensajes "sensing_update" por WebSocket, sin Docker ni placas. Necesita Bun.
+
+let puerto = 3001
+
+js {
+  let evento = "quieto", tick = 0, x = 10, y = 10, desde = 0;
+
+  function mensaje() {
+    tick++;
+    const t = tick / 10, hay = evento !== "nadie", anda = evento === "camina";
+    if (anda) { x = 10 + 7 * Math.sin(t * 0.7); y = 10 + 6 * Math.cos(t * 0.5); }
+    const golpe = evento === "cae" && tick - desde < 8;
+    const mov = golpe ? 1 : anda ? 0.7 : evento === "quieto" ? 0.1 : 0.02;
+    const resp = evento === "quieto" || (evento === "cae" && !golpe) ? Math.sin(t * 1.6) : 0;
+    const amplitude = Array.from({ length: 56 }, (_, i) => 15 + 5 * Math.sin(i * 0.1 + t * 0.3) + (Math.random() - 0.5) * 8 * mov + 0.6 * resp);
+    const values = Array.from({ length: 400 }, (_, i) => {
+      const d = (i % 20 - x) ** 2 + (Math.floor(i / 20) - y) ** 2;
+      return (hay ? Math.exp(-d / 8) : 0) + Math.random() * 0.08;
+    });
+    return { type: "sensing_update", source: "simulador", tick, timestamp: Date.now() / 1000, demo_event: evento,
+      nodes: [{ node_id: 1, amplitude, subcarrier_count: 56 }],
+      features: { mean_rssi: -40 + (Math.random() - 0.5) * 6 * mov + resp * 0.4, variance: mov * 4 + Math.random() * 0.2,
+        motion_band_power: mov * 10 + Math.random() * 0.3, breathing_band_power: Math.abs(resp) },
+      classification: { motion_level: !hay ? "absent" : golpe ? "active" : anda ? "present_moving" : "present_still", presence: hay, confidence: 0.9 },
+      signal_field: { grid_size: [20, 1, 20], values } };
+  }
+
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: Number(puerto),
+    fetch(req, s) { return s.upgrade(req) ? undefined : new Response("Simulador de RuView: conecta por WebSocket\n"); },
+    websocket: {
+      open(ws) { ws.subscribe("datos"); },
+      message(ws, texto) {
+        try {
+          const orden = JSON.parse(texto).evento;
+          if (["nadie", "quieto", "camina", "cae"].includes(orden)) { evento = orden; desde = tick; console.log("evento:", evento); }
+        } catch (e) {}
+      }
+    }
+  });
+  setInterval(() => server.publish("datos", JSON.stringify(mensaje())), 100);
+  console.log("Simulador en ws://localhost:" + server.port + "/ws/sensing (Ctrl+C para salir)");
+}

@@ -1,0 +1,9 @@
+<!doctype html>
+<html data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>camara</title>
+<link rel="stylesheet" href="assets/css/sb_ui.css"></head>
+<body><pre id="spork-console"></pre>
+<div id="camara-root" style="padding:20px;background:#222;color:white;font-family:Arial;text-align:center;">
+    <h2 id="mensaje" style="margin-bottom:12px;">Iniciando cámara...</h2>
+    <video id="video" autoplay playsinline style="width:640px;height:480px;border:2px solid #555;border-radius:8px;display:block;margin:0 auto;"></video>
+  </div>
+<script src="assets/js/camara.js"></script></body></html>

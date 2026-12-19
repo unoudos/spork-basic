@@ -1,0 +1,52 @@
+import time
+// FIR de 64 taps + decimación x10 sobre I/Q y discriminador FM. 10 bloques de 240000 muestras = 1 s a 2,4 MSPS
+global var [float] taps = []
+global var [float] xi = []
+global var [float] xq = []
+
+func fir_dec([float] x, int d) -> [float] {
+    var [float] out = []
+    var int n = len(x)
+    var int nt = len(taps)
+    var int i = nt
+    while i < n {
+        var float acc = 0.0
+        for k in 0..nt {
+            acc += taps[k] * x[i - k]
+        }
+        push(out, acc)
+        i += d
+    }
+    return out
+}
+
+func fm([float] i, [float] q) -> float {
+    var float s = 0.0
+    var float pi = i[0]
+    var float pq = q[0]
+    for k in 1..len(i) {
+        var float re = i[k] * pi + q[k] * pq
+        var float im = q[k] * pi - i[k] * pq
+        s += atan2(im, re)
+        pi = i[k]
+        pq = q[k]
+    }
+    return s
+}
+
+func main() {
+    for k in 0..64 { push(taps, 1.0 / 64.0) }
+    for k in 0..240000 {
+        push(xi, sin(float(k) * 0.01))
+        push(xq, cos(float(k) * 0.01))
+    }
+    var float t0 = time.millis()
+    var float tot = 0.0
+    for b in 0..10 {
+        var fi = fir_dec(xi, 10)
+        var fq = fir_dec(xq, 10)
+        tot += fm(fi, fq)
+    }
+    print("spk resultado", tot)
+    print("spk ms", time.millis() - t0)
+}

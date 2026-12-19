@@ -1,0 +1,41 @@
+// `[float]` como vector: + y - entre vectores, * y / con un número. dot, cross, matmul y transpose sin import.
+var pos = [0.0, 0.0]
+let vel = [3.0, -1.5]
+let gravedad = [0.0, 9.8]
+
+var [float] v = vel
+for i in 0..3 {
+    v += gravedad * 0.1
+    pos = pos + v * 0.1
+}
+print(pos, v)
+print(-vel, 2 * vel, vel / 2, vel - [1, 1])
+var p = [1.0, 2.0]
+p *= 3
+p /= 2
+p -= [1, 1]
+print(p)
+let int k = 4
+print(vel * k)
+
+struct Bola { [float] pos, [float] vel }
+var b = Bola { pos: [0.0, 0.0], vel: [1.0, 1.0] }
+b.pos += b.vel * 0.5
+print(b.pos)
+
+fn centro([float] a, [float] c) -> [float] { return (a + c) / 2 }
+print(centro([0.0, 0.0], [4.0, 2.0]))
+print(vel + vel + vel + vel + vel + vel + vel + vel + vel + vel + vel + vel)
+
+let puntos = [[1.0, 0.0], [0.0, 1.0]]
+print(map(puntos, _ * 10.0))
+var suma = [0.0, 0.0]
+for q in puntos { suma += q }
+print(suma)
+
+print(dot([1.0, 2.0, 3.0], [4.0, 5.0, 6.0]))
+print(cross([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]))
+
+// matrices en el formato de mat: [filas, columnas, datos...]
+let m = [2.0, 2.0, 1.0, 2.0, 3.0, 4.0]
+print(matmul(m, transpose(m)))

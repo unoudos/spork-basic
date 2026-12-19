@@ -1,0 +1,5 @@
+fn main() {
+    print("antes")
+    let s = "añb"
+    print(s[3])
+}

@@ -1,0 +1,19 @@
+// audio — captura del micrófono (muestras de audio, no solo el volumen).
+//
+//   import audio
+//   let mic = audio.mic_open()          // abre el micrófono por defecto
+//   let fs = audio.mic_rate(mic)        // frecuencia de muestreo (Hz): 44100, 48000...
+//   while true {
+//       let v = audio.mic_read(mic, 4096)   // hasta 4096 muestras pendientes (puede ser []), sin esperar
+//       ...
+//   }
+//   audio.mic_close(mic)
+//
+// Las muestras son enteros de 16 bits, mono (-32768 a 32767). Si el programa tarda en leer se guardan
+// hasta 30 s; después se descartan las más antiguas.
+
+@native("audio.mic_open") fn mic_open() -> int
+@native("audio.mic_rate") fn mic_rate(int mic) -> int
+@native("audio.mic_available") fn mic_available(int mic) -> int       // muestras esperando
+@native("audio.mic_read") fn mic_read(int mic, int max) -> [int]
+@native("audio.mic_close") fn mic_close(int mic)

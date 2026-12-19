@@ -1,0 +1,3 @@
+import stats
+let [float] v = []
+print(stats.mean(v))

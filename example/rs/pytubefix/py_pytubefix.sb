@@ -1,0 +1,41 @@
+# rs{} + PyO3: usa pytubefix (Python) desde spk. Necesita Python con `pip install pytubefix`.
+# PyO3 0.27 (las 0.22 no admiten Python 3.14). Probado en Linux con Python 3.10 (allí hizo falta LD_PRELOAD=libpython3.x.so; en Windows no se ha probado).
+# Descarga el stream de solo vídeo más pequeño (sin audio) a la carpeta actual.
+#@crate pyo3 = { version = "0.27", features = ["auto-initialize"] }
+import rs
+
+rs {
+    use pyo3::prelude::*;
+    use pyo3::types::PyModule;
+
+    // título, duración y número de streams de un vídeo
+    pub fn info(url: &str) -> String {
+        Python::attach(|py| -> PyResult<String> {
+            let m = PyModule::import(py, "pytubefix")?;
+            let yt = m.getattr("YouTube")?.call1((url,))?;
+            let titulo: String = yt.getattr("title")?.extract()?;
+            let dur: i64 = yt.getattr("length")?.extract()?;
+            let n: usize = yt.getattr("streams")?.len()?;
+            Ok(format!("{} ({} s, {} streams)", titulo, dur, n))
+        }).unwrap_or_else(|e| format!("error: {}", e))
+    }
+
+    // descarga el stream de solo vídeo más pequeño a `carpeta`; devuelve la ruta
+    pub fn descarga(url: &str, carpeta: &str) -> String {
+        Python::attach(|py| -> PyResult<String> {
+            let m = PyModule::import(py, "pytubefix")?;
+            let yt = m.getattr("YouTube")?.call1((url,))?;
+            let kw = pyo3::types::PyDict::new(py);
+            kw.set_item("only_video", true)?;
+            let s = yt.getattr("streams")?.call_method("filter", (), Some(&kw))?.call_method0("first")?;
+            let kw2 = pyo3::types::PyDict::new(py);
+            kw2.set_item("output_path", carpeta)?;
+            let ruta: String = s.call_method("download", (), Some(&kw2))?.extract()?;
+            Ok(ruta)
+        }).unwrap_or_else(|e| format!("error: {}", e))
+    }
+}
+
+let url = "https://www.youtube.com/watch?v=jNQXAC9IVRw"
+print(rs.info(url))
+print(rs.descarga(url, "."))

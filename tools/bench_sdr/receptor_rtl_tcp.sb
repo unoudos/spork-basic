@@ -1,0 +1,91 @@
+// Receptor SDR por TCP contra rtl_tcp (o contra falso_rtl_tcp.sb, que imita su protocolo; arráncalo antes en otra terminal).
+// Con una radio real: rtl_tcp -a 127.0.0.1 -p 1234 y cambia el puerto de net.connect a 1234.
+import sdr
+import net
+import time
+
+// lee exactamente nbytes del flujo (recv_bytes puede devolver menos)
+fn leer([int] dummy, int c, int nbytes, ref [int] raw) {
+    var int got = 0
+    while got < nbytes {
+        var [int] trozo = net.recv_bytes(c, nbytes - got)
+        for b in trozo {
+            raw[got] = b
+            got += 1
+        }
+    }
+}
+
+// orden de rtl_tcp: 1 byte de comando + parámetro de 32 bits big-endian
+fn orden(int c, int cmd, int p) {
+    net.send_bytes(c, [cmd, (p / 16777216) % 256, (p / 65536) % 256, (p / 256) % 256, p % 256])
+}
+
+func main() {
+    var int n = 240000
+    var int c = net.connect("127.0.0.1", 12340)
+    var [int] cab = []
+    while len(cab) < 12 { for b in net.recv_bytes(c, 12 - len(cab)) { push(cab, b) } }
+    print("cabecera:", cab)
+    orden(c, 2, 2400000)       // frecuencia de muestreo
+    orden(c, 1, 100000000)     // frecuencia central 100 MHz
+    orden(c, 3, 0)             // ganancia automática
+
+    var [int] raw = []
+    for k in 0..(2 * n) { push(raw, 0) }
+    var [float] i0 = sdr.zeros(n)
+    var [float] q0 = sdr.zeros(n)
+    var [float] i1 = sdr.zeros(n / 8 + 1)
+    var [float] q1 = sdr.zeros(n / 8 + 1)
+    var [float] i2 = sdr.zeros(n / 16 + 1)
+    var [float] q2 = sdr.zeros(n / 16 + 1)
+    var [float] aud = sdr.zeros(n / 16 + 1)
+    var [float] sal = sdr.zeros(n / 48 + 1)
+    var [float] cicI = sdr.cic_state(3)
+    var [float] cicQ = sdr.cic_state(3)
+    var taps1 = sdr.lowpass_taps(65, 0.2)
+    var [float] fI = sdr.fir_state(65)
+    var [float] fQ = sdr.fir_state(65)
+    var [float] fmst = sdr.zeros(2)
+    var taps2 = sdr.lowpass_taps(33, 0.1)
+    var [float] fA = sdr.fir_state(33)
+    var float fase = 0.0
+    var [float] audio_total = []
+    var float t0 = time.millis()
+    var float tleer = 0.0
+    for b in 0..30 {
+        var float a = time.millis()
+        leer([0], c, 2 * n, raw)
+        tleer += time.millis() - a
+        sdr.u8_to_iq(raw, n, i0, q0)
+        fase = sdr.mix(i0, q0, n, -0.125, fase)
+        var int c1 = sdr.cic_decim(cicI, i0, n, 8, 3, i1)
+        sdr.cic_decim(cicQ, q0, n, 8, 3, q1)
+        var int c2 = sdr.fir_decim(taps1, fI, i1, c1, 2, i2)
+        sdr.fir_decim(taps1, fQ, q1, c1, 2, q2)
+        sdr.fm_demod(i2, q2, c2, aud, fmst)
+        var int c3 = sdr.fir_decim(taps2, fA, aud, c2, 3, sal)
+        for k in 0..c3 { push(audio_total, sal[k]) }
+    }
+    var float ms = time.millis() - t0
+    print("3 s de señal recibida y procesada en", ms, "ms (de ellos", tleer, "ms leyendo del socket)")
+    net.close(c)
+    var int na = len(audio_total)
+    sdr.fft_init(4096)
+    var [float] wre = sdr.zeros(4096)
+    var [float] wim = sdr.zeros(4096)
+    var ventana = sdr.hann(4096)
+    for k in 0..4096 { wre[k] = audio_total[na - 4096 + k] }
+    sdr.window_apply(wre, ventana, 4096)
+    sdr.fft(wre, wim)
+    var int mejor = 1
+    var float pm = 0.0
+    for k in 1..2048 {
+        var float p = wre[k] * wre[k] + wim[k] * wim[k]
+        if p > pm {
+            pm = p
+            mejor = k
+        }
+    }
+    print("audio:", na, "muestras; pico en", float(mejor) * 50000.0 / 4096.0, "Hz (esperado 1000)")
+}

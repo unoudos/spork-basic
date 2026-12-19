@@ -1,0 +1,10 @@
+{
+  "module": "suma",
+  "target": "native",
+  "file": "suma.so",
+  "hash": "347e40fd72002417",
+  "functions": [
+    {"name": "suma", "params": [{"name": "a", "type": "i64", "spk": "int"}, {"name": "b", "type": "i64", "spk": "int"}], "returns": "i64", "spk": "suma.suma(int a, int b) -> int"},
+    {"name": "saluda", "params": [{"name": "n", "type": "&str", "spk": "string"}], "returns": "String", "spk": "suma.saluda(string n) -> string"}
+  ]
+}

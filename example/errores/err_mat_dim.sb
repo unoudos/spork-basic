@@ -1,0 +1,2 @@
+import mat
+print(mat.mul(mat.zeros(2,3), mat.zeros(2,3)))

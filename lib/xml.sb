@@ -1,0 +1,73 @@
+// xml — leer, consultar y escribir XML.
+//
+//   import xml json
+//   let doc = xml.parse("<libros><libro id=\"1\">Dune</libro><libro id=\"2\">Ubik</libro></libros>")
+//   for l in xml.find_all(doc, "libro") {
+//       print(xml.attr(l, "id"), xml.text(l))
+//   }
+//
+// Un elemento XML es un valor `json` (así valen también las funciones del módulo json y los índices):
+//   {"name": "libro", "attrs": {"id": "1"}, "text": "Dune", "children": [ ...elementos... ]}
+// «text» es el texto directo del elemento (sin los espacios de los extremos); para todo el texto,
+// incluido el de los hijos, usa `xml.text`.
+//
+// Se admiten prólogo <?xml ?>, comentarios, CDATA, entidades (&lt; &amp; &#233;...) y DOCTYPE (se ignora).
+// No hay espacios de nombres: «a:b» es simplemente el nombre "a:b". Un XML mal formado es un error de
+// ejecución con la posición, que se puede capturar con try.
+
+import json
+
+@native("xml.parse") fn parse(string texto) -> json
+@native("xml.read") fn read(string ruta) -> json
+@native("xml.encode") fn encode(json elemento) -> string          // una línea
+@native("xml.pretty") fn pretty(json elemento) -> string          // con sangría
+@native("xml.write") fn write(string ruta, json elemento)
+
+fn name(json e) -> string { return json.to_str(e["name"]) }
+fn children(json e) -> [json] { return json.items(e["children"]) }
+
+// valor de un atributo ("" si no existe)
+fn attr(json e, string clave) -> string {
+    let a = e["attrs"]
+    if json.has(a, clave) { return json.to_str(a[clave]) }
+    return ""
+}
+
+fn has_attr(json e, string clave) -> bool { return json.has(e["attrs"], clave) }
+
+// primer hijo directo con ese nombre (null si no hay: mira con json.is_null)
+fn child(json e, string nombre) -> json {
+    for h in children(e) {
+        if name(h) == nombre { return h }
+    }
+    return json.parse("null")
+}
+
+// todos los hijos directos con ese nombre
+fn find_all(json e, string nombre) -> [json] {
+    var [json] r = []
+    for h in children(e) {
+        if name(h) == nombre { r = push(r, h) }
+    }
+    return r
+}
+
+// todo el texto del elemento y de sus descendientes, concatenado
+fn text(json e) -> string {
+    var t = json.to_str(e["text"])
+    for h in children(e) { t = t + text(h) }
+    return t
+}
+
+// crea un elemento: xml.element("libro", "Dune")  ->  <libro>Dune</libro>
+fn element(string nombre, string texto) -> json {
+    return json.parse("{\"name\": " + json.encode(nombre) + ", \"attrs\": {}, \"text\": " + json.encode(texto) + ", \"children\": []}")
+}
+
+fn set_attr(json e, string clave, string valor) -> json {
+    return json.set(e, "attrs", json.set(e["attrs"], clave, json.of(valor)))
+}
+
+fn add(json e, json hijo) -> json {
+    return json.set(e, "children", json.push(e["children"], hijo))
+}

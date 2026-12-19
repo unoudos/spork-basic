@@ -1,0 +1,26 @@
+// local_storage y session_storage: pares clave/valor de texto.
+// En spk y bun/node, local_storage se guarda en spork_local_storage.json; en una página es el localStorage del navegador.
+import local_storage
+import session_storage
+import fs
+
+fn main() {
+    local_storage.clear()
+    session_storage.clear()
+
+    local_storage.set("nombre", "Ana")
+    local_storage.set("visitas", str(int(local_storage.get("visitas") + "0") + 1))
+    session_storage.set("paso", "uno")
+
+    print(local_storage.get("nombre"), local_storage.has("nombre"), local_storage.has("nada"))
+    print("[" + local_storage.get("nada") + "]")
+    for k in local_storage.keys() { print("local:", k, "=", local_storage.get(k)) }
+    print("sesión:", session_storage.get("paso"), len(session_storage.keys()))
+
+    local_storage.remove("nombre")
+    print(len(local_storage.keys()))
+
+    local_storage.clear()
+    session_storage.clear()
+    fs.remove("spork_local_storage.json")
+}

@@ -1,0 +1,14 @@
+2 nombre
+2 Ana
+2 Pérez, Leo
+2 dice "hola"
+nombre,edad
+Ana,31
+"Pérez, Leo",7
+"dice ""hola""",1
+
+Ana -> 31
+Pérez, Leo -> 7
+dice "hola" -> 1
+"a;b";c
+

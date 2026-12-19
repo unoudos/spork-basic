@@ -1,0 +1,63 @@
+// fisica3d: física 3D con cannon-es, para usar junto a b3d.
+// cannon-es se descarga al llamar a inicia(); no crees nada hasta que listo() sea true.
+// x, y, z son el CENTRO de cada cuerpo; une() hace que una figura de b3d lo siga.
+
+fn inicia() {
+  js{
+  window.fisica3d = { listo: false }
+  import('https://unpkg.com/cannon-es@0.20.0/dist/cannon-es.js').then(C => {
+    const mundo = new C.World({ gravity: new C.Vec3(0, -9.82, 0), allowSleep: true })
+    mundo.solver.iterations = 20
+    mundo.defaultContactMaterial.friction = 0.5
+    mundo.defaultContactMaterial.restitution = 0.1
+    const cuerpos = [], unidos = []
+    const nuevo = (forma, masa, x, y, z) => {
+      const b = new C.Body({ mass: masa, shape: forma, position: new C.Vec3(x, y, z), sleepSpeedLimit: 0.2, sleepTimeLimit: 0.5 })
+      mundo.addBody(b); return cuerpos.push(b) - 1
+    }
+    const copia = ([c, f]) => { const p = cuerpos[c].position; b3d.pon(f, p.x, p.y, p.z); b3d.orienta(f, cuerpos[c].quaternion) }
+    Object.assign(window.fisica3d, {
+      caja: (x, y, z, w, h, d, masa) => nuevo(new C.Box(new C.Vec3(w / 2, h / 2, d / 2)), masa, x, y, z),
+      bola: (x, y, z, r, masa) => nuevo(new C.Sphere(r), masa, x, y, z),
+      une: (c, f) => { unidos.push([c, f]); copia([c, f]) },
+      pon: (id, x, y, z) => { const b = cuerpos[id]; b.position.set(x, y, z); b.quaternion.set(0, 0, 0, 1); b.velocity.setZero(); b.angularVelocity.setZero(); b.wakeUp() },
+      duerme: id => cuerpos[id].sleep(),
+      lanza: (id, x, y, z) => { cuerpos.forEach(b => b.wakeUp()); cuerpos[id].velocity.set(x, y, z) },
+      py: id => cuerpos[id].position.y,
+      paso: () => { mundo.step(1 / 60); unidos.forEach(copia) },
+      listo: true
+    })
+  })
+  }
+}
+
+fn listo() -> bool {
+  var v = false
+  js{ v = window.fisica3d.listo }
+  return v
+}
+// masa 0 = cuerpo fijo (suelo, paredes).
+fn caja(float x, float y, float z, float ancho, float alto, float fondo, float masa) -> int {
+  var id = 0
+  js{ id = fisica3d.caja(x, y, z, ancho, alto, fondo, masa) }
+  return id
+}
+fn bola(float x, float y, float z, float radio, float masa) -> int {
+  var id = 0
+  js{ id = fisica3d.bola(x, y, z, radio, masa) }
+  return id
+}
+fn une(int cuerpo, int figura) { js{ fisica3d.une(cuerpo, figura) } }
+// Recoloca un cuerpo, quieto y sin giro.
+fn pon(int id, float x, float y, float z) { js{ fisica3d.pon(id, x, y, z) } }
+// Lo deja inmóvil hasta que algo lo toque.
+fn duerme(int id) { js{ fisica3d.duerme(id) } }
+// Velocidad en unidades por segundo.
+fn lanza(int id, float vx, float vy, float vz) { js{ fisica3d.lanza(id, vx, vy, vz) } }
+// Avanza 1/60 s y mueve las figuras unidas.
+fn paso() { js{ fisica3d.paso() } }
+fn pos_y(int id) -> float {
+  var v = 0.0
+  js{ v = fisica3d.py(id) }
+  return v
+}

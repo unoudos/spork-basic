@@ -1,0 +1,15 @@
+func rellena(ref [float] a, float v) {
+    for i in 0..len(a) { a[i] = v + float(i) }
+}
+func suma([float] a) -> float {
+    var float s = 0.0
+    for i in 0..len(a) { s += a[i] }
+    return s
+}
+func main() {
+    var [float] buf = [0.0, 0.0, 0.0, 0.0]
+    rellena(buf, 10.0)
+    print(buf, suma(buf))
+    rellena(buf, 1.0)
+    print(buf, suma(buf))
+}

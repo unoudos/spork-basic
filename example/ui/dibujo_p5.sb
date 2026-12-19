@@ -1,0 +1,39 @@
+// Dibujo al estilo p5.js: se elige el estilo (relleno, borde, grosor) y luego se dibuja.
+import draw
+import ui
+
+ui.window("Dibujo p5", 420, 200)
+ui.clear("white")
+
+// Figura 1: relleno rojo, borde negro grueso
+draw.push()
+draw.fill(230, 60, 60)
+draw.stroke(20)
+draw.stroke_weight(4)
+draw.rect(30, 50, 90, 90)
+draw.pop()
+
+// Figura 2: solo borde (sin relleno). En draw.circle el último número es el diámetro.
+draw.no_fill()
+draw.stroke(30, 110, 220)
+draw.stroke_weight(2)
+draw.circle(200, 95, 90)
+
+// Figura 3: solo relleno (sin borde), algo transparente
+draw.no_stroke()
+draw.fill(40, 180, 110, 200)
+draw.ellipse(320, 95, 100, 70)
+
+// Lo mismo desde ui: sin color usa el estilo actual; ui.circle recibe el radio
+ui.push()
+ui.stroke(0)
+ui.stroke_weight(3)
+ui.fill(250, 200, 0)
+ui.circle(60, 170, 20)
+ui.rect(100, 155, 40, 30)
+ui.line(160, 170, 260, 170)
+ui.pop()
+ui.circle(300, 170, 20, "purple")    // con color, como siempre
+ui.rect(340, 155, 40, 30, "gray")
+
+while true { ui.wait(50) }

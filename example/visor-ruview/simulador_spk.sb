@@ -1,0 +1,93 @@
+// Simulador de RuView en spk puro: mismos mensajes "sensing_update" por WebSocket, sin Docker, placas ni Bun.
+import net
+import json
+import time
+
+struct Nodo { int node_id, [float] amplitude, int subcarrier_count }
+struct Rasgos { float mean_rssi, float variance, float motion_band_power, float breathing_band_power }
+struct Clase { string motion_level, bool presence, float confidence }
+struct Campo { [int] grid_size, [float] values }
+struct Mensaje { string type, string source, int tick, float timestamp, string demo_event, [Nodo] nodes, Rasgos features, Clase classification, Campo signal_field }
+
+let puerto = 3001
+
+global var evento = "quieto"
+global var tick = 0
+global var desde = 0
+global var px = 10.0
+global var py = 10.0
+
+fn azar() -> float { return float(random(10000)) / 10000.0 }
+
+fn mensaje() -> Mensaje {
+    tick++
+    let t = float(tick) / 10.0
+    let hay = evento != "nadie"
+    let anda = evento == "camina"
+    if anda { px = 10.0 + 7.0 * sin(t * 0.7)  py = 10.0 + 6.0 * cos(t * 0.5) }
+    let golpe = evento == "cae" && tick - desde < 8
+
+    var mov = 0.02
+    if golpe { mov = 1.0 } else if anda { mov = 0.7 } else if evento == "quieto" { mov = 0.1 }
+    var resp = 0.0
+    if evento == "quieto" || (evento == "cae" && !golpe) { resp = sin(t * 1.6) }
+
+    var [float] amplitude = []
+    for i in 0..56 { push(amplitude, 15.0 + 5.0 * sin(float(i) * 0.1 + t * 0.3) + (azar() - 0.5) * 8.0 * mov + 0.6 * resp) }
+    var [float] values = []
+    for i in 0..400 {
+        let dx = float(i % 20) - px
+        let dy = float(i / 20) - py
+        var v = azar() * 0.08
+        if hay { v += exp(-(dx * dx + dy * dy) / 8.0) }
+        push(values, v)
+    }
+
+    var nivel = "present_still"
+    if !hay { nivel = "absent" } else if golpe { nivel = "active" } else if anda { nivel = "present_moving" }
+
+    return Mensaje {
+        type: "sensing_update", source: "simulador", tick: tick, timestamp: time.now(), demo_event: evento,
+        nodes: [Nodo { node_id: 1, amplitude: amplitude, subcarrier_count: 56 }],
+        features: Rasgos { mean_rssi: -40.0 + (azar() - 0.5) * 6.0 * mov + resp * 0.4, variance: mov * 4.0 + azar() * 0.2,
+            motion_band_power: mov * 10.0 + azar() * 0.3, breathing_band_power: abs(resp) },
+        classification: Clase { motion_level: nivel, presence: hay, confidence: 0.9 },
+        signal_field: Campo { grid_size: [20, 1, 20], values: values }
+    }
+}
+
+// lee lo que manden los visores: {"evento": "cae"}
+fn ordenes(int c) {
+    while net.ws_ready(c, 0) {
+        try {
+            let orden = json.to_str(json.parse(net.ws_recv(c))["evento"])
+            if orden == "nadie" || orden == "quieto" || orden == "camina" || orden == "cae" {
+                evento = orden
+                desde = tick
+                print("evento: " + evento)
+            }
+        } catch e { }
+    }
+}
+
+let servidor = net.ws_listen(puerto)
+print("Simulador en ws://localhost:#{net.ws_port(servidor)}/ws/sensing (Ctrl+C para salir)")
+
+var [int] visores = []
+var siguiente = time.millis()
+while true {
+    if net.ws_ready(servidor, 0) { push(visores, net.ws_accept(servidor)) }
+    var [int] vivos = []
+    for c in visores {
+        ordenes(c)
+        if net.ws_open(c) { push(vivos, c) } else { net.ws_close(c) }
+    }
+    visores = vivos
+
+    if time.millis() >= siguiente {
+        siguiente = time.millis() + 100
+        let texto = json.encode(mensaje())
+        for c in visores { try { net.ws_send(c, texto) } catch e { } }
+    }
+    time.sleep(0.01)
+}

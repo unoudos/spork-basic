@@ -1,0 +1,61 @@
+// Spork Mix con la interfaz del .htv (mixer_web.htv) y el audio nativo de spk (`import mix`).
+// La página manda órdenes con spork.send(nombre, datos); este programa las ejecuta y responde con ui.js.
+// Desde esta carpeta:  spk mixer_web.sb
+import ui
+import mix
+import json
+
+global var [int] pista = [-1, -1]
+
+fn nombre_de(string ruta) -> string {
+    var n = ruta
+    var i = 0
+    for c in ruta {
+        i += 1
+        if c == "\\" || c == "/" { n = "" } else { n = n + c }
+    }
+    return n
+}
+
+fn atiende(string m) {
+    let j = json.parse(m)
+    let n = json.to_str(j["n"])
+    let d = j["d"]
+    if n == "pick" {
+        let i = json.to_int(d["d"])
+        let f = mix.pick("Elige la pista " + str(i + 1), "mp3,wav,ogg,flac,m4a,aac")
+        if f == "" { ui.js("Mix.cancel(" + str(i) + ")") return }
+        try {
+            let p = mix.load(f)
+            let pk = mix.peaks(p)
+            let b = mix.bpm(p)
+            let info = mix.info(p)
+            pista[i] = p
+            ui.js("Mix.loaded(" + str(i) + "," + json.encode(nombre_de(f)) + "," + json.encode(pk) + "," + str(float(b[0]) / 100.0) + "," + str(float(b[1]) / 1000000.0) + "," + str(float(info[0]) / 1000.0) + ")")
+        } catch e {
+            ui.js("Mix.fail(" + str(i) + "," + json.encode(str(e)) + ")")
+        }
+    } else if n == "set" {
+        let i = json.to_int(d["d"])
+        mix.set(i, pista[i], json.to_float(d["off"]), json.to_float(d["rate"]), json.to_float(d["gain"]))
+    } else if n == "play" {
+        mix.play(json.to_float(d["t"]))
+    } else if n == "pause" {
+        mix.pause()
+    } else if n == "seek" {
+        mix.seek(json.to_float(d["t"]))
+    }
+}
+
+fn main() {
+    ui.web("mixer_web.htv", "Spork Mix", 1200, 720)
+    while true {
+        var m = ui.web_next()
+        while m != "" {
+            atiende(m)
+            m = ui.web_next()
+        }
+        if mix.playing() { ui.js("Mix.tick(" + str(mix.time()) + ")") }
+        ui.wait(25)
+    }
+}

@@ -1,0 +1,13 @@
+// fs.read_bytes(ruta, inicio, cuantos): bytes de un archivo como [int] (0..255), por trozos
+import fs
+
+func main() {
+    fs.write("leer_bytes_tmp.txt", "ABCDEFGHIJ")
+    print(fs.read_bytes("leer_bytes_tmp.txt", 0, 4))
+    print(fs.read_bytes("leer_bytes_tmp.txt", 8, 10))      // menos si se acaba el archivo
+    print(len(fs.read_bytes("leer_bytes_tmp.txt", 50, 5))) // más allá del final: array vacío
+    var bad = false
+    try { fs.read_bytes("leer_bytes_tmp.txt", -1, 5) } catch e { bad = true }
+    print("inicio negativo da error:", bad)
+    fs.remove("leer_bytes_tmp.txt")
+}

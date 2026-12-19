@@ -1,0 +1,28 @@
+trim: [Hola, Spork-Basic!] len = 18
+upper: HOLA, SPORK-BASIC!
+lower: hola, spork-basic!
+primero: H ultimo: !
+substr: Spork
+recorta: Basic!
+vacio: []
+find Spork: 6
+find zzz: -1
+contains: true false
+starts/ends: true true false
+replace: Hola, Spork-Rust!
+repeat: ababab []
+["rojo", "verde", "azul"] len = 3
+join: rojo | verde | azul
+letras: ["a", "b", "c"]
+1 m 109
+2 a 97
+3 ñ 241
+4 a 97
+5 n 110
+6 a 97
+Hola 65
+añoñ€ 5 AÑOÑ€ ñ 4
+true true true
+0-1-2-3-4-
+invertida: !cisaB-kropS ,aloH
+true false

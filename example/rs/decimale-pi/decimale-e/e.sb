@@ -1,0 +1,15 @@
+import "edll"
+import fs
+import text
+
+var n = int(input("Decimales: "))
+var p = edll.e(n)
+
+var salida = ""
+var i = 0
+while i < len(p) {
+    salida = salida + text.left(text.right(p, len(p) - i), 100) + "\n"
+    i = i + 100
+}
+fs.write("e.txt", salida)
+print("Listo: " + str(len(p)) + " caracteres")

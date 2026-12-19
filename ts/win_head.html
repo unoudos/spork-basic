@@ -1,0 +1,54 @@
+<!doctype html>
+<html class="sz-dark" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="/spork.min.css">
+  <style>
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: var(--sz-bg) !important; color: #eee; font-family: system-ui, sans-serif;
+    }
+    #spk-canvas { position: absolute; left: 0; top: 0; z-index: 1; display: block; }
+    #spk-ui-layer { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 10; pointer-events: none; }
+    .spk-ctrl { position: absolute; pointer-events: auto; box-sizing: border-box; }
+    button.spk-ctrl { cursor: pointer; }
+    input.spk-ctrl, textarea.spk-ctrl {
+      background: #1e1e1e; color: #eee; border: 1px solid #444; border-radius: 5px;
+      padding: 6px 10px; font-size: 14px; outline: none; font-family: inherit;
+    }
+    input.spk-ctrl:focus, textarea.spk-ctrl:focus { border-color: #6750A4; box-shadow: 0 0 0 2px rgba(103,80,164,0.25); }
+    .spk-label { color: #ddd; font-weight: 500; font-size: 14px; display: flex; align-items: center; user-select: none; }
+      html, body { background: var(--sz-bg, #121212) !important; color: var(--sz-on-surface, #eee) !important; }
+    input.spk-ctrl, textarea.spk-ctrl, select.sz-select {
+      background: var(--sz-surface, #1e1e1e) !important; color: var(--sz-on-surface, #eee) !important;
+      border-color: color-mix(in srgb, var(--sz-on-surface, #eee) 25%, transparent) !important;
+    }
+    .spk-label { color: var(--sz-on-surface, #ddd) !important; }
+  </style>
+</head>
+<body class="sz-dark">
+  <canvas id="spk-canvas" width="800" height="500"></canvas>
+  <div id="spk-ui-layer"></div>
+
+  <script src="/spork.min.js"></script>
+  <script src="/ui.js"></script>
+  <script>
+// la ventana de spk: el programa corre en Rust y los eventos le llegan por este puente (como en Kotlin)
+window.SB_NATIVE = true;
+class SbError extends Error {}
+window.SporkBridge = (() => {
+  const send = (name, data) => {
+    if (window.__spkui && typeof window.__spkui.invoke === 'function') __spkui.invoke(name, data);
+    else if (typeof window.spkui_emit === 'function') spkui_emit(name, data);
+  };
+  let pos = null, timer = 0;   // el ratón se manda como mucho cada 16 ms, y siempre antes de un clic
+  const flush = () => { clearTimeout(timer); timer = 0; if (pos) { send('mouse', pos); pos = null; } };
+  return {
+    key: (k, down) => { flush(); send('key', { key: k, down }); },
+    mouse: (x, y) => { pos = { x: Math.round(x), y: Math.round(y) }; if (!timer) timer = setTimeout(flush, 16); },
+    input: (id, text) => send('ui_input', { id: Number(id), text }),
+    click: id => send('ui_click', { id: Number(id) }),
+    ready: () => send('ui_ready', {}),
+  };
+})();

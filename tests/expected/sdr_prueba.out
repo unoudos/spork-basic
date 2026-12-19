@@ -1,0 +1,31 @@
+OK fft pico en el bin 5 vale 32
+OK fft sin fugas en otros bins
+OK fft igual a la DFT (parte real)
+OK fft igual a la DFT (parte imaginaria)
+OK power_db(1) = 0 dB y power_db(10) = 20 dB
+OK fft_shift
+OK lowpass ganancia 1 en continua
+OK fir cuenta de salidas sin decimar
+OK fir banda de paso: rms de un coseno de amplitud 1 = 0.707
+OK fir banda de rechazo por debajo de -60 dB
+OK fir decimado: cuenta = ceil(n / d)
+OK fir por bloques de tamaño impar = un solo bloque
+OK fir con bloques de 7 muestras (menores que los taps)
+OK cic cuenta de salidas
+OK cic ganancia 1 tras el transitorio
+OK cic por bloques = un solo bloque
+OK mix: el tono pasa a continua (I = 1, Q = 0)
+OK mix: fase final = frac(freq * n)
+OK mix por bloques continúa la fase
+OK fm: frecuencia 0.05 da 0.1
+OK fm por bloques = un solo bloque
+OK am: envolvente
+OK ssb usb: tono positivo pasa (rms 0.707)
+OK ssb usb: tono negativo rechazado (-40 dB o más)
+OK ssb lsb: tono negativo pasa
+OK cfir por bloques de tamaño impar = un solo bloque
+OK cfir con bloques menores que los taps
+OK u8_to_iq
+OK fir_decim con out corto da error
+OK fft con tamaño distinto de fft_init da error
+OK fft_init rechaza n que no es potencia de 2

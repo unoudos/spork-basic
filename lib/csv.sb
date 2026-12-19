@@ -1,0 +1,118 @@
+// csv — leer y escribir CSV (RFC 4180: comillas "", separador configurable).
+//
+//   import csv
+//   var filas = csv.parse("nombre,edad\nAna,31\n\"Pérez, Leo\",7")   // [[string]]
+//   print(filas[2][0])                                               // Pérez, Leo
+//   var datos = csv.read("datos.csv")                                // desde archivo
+//   csv.write("salida.csv", filas)
+//   print(csv.encode([["a", "b,c"], ["1", "2"]]))                    // a,"b,c"\n1,2
+//   var regs = csv.records(filas)       // [{"nombre": "Ana", "edad": "31"}, ...] usando la 1.ª fila
+//
+// Todos los valores son string; usa int(x) / float(x) para convertir.
+// csv.parse_sep / csv.encode_sep / csv.read_sep admiten otro separador (";" "\t"...).
+
+@native("fs.read") fn fs_read(string ruta) -> string
+@native("fs.write") fn fs_write(string ruta, string texto)
+
+fn parse_sep(string texto, string sep) -> [[string]] {
+    var filas: [[string]] = []
+    var fila: [string] = []
+    var campo = ""
+    var comillas = false
+    var hay = false
+    var i = 0
+    var n = len(texto)
+    while i < n {
+        var c = texto[i]
+        if comillas {
+            if c == "\"" {
+                if i + 1 < n && texto[i + 1] == "\"" {
+                    campo = campo + "\""
+                    i = i + 1
+                } else {
+                    comillas = false
+                }
+            } else {
+                campo = campo + c
+            }
+        } else if c == "\"" {
+            comillas = true
+            hay = true
+        } else if c == sep {
+            fila = push(fila, campo)
+            campo = ""
+            hay = true
+        } else if c == "\n" || c == "\r" {
+            if c == "\r" && i + 1 < n && texto[i + 1] == "\n" { i = i + 1 }
+            if hay || len(campo) > 0 {
+                fila = push(fila, campo)
+                filas = push(filas, fila)
+            }
+            fila = []
+            campo = ""
+            hay = false
+        } else {
+            campo = campo + c
+            hay = true
+        }
+        i = i + 1
+    }
+    if hay || len(campo) > 0 {
+        fila = push(fila, campo)
+        filas = push(filas, fila)
+    }
+    return filas
+}
+
+fn parse(string texto) -> [[string]] { return parse_sep(texto, ",") }
+
+fn read_sep(string ruta, string sep) -> [[string]] { return parse_sep(fs_read(ruta), sep) }
+fn read(string ruta) -> [[string]] { return parse_sep(fs_read(ruta), ",") }
+
+fn quote(string v, string sep) -> string {
+    var raro = false
+    for c in v {
+        if c == sep || c == "\"" || c == "\n" || c == "\r" { raro = true }
+    }
+    if !raro { return v }
+    return "\"" + replace(v, "\"", "\"\"") + "\""
+}
+
+fn encode_sep([[string]] filas, string sep) -> string {
+    var out = ""
+    for f in filas {
+        var linea = ""
+        var k = 0
+        for v in f {
+            if k > 0 { linea = linea + sep }
+            linea = linea + quote(v, sep)
+            k = k + 1
+        }
+        out = out + linea + "\n"
+    }
+    return out
+}
+
+fn encode([[string]] filas) -> string { return encode_sep(filas, ",") }
+
+fn write_sep(string ruta, [[string]] filas, string sep) { fs_write(ruta, encode_sep(filas, sep)) }
+fn write(string ruta, [[string]] filas) { fs_write(ruta, encode_sep(filas, ",")) }
+
+// La primera fila son los nombres de columna; devuelve un diccionario por fila.
+fn records([[string]] filas) -> [{string: string}] {
+    var out: [{string: string}] = []
+    if len(filas) == 0 { return out }
+    var cab = filas[0]
+    var r = 1
+    while r < len(filas) {
+        var d: {string: string} = {}
+        var j = 0
+        while j < len(cab) {
+            if j < len(filas[r]) { d[cab[j]] = filas[r][j] } else { d[cab[j]] = "" }
+            j = j + 1
+        }
+        out = push(out, d)
+        r = r + 1
+    }
+    return out
+}

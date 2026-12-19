@@ -1,0 +1,29 @@
+// Interpolación de strings: "texto #{expresión}"
+struct Persona {
+    string nombre
+    int edad
+}
+
+fn doble(int x) -> int { return x * 2 }
+
+fn main() {
+    let mundo = "mundo"
+    print("hola #{mundo}")
+    print("#{mundo}")
+    print("#{1 + 2}#{3}")
+    let n = 7
+    let x = 2.5
+    let ok = true
+    print("n=#{n} x=#{x} ok=#{ok} doble=#{doble(n)} suma=#{n * 2 + 1}")
+    let p = Persona { nombre: "Ana", edad: 30 }
+    print("#{p.nombre} tiene #{p.edad} años")
+    let xs = [10, 20, 30]
+    print("xs[1]=#{xs[1]} len=#{len(xs)}")
+    print("cadena dentro: #{upper("abc")} y #{"x" + "y"}")
+    print("llave suelta } y \#{no interpola}")
+    var acum = ""
+    for i in 0..3 { acum += "[#{i}]" }
+    print(acum, len("#{acum}!"))
+    let s = "ñandú"
+    print("#{s} mide #{len(s)}")
+}

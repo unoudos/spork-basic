@@ -1,0 +1,7 @@
+// el comprobador de tipos rechaza los usos incorrectos de ref (se prueba con `spk check`)
+func f(ref [float] a) { a[0] = 1.0 }
+func main() {
+    let [float] x = [1.0, 2.0]
+    f(x)
+    f([1.0])
+}

@@ -1,0 +1,12 @@
+import os
+
+print(len(os.args()))
+os.set_env("SPORK_PRUEBA", "valor")
+print(os.env("SPORK_PRUEBA"), os.has_env("SPORK_PRUEBA"), os.has_env("SPORK_NO_EXISTE_JAMAS"), os.env("SPORK_NO_EXISTE_JAMAS") == "")
+print(os.platform() == "windows" || os.platform() == "linux" || os.platform() == "macos")
+print(len(os.cwd()) > 0)
+print(trim(os.output("echo hola")))
+print(os.run("exit 3"))
+print("antes de salir")
+os.exit(0)
+print("no se imprime")

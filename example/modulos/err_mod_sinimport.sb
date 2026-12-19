@@ -1,0 +1,1 @@
+fn main() { print(mimodulo.suma(1, 2)) }

@@ -1,0 +1,12 @@
+// ui.web sin ventana: mensajes vacíos y error de fichero inexistente
+import ui
+
+fn main() {
+    print("[" + ui.web_next() + "]")
+    ui.js("1 + 1")
+    try {
+        ui.web("no_existe.html", "x", 100, 100)
+    } catch e {
+        print("error: " + e)
+    }
+}

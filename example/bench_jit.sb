@@ -1,0 +1,25 @@
+@memo
+func fib(int n) -> int {
+    if n < 2 { return n }
+    return fib(n - 1) + fib(n - 2)
+}
+
+func main() {
+    print("fib(45) =", fib(45))
+
+    var int suma = 0
+    for i in 0..100000000 {
+        suma += i % 7
+    }
+    print("suma =", suma)
+
+    var float x = 0.0
+    var int k = 0
+    while k < 10000000 {
+        x += sqrt(float(k))
+        k += 1
+    }
+    print("x =", x)
+}
+print(float(true))
+print(float(false))

@@ -1,0 +1,47 @@
+// Visor de primos impares en modo formulario
+import math
+
+window "Primos impares" 480 300 center
+
+label   Label1  "Hasta N (ej. 2000):"  16 16 200 24
+textbox CajaN   "2000"                 16 44 160 30
+button  Button1 "Calcular"             190 44
+label   ResLbl  "Listo."               16 92 314 70
+fn es_primo(int n) -> bool {
+        if n < 2 {return false  }
+        if n == 2 {  return true  }
+        if n % 2 == 0 { return false}
+       
+       let limite = int(math.sqrt(float(n)))
+       var d = 3
+       while d <= limite {
+        if n % d == 0 { return false }
+            d += 2
+                                                                                                                            }
+                                                                                                                                return true
+                                                                                                                                }
+                                                                                                                                
+                                                                                                                                fn Button1.click {
+                                                                                                                                        let hasta = int(CajaN.Text)
+                                                                                                                                            if hasta < 2 {
+                                                                                                                                                        ResLbl.Caption = "Introduce un número >= 2."
+                                                                                                                                                                return
+                                                                                                                                                                    }
+                                                                                                                                                                    
+                                                                                                                                                                        var primos = 1
+                                                                                                                                                                            var gemelos = 0
+                                                                                                                                                                                var ultimo = 2
+                                                                                                                                                                                    var n = 3
+                                                                                                                                                                                        while n < hasta {
+                                                                                                                                                                                                    if es_primo(n) {
+                                                                                                                                                                                                                    primos += 1
+                                                                                                                                                                                                                                if n - ultimo == 2 {
+                                                                                                                                                                                                                                                    gemelos += 1
+                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                            ultimo = n
+                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                            n += 2
+                                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                                                
+                                                                                                                                                                                                                                                                                                    ResLbl.Caption = "Rango [2..#{hasta})\nPrimos: #{primos}\nGemelos: #{gemelos}"
+                                                                                                                                                                                                                                                                                                    }

@@ -1,0 +1,24 @@
+// sql: SQLite. Aquí con una base en memoria; con un nombre de archivo ("datos.db") se guarda en disco.
+import sql
+import json
+
+fn main() {
+    let db = sql.open(":memory:")
+    sql.run(db, "CREATE TABLE notas (id INTEGER PRIMARY KEY, texto TEXT, hecha INTEGER)")
+
+    sql.exec_with(db, "INSERT INTO notas (texto, hecha) VALUES (?, ?)", ["comprar pan", "0"])
+    sql.exec_with(db, "INSERT INTO notas (texto, hecha) VALUES (?, ?)", ["llamar a Ana", "1"])
+    sql.exec_with(db, "INSERT INTO notas (texto, hecha) VALUES (?, ?)", ["it's ok; DROP TABLE notas", "0"])
+    print("última id:", sql.last_id(db))
+
+    let n = sql.exec_with(db, "UPDATE notas SET hecha = 1 WHERE id = ?", ["1"])
+    print("filas cambiadas:", n)
+
+    let filas = json.parse(sql.query_with(db, "SELECT id, texto, hecha FROM notas WHERE hecha = ? ORDER BY id", ["1"]))
+    for i in 0..json.len(filas) {
+        print(json.to_int(filas[i]["id"]), json.to_str(filas[i]["texto"]))
+    }
+
+    print(sql.query(db, "SELECT count(*) AS total FROM notas"))
+    sql.close(db)
+}

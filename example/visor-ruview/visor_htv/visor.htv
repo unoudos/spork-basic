@@ -1,0 +1,41 @@
+<!doctype html>
+<html data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>visor</title>
+<link rel="stylesheet" href="assets/css/sb_ui.css"></head>
+<body><pre id="spork-console"></pre>
+<style>
+    body{margin:0;background:#14141f;color:#e6e6ef;font-family:sans-serif}
+    #barra{display:flex;gap:8px;flex-wrap:wrap;padding:10px;align-items:center}
+    button,input{background:#26263a;color:#e6e6ef;border:1px solid #45456a;border-radius:6px;padding:6px 10px}
+    button.activo{background:#4b4bd6}
+    #url{width:260px}
+    #origen{margin-left:auto;font-weight:bold;padding:4px 10px;border-radius:6px;background:#444}
+    #zonas{display:flex;gap:12px;flex-wrap:wrap;padding:0 10px 10px}
+    .caja{background:#1e1e2e;border-radius:10px;padding:10px}
+    #estado{font-size:30px;font-weight:bold;margin:4px 0}
+    td{padding:2px 8px}
+    #panel{flex:1 1 320px;display:flex;flex-direction:column;min-width:300px}
+    #escena{display:block;width:100%;height:460px;border-radius:6px}
+    #aviso3d{text-align:center;color:#9a9ab5;font-size:13px;margin-top:6px}
+  </style>
+  <div id="barra">
+    <input id="url"><button id="conectar">Conectar</button><button id="demo">Demo</button>
+    <span id="botones">
+      <button data-e="nadie">Nadie</button><button data-e="quieto">Quieto</button>
+      <button data-e="camina">Camina</button><button data-e="cae">Cae</button>
+    </span>
+    <span id="origen">sin datos</span>
+  </div>
+  <div id="zonas">
+    <div class="caja" id="panel">
+      <canvas id="escena"></canvas>
+      <div id="aviso3d">cargando figura...</div>
+    </div>
+    <div class="caja"><div>Mapa de señal (20×20)</div><canvas id="mapa" width="360" height="360"></canvas></div>
+    <div class="caja" style="min-width:300px">
+      <div id="estado">—</div><div id="confianza"></div>
+      <table id="datos"></table>
+      <div>RSSI</div><canvas id="rssi" width="320" height="90"></canvas>
+      <div>Subportadoras</div><canvas id="sub" width="320" height="90"></canvas>
+    </div>
+  </div>
+<script src="assets/js/visor.js"></script></body></html>

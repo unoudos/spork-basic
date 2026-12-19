@@ -1,0 +1,27 @@
+// diccionarios dentro de structs, parámetros y funciones definidas por el usuario con nombres comunes
+struct Agenda {
+    {string: string} tel
+    int n
+}
+
+func get(int a) -> int { return a + 1 }
+func has(string s) -> bool { return len(s) > 2 }
+
+func mostrar({string: int} d) {
+    for k, v in d { print("  " + k + ": " + str(v)) }
+}
+
+func main() {
+    print(get(41), has("abc"))
+    var a = Agenda { tel: {"ana": "111"}, n: 1 }
+    a.tel["luis"] = "222"
+    a.n += 1
+    print(a)
+    print(len(a.tel), a.tel["luis"])
+    let d = {"x": 1, "y": 2}
+    mostrar(d)
+    var e = d
+    e["z"] = 3
+    print(len(d), len(e))
+    print(d == {"x": 1, "y": 2})
+}

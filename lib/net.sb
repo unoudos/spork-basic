@@ -1,0 +1,95 @@
+// net — HTTP y HTTPS.
+//
+//   import net
+//   print(net.get("https://example.com"))
+//   net.download("https://example.com/a.zip", "a.zip")
+//
+// También existe el comando global `download(url, ruta)` (sin importar nada).
+// Si el servidor responde con error (404, 500...) o no hay conexión, el programa termina
+// con un error que dice qué dirección falló y por qué.
+
+@native("net.get") fn get(string url) -> string                         // cuerpo de la respuesta
+@native("net.get_h") fn get_h(string url, string cabecera) -> string    // GET con una cabecera: "Authorization: Bearer x"
+@native("net.post") fn post(string url, string cuerpo, string tipo) -> string  // tipo "" = text/plain
+@native("net.status") fn status(string url) -> int                      // código HTTP (200, 404...) sin error
+@native("net.download") fn download(string url, string ruta) -> int     // guarda en un archivo; devuelve los bytes
+@native("net.encode") fn encode(string texto) -> string                 // codifica para usar en una URL
+@native("net.timeout") fn timeout(int segundos)                         // espera máxima (por defecto 30)
+
+fn post_json(string url, string json) -> string {
+    return post(url, json, "application/json")
+}
+
+// ---- sockets TCP ----
+//
+//   // cliente
+//   let c = net.connect("127.0.0.1", 8080)
+//   net.send(c, "hola\n")
+//   print(net.recv_line(c))
+//   net.close(c)
+//
+//   // servidor (atiende una conexión cada vez)
+//   let srv = net.listen(8080)
+//   while true {
+//       let c = net.accept(srv)                   // espera a que llegue un cliente
+//       while !net.eof(c) {
+//           let l = net.recv_line(c)
+//           if net.eof(c) && l == "" { break }
+//           net.send(c, "eco: " + l + "\n")
+//       }
+//       net.close(c)
+//   }
+//
+// Las conexiones son números (manejadores). `recv`/`recv_line` esperan datos; si la otra parte cierra,
+// devuelven lo que quedaba y `net.eof(c)` pasa a ser true. Con `net.conn_timeout(c, ms)` esperan como mucho
+// ese tiempo y fallan con «tiempo de espera agotado» (se puede capturar con try). Todo funciona con IPv4/IPv6.
+
+@native("net.connect") fn connect(string host, int puerto) -> int
+@native("net.listen") fn listen(int puerto) -> int                       // puerto 0 = elige uno libre (míralo con net.port)
+@native("net.accept") fn accept(int servidor) -> int
+@native("net.port") fn port(int manejador) -> int
+@native("net.peer") fn peer(int conexion) -> string                      // "ip:puerto" del otro extremo
+@native("net.send") fn send(int conexion, string texto)
+@native("net.send_bytes") fn send_bytes(int conexion, [int] bytes)
+@native("net.recv") fn recv(int conexion, int max) -> string             // hasta max bytes
+@native("net.recv_bytes") fn recv_bytes(int conexion, int max) -> [int]
+@native("net.recv_line") fn recv_line(int conexion) -> string            // una línea, sin el salto
+@native("net.eof") fn eof(int conexion) -> bool
+@native("net.timeout_conn") fn conn_timeout(int conexion, int ms)        // 0 = sin límite
+@native("net.close") fn close(int manejador)
+
+@native("net.ready") fn ready(int manejador, int ms) -> bool          // ¿hay datos que leer (o un cliente que aceptar) en ms milisegundos? 0 = no espera
+
+// ---- WebSocket (ws:// y wss://) ----
+//
+//   let c = net.ws_connect("ws://localhost:3001/ws/sensing")
+//   net.ws_send(c, "hola")
+//   while net.ws_open(c) {
+//       if net.ws_ready(c, 100) { print(net.ws_recv(c)) }
+//   }
+//   net.ws_close(c)
+//
+// Cada `ws_recv` devuelve un mensaje entero; espera hasta que llegue y da "" si la conexión se cerró.
+// En un programa con ventana usa `ws_ready(c, 0)` antes de leer, para no parar el dibujo.
+
+@native("net.ws_connect") fn ws_connect(string url) -> int
+@native("net.ws_send") fn ws_send(int conexion, string texto)
+@native("net.ws_recv") fn ws_recv(int conexion) -> string
+@native("net.ws_ready") fn ws_ready(int conexion, int ms) -> bool        // ¿hay un mensaje en ms milisegundos? 0 = no espera
+@native("net.ws_open") fn ws_open(int conexion) -> bool                  // false cuando se ha cerrado y no quedan mensajes
+@native("net.ws_close") fn ws_close(int conexion)                        // conexión o servidor
+
+// ---- servidor WebSocket (ws://, no disponible en páginas) ----
+//
+//   let srv = net.ws_listen(3001)
+//   var clientes: [int] = []
+//   while true {
+//       if net.ws_ready(srv, 100) { push(clientes, net.ws_accept(srv)) }   // ¿llama alguien?
+//       for c in clientes {
+//           if net.ws_open(c) { try { net.ws_send(c, "hola") } catch e { } }
+//       }
+//   }
+
+@native("net.ws_listen") fn ws_listen(int puerto) -> int                 // puerto 0 = elige uno libre (míralo con ws_port)
+@native("net.ws_accept") fn ws_accept(int servidor) -> int               // espera a un cliente y devuelve su conexión
+@native("net.ws_port") fn ws_port(int servidor) -> int

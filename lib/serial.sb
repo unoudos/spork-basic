@@ -1,0 +1,35 @@
+// serial — puertos serie (UART, Arduino, módems, GPS...) y Bluetooth clásico.
+//
+//   import serial
+//   print(serial.list())                       // ["COM3", "COM5"]  o  ["/dev/ttyUSB0"]
+//   let p = serial.open("COM3", 9600)
+//   serial.timeout(p, 2000)                    // espera máxima al leer (ms)
+//   serial.write(p, "AT\r\n")
+//   print(serial.read_line(p))
+//   serial.close(p)
+//
+// Bluetooth: un dispositivo Bluetooth clásico (SPP / «puerto serie Bluetooth») ya emparejado aparece en el
+// sistema como un puerto serie, así que se usa igual:
+//   - Windows: un puerto COM nuevo (Configuración > Bluetooth > Más opciones > Puertos COM)
+//   - Linux:   /dev/rfcomm0  (sudo rfcomm bind 0 AA:BB:CC:DD:EE:FF)
+//   - macOS:   /dev/cu.NombreDelDispositivo
+// Bluetooth de bajo consumo (BLE) no está incluido.
+//
+// Leer: `read` (hasta n bytes como texto), `read_line` (hasta el salto de línea), `read_bytes` (array de int).
+// Si no llega nada a tiempo falla con «tiempo de espera agotado»; se puede capturar con try.
+
+@native("serial.list") fn list() -> [string]
+@native("serial.open") fn open(string puerto, int baudios) -> int
+@native("serial.close") fn close(int puerto)
+@native("serial.timeout") fn timeout(int puerto, int ms)
+@native("serial.write") fn write(int puerto, string texto)
+@native("serial.write_bytes") fn write_bytes(int puerto, [int] bytes)
+@native("serial.read") fn read(int puerto, int max) -> string
+@native("serial.read_bytes") fn read_bytes(int puerto, int max) -> [int]
+@native("serial.read_line") fn read_line(int puerto) -> string
+@native("serial.eof") fn eof(int puerto) -> bool
+@native("serial.available") fn available(int puerto) -> int              // bytes esperando
+@native("serial.set_dtr") fn set_dtr(int puerto, bool activo)
+@native("serial.set_rts") fn set_rts(int puerto, bool activo)
+
+@native("serial.ready") fn ready(int puerto, int ms) -> bool          // ¿hay datos que leer en ms milisegundos?

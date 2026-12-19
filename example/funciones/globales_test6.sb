@@ -1,0 +1,15 @@
+struct Jugador {
+    int x,
+    int y
+}
+
+global var Jugador estado = Jugador { x: 0, y: 0 }
+
+func mover(int dx) {
+    estado.x = estado.x + dx
+}
+
+func main() {
+    mover(5)
+    print(estado.x)
+}

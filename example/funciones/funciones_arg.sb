@@ -1,0 +1,23 @@
+import calc
+import math
+from math import cos as coseno
+
+fn cuadrado(float x) -> float { return x * x }
+fn cubo(float x) -> float { return x * x * x - 2.0 }
+
+fn aplicar(fn(int) -> int f, int x) -> int { return f(x) }
+fn doble(int x) -> int { return x * 2 }
+fn mas1(int x) -> int { return x + 1 }
+fn dos_veces(fn(int) -> int f, int x) -> int { return aplicar(f, aplicar(f, x)) }
+fn imprimir(fn(int) -> int f, int x) { print(f(x)) }
+
+print(calc.integrate(cuadrado, 0.0, 1.0, 100))
+print(calc.integrate(math.sin, 0.0, math.PI, 100))
+print(calc.integrate(coseno, 0.0, 0.0, 2))
+print(calc.slope(cuadrado, 3.0))
+print(calc.root_bisect(cubo, 0.0, 2.0), calc.root_newton(cubo, 1.0))
+print(calc.root_bisect(math.cos, 1.0, 2.0))
+print(calc.minimize(cuadrado, -1.0, 2.0) < 0.0001)
+print(calc.sample(cuadrado, 0.0, 2.0, 5))
+print(aplicar(doble, 5), aplicar(mas1, 5), dos_veces(doble, 3), dos_veces(mas1, 3))
+imprimir(doble, 21)

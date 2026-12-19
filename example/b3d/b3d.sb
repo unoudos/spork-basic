@@ -1,0 +1,88 @@
+// b3d: 3D con Three.js desde spk (versión web).
+// En el programa:  html{ <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script> }
+//                  import "b3d"   y antes de crear nada: b3d.inicia()
+// Los marcadores de `draw` y `ui` se ven encima y dejan pasar los toques.
+
+fn inicia() {
+  js{
+  window.b3d = (() => {
+    const estilo = document.createElement('style')
+    estilo.textContent = 'body{margin:0;background:#04060c;overflow:hidden} #c3d{position:fixed;inset:0;touch-action:none} #spk-canvas,#spork-console,#spk-ui-layer{position:relative;z-index:1;pointer-events:none;background:transparent} #spk-ui-layer *{pointer-events:auto}'
+    const lienzo = document.createElement('canvas'); lienzo.id = 'c3d'
+    document.head.appendChild(estilo); document.body.prepend(lienzo)
+    const r = new THREE.WebGLRenderer({ canvas: lienzo, antialias: true })
+    const escena = new THREE.Scene(), cam = new THREE.PerspectiveCamera(60, 1, 0.1, 500), objs = []
+    cam.position.set(0, 2, 6); cam.lookAt(0, 0, 0)
+    const sol = new THREE.DirectionalLight(0xffffff, 1.8); sol.position.set(3, 5, 4)
+    escena.add(sol, new THREE.AmbientLight(0xffffff, 0.7))
+    const ajusta = () => { r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix() }
+    addEventListener('resize', ajusta); ajusta()
+    let toques = 0, lado = 0
+    const rayo = new THREE.Raycaster(), dedo = new THREE.Vector2()
+    lienzo.addEventListener('pointerdown', e => { dedo.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); toques++; lado = e.clientX < innerWidth / 2 ? -1 : 1 })
+    for (const n of ['pointerup', 'pointercancel', 'blur']) addEventListener(n, () => lado = 0)
+    r.setAnimationLoop(() => r.render(escena, cam))
+    const nuevo = (geo, color) => { const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color })); escena.add(m); return objs.push(m) - 1 }
+    return {
+      caja: color => nuevo(new THREE.BoxGeometry(1, 1, 1), color),
+      esfera: color => nuevo(new THREE.SphereGeometry(0.6, 32, 16), color),
+      pon: (id, x, y, z) => objs[id].position.set(x, y, z),
+      gira: (id, x, y) => { objs[id].rotation.x += x; objs[id].rotation.y += y },
+      escala: (id, x, y, z) => objs[id].scale.set(x, y, z),
+      toque: () => toques > 0 ? (toques--, 1) : 0,
+      lado: () => lado,
+      orienta: (id, q) => objs[id].quaternion.set(q.x, q.y, q.z, q.w),
+      camara: (x, y, z, mx, my, mz) => { cam.position.set(x, y, z); cam.lookAt(mx, my, mz); cam.updateMatrixWorld() },
+      enPlano: z => { rayo.setFromCamera(dedo, cam); const o = rayo.ray.origin, d = rayo.ray.direction; return o.clone().addScaledVector(d, (z - o.z) / d.z) }
+    }
+  })()
+  }
+}
+
+
+fn caja(string color) -> int {
+  var id = 0
+  js{ id = b3d.caja(color) }
+  return id
+}
+fn esfera(string color) -> int {
+  var id = 0
+  js{ id = b3d.esfera(color) }
+  return id
+}
+fn pon(int id, float x, float y, float z) { js{ b3d.pon(id, x, y, z) } }
+fn gira(int id, float x, float y) { js{ b3d.gira(id, x, y) } }
+fn escala(int id, float x, float y, float z) { js{ b3d.escala(id, x, y, z) } }
+// -1 o 1 mientras se mantiene pulsada la mitad izquierda o derecha de la escena; 0 si no.
+fn lado() -> int {
+  var n = 0
+  js{ n = b3d.lado() }
+  return n
+}
+// Coloca la cámara en x, y, z mirando al punto mx, my, mz.
+fn camara(float x, float y, float z, float mx, float my, float mz) { js{ b3d.camara(x, y, z, mx, my, mz) } }
+// Punto del último toque sobre el plano vertical que está a la profundidad z.
+fn toque_x(float z) -> float {
+  var v = 0.0
+  js{ v = b3d.enPlano(z).x }
+  return v
+}
+fn toque_y(float z) -> float {
+  var v = 0.0
+  js{ v = b3d.enPlano(z).y }
+  return v
+}
+fn toque() -> bool {
+  var n = 0
+  js{ n = b3d.toque() }
+  return n == 1
+}
+
+// Borra lo dibujado con draw/ui dejando transparente el fondo, para que se vea el 3D.
+// Úsala al principio de cada fotograma en lugar de draw.clear o draw.background.
+fn borra() {
+  js{
+    const c = document.getElementById('spk-canvas')
+    if (c) { const x = c.getContext('2d'); x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height); x.restore() }
+  }
+}

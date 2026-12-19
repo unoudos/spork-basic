@@ -1,0 +1,18 @@
+// Strings locales en bucles con break/continue/return: se liberan al salir del ámbito (ver valgrind)
+fn f(int n) -> int {
+    let s = "ab" + "cd"
+    let t = s + "x"
+    if n > 5 { return len(t) }
+    return len(s)
+}
+fn main() {
+    var total = 0
+    for i in 0..200000 {
+        let a = "hola" + "mundo"
+        if i % 7 == 0 { continue }
+        let b = a + "!"
+        if i == 150000 { break }
+        total += len(b) + f(i)
+    }
+    print(total)
+}

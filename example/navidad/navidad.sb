@@ -1,0 +1,331 @@
+// Laberinto navideño: recoge los copos y regalos antes de que te pillen los muñecos de nieve.
+// Mover: flechas, o mantener el ratón / dedo hacia donde quieras ir. Espacio: empezar de nuevo.
+// Ejecutar: spk navidad.sb
+
+// #=pared  espacio=copo(10)  a=taza(20)  b=piruleta(40)  c=caramelo(70)  d=galleta(80)  e=árbol(100)
+// H=escalera  G=mando (los muñecos se derriten)  V=corazón (vida extra)  S=salida de Papá Noel
+import draw
+from ui import tone
+
+let plano = [
+    "###################",
+    "#b       G       a#",
+    "# ## ### # ### ## #",
+    "#H               H#",
+    "# ## # ##### # ## #",
+    "#    #   #   #    #",
+    "#### ### # ### ####",
+    "#c       S       c#",
+    "# ## ###   ### ## #",
+    "#d #     V     # d#",
+    "## # # ##### # # ##",
+    "#H   #   e   #   H#",
+    "###################"
+]
+
+let cols = 19
+let filas = 13
+let lado = 40
+let arriba = 50
+let dx = [1, 0, -1, 0]        // 0 derecha, 1 abajo, 2 izquierda, 3 arriba
+let dy = [0, 1, 0, -1]
+
+struct Bicho { int x, int y, int dir, int paso }   // casilla, dirección y píxeles avanzados
+
+var [string] mapa = []
+var santa = Bicho { x: 9, y: 7, dir: -1, paso: 0 }
+var [Bicho] munecos = []
+var quiero = -1
+var puntos = 0
+var vidas = 3
+var quedan = 0
+var derretidos = 0      // milisegundos que quedan de bonus
+var escalera = false    // acaba de usar una escalera
+var estado = 0          // 0 jugando, 1 fin, 2 ganado
+
+fn casilla(int x, int y) -> string {
+    return mapa[y * cols + x]
+}
+
+fn libre(int x, int y, int dir) -> bool {
+    if dir < 0 { return false }
+    return casilla(x + dx[dir], y + dy[dir]) != "#"
+}
+
+fn colocar() {
+    santa = Bicho { x: 9, y: 7, dir: -1, paso: 0 }
+    quiero = -1
+    derretidos = 0
+    munecos = []
+    push(munecos, Bicho { x: 1, y: 3, dir: 0, paso: 0 })
+    push(munecos, Bicho { x: 17, y: 3, dir: 2, paso: 0 })
+    push(munecos, Bicho { x: 9, y: 1, dir: 0, paso: 0 })
+}
+
+fn nuevo() {
+    mapa = []
+    quedan = 0
+    for fila in plano {
+        for i in 0..cols {
+            var c = substr(fila, i, 1)
+            if c == "S" { c = "." }
+            if c != "#" && c != "." && c != "H" { quedan += 1 }
+            push(mapa, c)
+        }
+    }
+    puntos = 0
+    vidas = 3
+    estado = 0
+    escalera = false
+    colocar()
+}
+
+// ---- lógica ----
+fn px(Bicho b) -> int {
+    var x = b.x * lado + lado / 2
+    if b.dir >= 0 { x += dx[b.dir] * b.paso }
+    return x
+}
+
+fn py(Bicho b) -> int {
+    var y = arriba + b.y * lado + lado / 2
+    if b.dir >= 0 { y += dy[b.dir] * b.paso }
+    return y
+}
+
+fn comer() {
+    let i = santa.y * cols + santa.x
+    let c = mapa[i]
+    if c == "H" {
+        if !escalera {
+            // las escaleras comunican con la del lado contrario
+            santa.x = cols - 1 - santa.x
+            escalera = true
+            tone(520, 80)
+        }
+        return
+    }
+    escalera = false
+    if c == "." { return }
+    if c == " " { puntos += 10 }
+    if c == "a" { puntos += 20 }
+    if c == "b" { puntos += 40 }
+    if c == "c" { puntos += 70 }
+    if c == "d" { puntos += 80 }
+    if c == "e" { puntos += 100 }
+    if c == "G" { derretidos = 8000 }
+    if c == "V" { vidas += 1 }
+    if c != " " { tone(988, 90) }
+    mapa[i] = "."
+    quedan -= 1
+    if quedan == 0 { estado = 2 }
+}
+
+fn mover_santa(int avance) {
+    // dar la vuelta se puede a mitad de pasillo
+    if santa.paso > 0 && quiero >= 0 && quiero == (santa.dir + 2) % 4 {
+        santa.x += dx[santa.dir]
+        santa.y += dy[santa.dir]
+        santa.paso = lado - santa.paso
+        santa.dir = quiero
+    }
+    if santa.paso == 0 {
+        if libre(santa.x, santa.y, quiero) { santa.dir = quiero }
+        if !libre(santa.x, santa.y, santa.dir) { return }
+    }
+    santa.paso += avance
+    if santa.paso >= lado {
+        santa.x += dx[santa.dir]
+        santa.y += dy[santa.dir]
+        santa.paso = 0
+        comer()
+    }
+}
+
+// en cada cruce: unas veces persigue a Papá Noel y otras va al azar, sin darse la vuelta
+fn elegir(Bicho m) -> int {
+    var [int] opciones = []
+    for d in 0..4 {
+        if libre(m.x, m.y, d) && d != (m.dir + 2) % 4 { push(opciones, d) }
+    }
+    if len(opciones) == 0 { return (m.dir + 2) % 4 }
+    if derretidos == 0 && random(100) < 55 {
+        var mejor = opciones[0]
+        var menor = 9999
+        for d in opciones {
+            let dist = abs(m.x + dx[d] - santa.x) + abs(m.y + dy[d] - santa.y)
+            if dist < menor { menor = dist  mejor = d }
+        }
+        return mejor
+    }
+    return opciones[random(len(opciones))]
+}
+
+fn mover_munecos(int avance) {
+    for i in 0..len(munecos) {
+        var m = munecos[i]
+        if m.paso == 0 { m.dir = elegir(m) }
+        m.paso += avance
+        if m.paso >= lado {
+            m.x += dx[m.dir]
+            m.y += dy[m.dir]
+            m.paso = 0
+        }
+        munecos[i] = m
+    }
+}
+
+fn choques() {
+    for i in 0..len(munecos) {
+        let m = munecos[i]
+        if abs(px(m) - px(santa)) < 24 && abs(py(m) - py(santa)) < 24 {
+            if derretidos > 0 {
+                puntos += 200
+                tone(1319, 120)
+                munecos[i] = Bicho { x: 9, y: 1, dir: 0, paso: 0 }
+            } else {
+                vidas -= 1
+                tone(110, 300)
+                if vidas == 0 { estado = 1 } else { colocar() }
+                return
+            }
+        }
+    }
+}
+
+fn teclas() {
+    if key_down("right") { quiero = 0 }
+    if key_down("down") { quiero = 1 }
+    if key_down("left") { quiero = 2 }
+    if key_down("up") { quiero = 3 }
+    if pressed() {
+        let ex = mouse_x() - px(santa)
+        let ey = mouse_y() - py(santa)
+        if abs(ex) > abs(ey) {
+            if ex > 0 { quiero = 0 } else { quiero = 2 }
+        } else {
+            if ey > 0 { quiero = 1 } else { quiero = 3 }
+        }
+    }
+}
+
+// ---- dibujo (módulo draw, estilo p5.js: primero el estilo y luego la figura) ----
+fn pintar_paredes() {
+    draw.push()
+    draw.stroke(47, 191, 107)
+    draw.stroke_weight(8)
+    for y in 0..filas {
+        for x in 0..cols {
+            if casilla(x, y) == "#" {
+                let cx = x * lado + lado / 2
+                let cy = arriba + y * lado + lado / 2
+                if x + 1 < cols && casilla(x + 1, y) == "#" { draw.line(cx, cy, cx + lado, cy) }
+                if y + 1 < filas && casilla(x, y + 1) == "#" { draw.line(cx, cy, cx, cy + lado) }
+                // redondea esquinas y pinta los postes sueltos
+                draw.push()
+                draw.no_stroke()
+                draw.fill(47, 191, 107)
+                draw.circle(cx, cy, 8)
+                draw.pop()
+            }
+        }
+    }
+    draw.pop()
+}
+
+// bola de adorno con brillo y su valor encima (draw.circle recibe el diámetro)
+// sprite de 32×32 centrado en la casilla; los premios llevan su valor encima
+fn sprite32(string nombre, int x, int y) {
+    draw_image_size("assets/#{nombre}.png", x - 16, y - 16, 32, 32)
+}
+
+fn premio(int x, int y, string nombre, string valor) {
+    sprite32(nombre, x, y + 3)
+    draw_text_size(x - 8, y - 19, valor, 10, "white")
+}
+
+fn pintar_cosas() {
+    for y in 0..filas {
+        for x in 0..cols {
+            let c = casilla(x, y)
+            let cx = x * lado + lado / 2
+            let cy = arriba + y * lado + lado / 2
+            draw.push()
+            draw.no_stroke()
+            if c == " " {
+                draw.stroke(223, 232, 255)
+                draw.stroke_weight(2)
+                draw.line(cx - 4, cy, cx + 4, cy)
+                draw.line(cx, cy - 4, cx, cy + 4)
+            }
+            if c == "H" {
+                draw.stroke(255)
+                draw.stroke_weight(3)
+                draw.line(cx - 10, cy - 17, cx - 10, cy + 17)
+                draw.line(cx + 10, cy - 17, cx + 10, cy + 17)
+                for k in 0..6 { draw.line(cx - 10, cy - 14 + k * 6, cx + 10, cy - 14 + k * 6) }
+            }
+            if c == "a" { premio(cx, cy, "taza", "20") }
+            if c == "b" { premio(cx, cy, "piruleta", "40") }
+            if c == "c" { premio(cx, cy, "caramelo", "70") }
+            if c == "d" { premio(cx, cy, "galleta", "80") }
+            if c == "e" { sprite32("arbol", cx, cy) }
+            if c == "G" { sprite32("mando", cx, cy) }
+            if c == "V" { sprite32("corazon", cx, cy) }
+            draw.pop()
+        }
+    }
+}
+
+fn pintar_santa(int x, int y) {
+    // mira hacia donde anda: 1 = volteado en horizontal
+    var volteo = 0
+    if santa.dir == 2 { volteo = 1 }
+    draw_sprite_ex("assets/santa.png", 0, 0, 32, 32, x - 18, y - 18, 36, 36, 0, volteo)
+}
+
+fn pintar_muneco(int x, int y) {
+    if derretidos > 0 { sprite32("derretido", x, y) } else { sprite32("muneco", x, y) }
+}
+
+fn pintar() {
+    draw_clear("#1d2440")
+    pintar_paredes()
+    pintar_cosas()
+    for m in munecos { pintar_muneco(px(m), py(m)) }
+    pintar_santa(px(santa), py(santa))
+    draw_text_size(14, 14, "PUNTOS #{puntos}", 20, "white")
+    draw_text_size(300, 14, "MERRY CHRISTMAS", 20, "#ff5a4f")
+    draw_text_size(610, 14, "SANTAS", 20, "white")
+    for i in 0..vidas {
+        draw_rect(692 + i * 16, 18, 11, 6, "#e53935")
+        draw_rect(692 + i * 16, 24, 11, 8, "white")
+    }
+    if estado > 0 {
+        draw_rect(180, 245, 400, 90, "#b3261e")
+        var titulo = "FIN DE LA PARTIDA"
+        if estado == 2 { titulo = "LET IT SNOW: ¡GANASTE!" }
+        draw_text_size(245, 260, titulo, 22, "white")
+        draw_text_size(262, 300, "Espacio o toca para repetir", 16, "white")
+    }
+}
+
+window("Laberinto navideño", 760, 570)
+nuevo()
+var espera = 0
+loop {
+    let dt = frame(60)
+    if estado == 0 {
+        teclas()
+        mover_santa(3)
+        if derretidos > 0 { mover_munecos(1) } else { mover_munecos(2) }
+        choques()
+        derretidos -= dt
+        if derretidos < 0 { derretidos = 0 }
+        espera = 800
+    } else {
+        espera -= dt
+        if espera <= 0 && (key_down("space") || pressed()) { nuevo() }
+    }
+    pintar()
+}

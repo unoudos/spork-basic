@@ -1,0 +1,23 @@
+import ui
+
+ui.window("Vúmetro", 640, 560)
+let cam = ui.camera(0, 0, 640, 480)
+let mic = ui.mic(0, 0, 10, 10)
+ui.prop(mic, "visible", "fals")   // escondemos la barra de serie
+
+loop {
+    let nivel = ui.value(mic)      // de 0 a 100
+    ui.clear("black")
+    var i = 0
+    while i < 20 {
+        var color = "#333333"      // led apagado
+        if nivel > i * 5 {
+            color = "lime"
+            if i >= 12 { color = "yellow" }
+            if i >= 17 { color = "red" }
+        }
+        ui.rect(12 + i * 31, 500, 26, 40, color)
+        i = i + 1
+    }
+    ui.wait(50)
+}

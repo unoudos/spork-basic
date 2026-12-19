@@ -1,0 +1,2 @@
+import "mimodulo"
+fn main() { print(mimodulo.noexiste(1)) }

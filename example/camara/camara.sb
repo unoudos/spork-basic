@@ -1,0 +1,29 @@
+#@htv inline
+
+window "Mi app" 400 300
+# Cámara: el .htv "Cámara Spork" pasado a spork-basic. `spk camara.sb` genera camara.htv y lo abre en una ventana.
+
+html {
+  <div id="camara-root" style="padding:20px;background:#222;color:white;font-family:Arial;text-align:center;">
+    <h2 id="mensaje" style="margin-bottom:12px;">Iniciando cámara...</h2>
+    <video id="video" autoplay playsinline style="width:640px;height:480px;border:2px solid #555;border-radius:8px;display:block;margin:0 auto;"></video>
+  </div>
+}
+
+js {
+  // la página no imprime nada: se quita la consola de texto, que ocuparía toda la ventana
+  const consola = document.getElementById("spork-console");
+  if (consola) consola.remove();
+
+  const mensaje = document.getElementById("mensaje");
+  const video = document.getElementById("video");
+
+  navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } })
+    .then((stream) => {
+      video.srcObject = stream;
+      mensaje.textContent = "Hola mundo desde spork-basic";
+    })
+    .catch((err) => {
+      mensaje.textContent = "Sin acceso a la cámara: " + err.message;
+    });
+}

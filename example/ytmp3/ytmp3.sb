@@ -1,0 +1,39 @@
+// YouTube a MP3 — la ventana es una página HTML (ytmp3.html, con el diseño de la app original);
+// la descarga y la conversión las hace ytaudio.sb en otro hilo (pytubefix + pydub por PyO3).
+// Necesita:  pip install pytubefix pydub   y ffmpeg en el PATH.
+// (ytmp3_ui.sb es la versión con los controles nativos de ui.)
+import ui
+import json
+import "ytaudio"
+
+fn main() {
+    ui.web("ytmp3.html", "YouTube a MP3", 640, 560)
+    var activo = false
+    while true {
+        // la página manda spork.send('descargar', {url, carpeta}) al pulsar el botón
+        let m = ui.web_next()
+        if m != "" {
+            let d = json.parse(m)["d"]
+            let url = json.to_str(d["url"])
+            if url == "" {
+                ui.js("fallo(" + json.encode("Introduce una URL antes de descargar.") + ")")
+            } else if ytaudio.iniciar(url, json.to_str(d["carpeta"])) {
+                ui.js("trabajando()")
+                activo = true
+            }
+        }
+        // la descarga va en otro hilo: la ventana sigue viva y aquí solo se pregunta cómo va
+        if activo {
+            let e = ytaudio.estado()
+            if e != "trabajando" {
+                activo = false
+                if starts_with(e, "error:") {
+                    ui.js("fallo(" + json.encode(e) + ")")
+                } else {
+                    ui.js("listo(" + json.encode(e) + ")")
+                }
+            }
+        }
+        ui.wait(30)
+    }
+}

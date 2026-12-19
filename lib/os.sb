@@ -1,0 +1,21 @@
+// os — sistema operativo y entorno.
+//
+//   import os
+//   print(os.platform())                // "windows", "linux" o "macos"
+//   for a in os.args() { print(a) }     // lo que se escribe tras el archivo: spork-basic prog.sb uno dos
+//   print(os.env("HOME"))
+//   let salida = os.output("echo hola")
+//   os.exit(1)
+
+@native("os.args") fn args() -> [string]           // argumentos del programa (sin el archivo)
+@native("os.env") fn env(string nombre) -> string  // "" si no existe
+@native("os.has_env") fn has_env(string nombre) -> bool
+@native("os.set_env") fn set_env(string nombre, string valor)
+@native("os.platform") fn platform() -> string
+@native("os.cwd") fn cwd() -> string               // carpeta actual
+@native("os.chdir") fn chdir(string ruta)
+@native("os.exit") fn exit(int codigo)             // termina el programa
+@native("os.run") fn run(string orden) -> int      // ejecuta una orden del sistema; devuelve su código de salida
+@native("os.output") fn output(string orden) -> string   // ejecuta y devuelve lo que escribe
+
+fn is_windows() -> bool { return platform() == "windows" }

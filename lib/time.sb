@@ -1,0 +1,39 @@
+// time — fecha, hora y cronómetro.
+//
+//   import time
+//   var t0 = time.clock()
+//   ...trabajo...
+//   print("tardó", time.clock() - t0, "s")
+//   print(time.format(time.now(), "%Y-%m-%d %H:%M:%S"))      // hora local
+//   var p = time.local(time.now())     // [año, mes, día, hora, minuto, segundo, díaSemana(1=lunes..7=domingo)]
+//
+// Los instantes son segundos desde 1970 (UTC) como float. Las funciones con `_utc` y `utc` usan UTC;
+// las demás, la hora local del ordenador. El formato es el de strftime (%Y %m %d %H %M %S ...);
+// los nombres (%A, %B) salen en inglés: para español usa weekday_name y month_name.
+
+@native("time.now") fn now() -> float              // segundos desde 1970
+@native("time.millis") fn millis() -> int          // milisegundos desde 1970
+@native("time.clock") fn clock() -> float          // cronómetro: segundos desde que empezó el programa
+@native("time.sleep") fn sleep(float segundos)     // espera (acepta int o float)
+@native("time.local") fn local(float t) -> [int]   // hora local desglosada
+@native("time.utc") fn utc(float t) -> [int]       // UTC desglosada
+@native("time.format") fn format(float t, string formato) -> string
+@native("time.format_utc") fn format_utc(float t, string formato) -> string
+@native("time.make") fn make(int anio, int mes, int dia, int hora, int minuto, int segundo) -> float       // desde hora local
+@native("time.make_utc") fn make_utc(int anio, int mes, int dia, int hora, int minuto, int segundo) -> float
+
+fn elapsed(float desde) -> float { return clock() - desde }
+
+// Nombre del día de la semana en español (1 = lunes ... 7 = domingo, como devuelve time.local).
+fn weekday_name(int d) -> string {
+    let [string] n = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+    if d < 1 || d > 7 { return "?" }
+    return n[d - 1]
+}
+
+// Nombre del mes en español (1 = enero ... 12 = diciembre).
+fn month_name(int m) -> string {
+    let [string] n = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+    if m < 1 || m > 12 { return "?" }
+    return n[m - 1]
+}

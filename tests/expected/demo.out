@@ -1,0 +1,6 @@
+Ana tiene 25 años
+distancia: 5.0
+distancia: 10.0 Punto { x: 6.0, y: 8.0 }
+total: 118.48
+[1, 9, 25, 49, 81] len = 5
+fib(20) = 6765

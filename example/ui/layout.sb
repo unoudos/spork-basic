@@ -1,0 +1,37 @@
+// Formulario con diseño automático: se adapta al redimensionar la ventana
+import ui
+
+fn main() {
+    ui.window("Formulario", 420, 300)
+    ui.theme("light")
+    ui.col(10)
+        ui.label(0, 0, 0, 0, "Registro")
+        ui.grid(2, 8)
+            ui.label(0, 0, 0, 0, "Nombre")
+            let nombre = ui.textbox(0, 0, 0, 0)
+            ui.label(0, 0, 0, 0, "Ciudad")
+            let ciudad = ui.textbox(0, 0, 0, 0)
+            ui.label(0, 0, 0, 0, "Edad")
+            let edad = ui.slider(0, 0, 0, 0, 0, 100, 30)
+        ui.end()
+        let ok = ui.checkbox(0, 0, 0, 0, "Acepto las condiciones")
+        let msg = ui.label(0, 0, 0, 0, "")
+        ui.row(8)
+            let guardar = ui.button(0, 0, 100, 0, "Guardar")
+            let borrar = ui.button(0, 0, 100, 0, "Borrar")
+        ui.end()
+    ui.end()
+    while true {
+        if ui.clicked(guardar) {
+            var t = ui.get_text(nombre) + " (" + ui.get_text(ciudad) + "), " + str(ui.value(edad)) + " años"
+            if !ui.checked(ok) { t += " - falta aceptar" }
+            ui.set_text(msg, t)
+        }
+        if ui.clicked(borrar) {
+            ui.set_text(nombre, "")
+            ui.set_text(ciudad, "")
+            ui.set_text(msg, "")
+        }
+        ui.wait(50)
+    }
+}

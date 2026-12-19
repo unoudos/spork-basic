@@ -1,0 +1,70 @@
+// complex — números complejos.
+//
+//   import complex
+//   var z = complex.make(3.0, 4.0)
+//   var w = complex.mul(z, complex.conj(z))
+//   print(complex.show(w), complex.magnitude(z))
+//
+// Sin sobrecarga de operadores: se escribe complex.add(a, b) en vez de a + b.
+
+import math
+
+@native("err.fail") fn fail(string msg)
+
+struct Complex {
+    float re
+    float im
+}
+
+fn make(float re, float im) -> Complex { return Complex { re: re, im: im } }
+fn from_polar(float r, float ang) -> Complex { return Complex { re: r * math.cos(ang), im: r * math.sin(ang) } }
+
+fn add(Complex a, Complex b) -> Complex { return Complex { re: a.re + b.re, im: a.im + b.im } }
+fn sub(Complex a, Complex b) -> Complex { return Complex { re: a.re - b.re, im: a.im - b.im } }
+fn mul(Complex a, Complex b) -> Complex { return Complex { re: a.re * b.re - a.im * b.im, im: a.re * b.im + a.im * b.re } }
+fn scale(Complex a, float k) -> Complex { return Complex { re: a.re * k, im: a.im * k } }
+fn conj(Complex a) -> Complex { return Complex { re: a.re, im: 0.0 - a.im } }
+
+fn div(Complex a, Complex b) -> Complex {
+    var d = b.re * b.re + b.im * b.im
+    if d == 0.0 { fail("complex.div: división por cero") }
+    return Complex { re: (a.re * b.re + a.im * b.im) / d, im: (a.im * b.re - a.re * b.im) / d }
+}
+
+// Módulo |z| y argumento (ángulo en radianes, de -π a π).
+fn magnitude(Complex a) -> float { return math.hypot(a.re, a.im) }
+fn arg(Complex a) -> float { return math.atan2(a.im, a.re) }
+
+fn exp(Complex a) -> Complex {
+    var m = math.exp(a.re)
+    return Complex { re: m * math.cos(a.im), im: m * math.sin(a.im) }
+}
+
+// Raíz cuadrada principal.
+fn root(Complex a) -> Complex {
+    var m = magnitude(a)
+    var re = math.sqrt((m + a.re) / 2.0)
+    var im = math.sqrt((m - a.re) / 2.0)
+    if a.im < 0.0 { im = 0.0 - im }
+    return Complex { re: re, im: im }
+}
+
+// z elevado a un entero (también negativo).
+fn powi(Complex a, int n) -> Complex {
+    var r = Complex { re: 1.0, im: 0.0 }
+    var b = a
+    var e = n
+    if e < 0 { e = 0 - e }
+    while e > 0 {
+        if e % 2 == 1 { r = mul(r, b) }
+        b = mul(b, b)
+        e = e / 2
+    }
+    if n < 0 { return div(Complex { re: 1.0, im: 0.0 }, r) }
+    return r
+}
+
+fn show(Complex a) -> string {
+    if a.im < 0.0 { return str(a.re) + " - " + str(0.0 - a.im) + "i" }
+    return str(a.re) + " + " + str(a.im) + "i"
+}

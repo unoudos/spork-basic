@@ -1,0 +1,27 @@
+// El módulo `ui` (lib/ui.sb): mismos efectos que las funciones antiguas, con nombres cortos
+import ui
+from ui import circle as bola
+
+fn main() {
+    ui.window("Hola ui", 500, 320)
+    ui.theme("light")
+    let b = ui.button(10, 10, 80, 30, "Ok")
+    let t = ui.textbox(10, 50, 200, 30)
+    let l = ui.label(10, 90, 100, 20, "hola " + str(b))
+    let sl = ui.slider(10, 120, 200, 20, 0, 100, 40)
+    ui.set_text(t, "abc" + "def")
+    print(b, t, l, sl)
+    print(ui.get_text(t), len(ui.get_text(t)))
+    print(ui.clicked(b), ui.checked(l), ui.value(sl))
+    for i in 0..100 {
+        bola(i, i, 5, "red")
+        ui.text_size(i, 2, "x" + str(i), 12, "#fff")
+    }
+    //ui.clear("black")
+    ui.rect(1, 2, 3, 4, "blue")
+    ui.line(1, 2, 3, 4, "green")
+    ui.image("a.png", 1, 2)
+    ui.image_size("a.png", 1, 2, 3, 4)
+    ui.wait(5)
+    print("fin")
+}

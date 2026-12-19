@@ -1,0 +1,38 @@
+// funciones como valores: globales, dinámicas, recursivas y con floats
+fn suma(int a, int b) -> int { return a + b }
+fn mul(int a, int b) -> int { return a * b }
+global var op = suma
+
+fn plegar(fn(int, int) -> int f, [int] xs, int ini) -> int {
+    var acc = ini
+    for x in xs { acc = f(acc, x) }
+    return acc
+}
+
+fn aplicar_n(fn(float) -> float f, float x, int n) -> float {
+    if n == 0 { return x }
+    return aplicar_n(f, f(x), n - 1)
+}
+
+fn media_con(fn(float) -> float f, float a, float b) -> float { return (f(a) + f(b)) / 2.0 }
+
+let [int] nums = [1, 2, 3, 4, 5]
+print(plegar(suma, nums, 0), plegar(mul, nums, 1))
+print(op(2, 3))
+op = mul
+print(op(2, 3))
+
+// pasar la función por una variable obliga a usar la versión dinámica
+var g = suma
+print(plegar(g, nums, 10))
+g = mul
+print(plegar(g, nums, 2))
+
+print(aplicar_n(fn(float x) -> float => x * 2.0, 1.0, 10))
+let tabla = [fn(float x) -> float => x + 1.0, fn(float x) -> float => x * x]
+var t = 0
+while t < len(tabla) {
+    var h = tabla[t]
+    print(h(3.0), media_con(h, 1.0, 3.0))
+    t = t + 1
+}

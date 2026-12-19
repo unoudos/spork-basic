@@ -1,0 +1,42 @@
+// YouTube a MP3 — ventana con spk; la descarga y la conversión las hace ytaudio.sb en otro hilo (pytubefix + pydub por PyO3).
+// Necesita:  pip install pytubefix pydub   y ffmpeg en el PATH.
+import ui
+import "ytaudio"
+
+ui.window("YouTube a MP3", 700, 320)
+ui.theme("light")
+
+ui.col(10)
+    ui.label(0, 0, 0, 0, "URL de YouTube")
+    let caja_url = ui.textbox(0, 0, 0, 0)
+    ui.label(0, 0, 0, 0, "Carpeta destino (vacío = Descargas)")
+    let caja_carpeta = ui.textbox(0, 0, 0, 0)
+    let boton = ui.button(0, 0, 160, 0, "Descargar")
+    let msg = ui.label(0, 0, 0, 0, "Listo")
+ui.end()
+
+var activo = false
+while true {
+    if ui.clicked(boton) {
+        let url = ui.get_text(caja_url)
+        if url == "" {
+            ui.set_text(msg, "Introduce una URL antes de descargar.")
+        } else if ytaudio.iniciar(url, ui.get_text(caja_carpeta)) {
+            ui.set_text(msg, "Descargando...")
+            activo = true
+        }
+    }
+    // la descarga va en otro hilo: la ventana sigue viva y aquí solo se pregunta cómo va
+    if activo {
+        let e = ytaudio.estado()
+        if e != "trabajando" {
+            activo = false
+            if starts_with(e, "error:") {
+                ui.set_text(msg, e)
+            } else {
+                ui.set_text(msg, "✔ Guardado en: " + e)
+            }
+        }
+    }
+    ui.wait(30)
+}

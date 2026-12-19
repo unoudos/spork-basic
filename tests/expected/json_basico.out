@@ -1,0 +1,34 @@
+object 7
+Ana 31 1.68 true
+"Eva"
+Leo
+"Mayor"
+["nombre", "edad", "altura", "activa", "hijos", "direccion", "nota"]
+hijo: Leo
+hijo: Eva
+true true true
+number array null
+{"a":1,"b":2}
+{"c":"hola \"mundo\"\n"}
+{"b":[1,2,3]}
+{"nombre":"Leo","edad":5,"hijos":[]}
+[1.5,2.0,3.25]
+{
+  "x": {
+    "y": [
+      1,
+      2
+    ]
+  },
+  "z": {}
+}
+[1,"dos"]
+{"k":2}
+Mayor 2 7
+error: JSON no válido (texto: línea 1, columna 7): valor no reconocido
+error: JSON no válido (texto: línea 1, columna 6): se esperaba ',' o ']'
+error: la clave "zzz" no existe en el objeto JSON
+error: índice 5 fuera de rango (len 2)
+error: json.to_int: no es un entero (tiene decimales)
+error: json.to_int: no es un entero (es un string)
+á😀

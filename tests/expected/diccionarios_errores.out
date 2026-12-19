@@ -1,0 +1,8 @@
+Error de tipos: línea 4: la clave del diccionario es string y llegó int
+Error de tipos: línea 5: no se puede asignar string a int
+Error de tipos: línea 6: las claves son int y esta es string
+Error de tipos: línea 7: los valores son int y este es string
+Error de tipos: línea 8: la clave de un diccionario debe ser string o int, no float
+Error de tipos: línea 9: has: la clave es string y llegó int
+Error de tipos: línea 10: keys necesita un diccionario, no int
+7 error(es). No se ejecuta.

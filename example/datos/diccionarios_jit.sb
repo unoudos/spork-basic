@@ -1,0 +1,75 @@
+// diccionarios en el JIT: claves string/int; valores int, float, bool, string
+func contar(string texto) -> {string: int} {
+    var {string: int} n = {}
+    for w in split(texto, " ") {
+        n[w] = get(n, w, 0) + 1
+    }
+    return n
+}
+
+func suma({string: int} d) -> int {
+    var t = 0
+    for k, v in d { t += v }
+    return t
+}
+
+func main() {
+    var ages = {"ana": 31, "luis": 27}
+    ages["marta"] = 45
+    ages["ana"] = 32
+    ages["luis"] += 1
+    print(ages)
+    print(ages["marta"], len(ages))
+    print(has(ages, "luis"), has(ages, "pepe"))
+    print(keys(ages))
+    print(values(ages))
+    for k in ages { print(k + " -> " + str(ages[k])) }
+    for k, v in ages { print(k, v * 2) }
+    ages = remove(ages, "luis")
+    print(ages, suma(ages))
+
+    let c = contar("a b a c b a")
+    for k, v in c { print(k + "=" + str(v)) }
+    print(suma(contar("x y x")))
+
+    var {int: string} dias = {1: "lunes", 2: "martes"}
+    dias[7] = "domingo"
+    dias[1] += "!"
+    print(dias[7], len(dias), dias)
+    print(get(dias, 9, "?"), get(dias, 2, "?"))
+
+    var {string: float} pr = {"pan": 1.5}
+    pr["vino"] = 8.25
+    pr["pan"] *= 2.0
+    print(pr, values(pr))
+
+    var {string: bool} ok = {"a": true}
+    ok["b"] = false
+    print(ok, keys(ok))
+
+    // valor, no referencia
+    let copia = ages
+    ages["nuevo"] = 1
+    print(copia, ages)
+    let sin = remove(ages, "ana")
+    print(sin, ages)
+
+    // grande
+    var {int: int} big = {}
+    for i in 0..20000 { big[i] = i * 2 }
+    for i in 0..19990 { big = remove(big, i) }
+    var s = 0
+    for k, v in big { s += v }
+    print(len(big), s)
+
+    try {
+        print(ages["nadie"])
+    } catch e {
+        print("error: " + e)
+    }
+    try {
+        print(big[5])
+    } catch e {
+        print("error: " + e)
+    }
+}

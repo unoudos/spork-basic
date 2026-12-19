@@ -1,0 +1,2 @@
+Error de tipos: línea 4: 'n' es let (inmutable); usa var (si es una captura de la función anónima: trabaja con una copia y no puede modificar la variable de fuera)
+1 error(es). No se ejecuta.

@@ -1,0 +1,4 @@
+import "suma"
+print(suma.suma(2, 40))
+print(suma.saluda("Victor"))
+print(suma.doble(21))

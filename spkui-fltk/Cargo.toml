@@ -1,0 +1,29 @@
+[package]
+name = "spkui-fltk"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["Victor (@uno_u_dos)"]
+repository = "https://github.com/unoudos"
+description = "Ventana nativa con FLTK con API en C. Experimental."
+
+[lib]
+name = "spkui_fltk"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["bundled"]
+# usa las librerías de FLTK ya compiladas que publica fltk-rs (no hace falta CMake).
+# Sin ella (--no-default-features) FLTK se compila desde su código: hacen falta CMake y un compilador de C++.
+bundled = ["fltk/fltk-bundled"]
+
+[dependencies]
+fltk = "=1.5.24"
+# FLTK trata los GIF como imagen de paleta y no deja leer sus píxeles
+gif = "0.13"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

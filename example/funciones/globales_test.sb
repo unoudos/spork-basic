@@ -1,0 +1,11 @@
+global var int puntos = 0
+
+func sumar(int n) {
+    puntos = puntos + n
+}
+
+func main() {
+    sumar(10)
+    sumar(5)
+    print(puntos)
+}

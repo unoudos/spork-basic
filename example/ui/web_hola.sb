@@ -1,0 +1,16 @@
+// una página HTML propia en la ventana, hablando con Spork: la página envía clics, Spork responde con JavaScript
+import ui
+import json
+
+fn main() {
+    ui.web("web_hola.html", "Hola web", 520, 300)
+    while true {
+        let m = ui.web_next()
+        if m != "" {
+            let j = json.parse(m)
+            let n = json.to_int(j["d"]["n"])
+            ui.js("respuesta('Spork recibió el clic " + str(n) + "')")
+        }
+        ui.wait(20)
+    }
+}

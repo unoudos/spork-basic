@@ -1,0 +1,17 @@
+# rs{} con tokio: el runtime vive dentro del bloque, spk sigue siendo síncrono
+#@crate tokio = { version = "1", features = ["rt", "time", "macros"] }
+import rs
+
+rs {
+    pub fn espera(ms: i64) -> String {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
+        rt.block_on(async {
+            let a = tokio::time::sleep(std::time::Duration::from_millis(ms as u64));
+            let b = async { 21 * 2 };
+            let (_, v) = tokio::join!(a, b);
+            format!("tokio ok: {}", v)
+        })
+    }
+}
+
+print(rs.espera(50))

@@ -1,0 +1,6 @@
+// Módulo con Rust dentro: la primera vez deja suma.dll/.so al lado; después se usa sin cargo.
+rs {
+    pub fn suma(a: i64, b: i64) -> i64 { a + b }
+    pub fn saluda(n: &str) -> String { format!("hola {} desde suma.dll", n) }
+}
+fn doble(int x) -> int { return suma(x, x) }

@@ -1,0 +1,7 @@
+#@wasm
+rs {
+    pub fn primos(hasta: i64) -> i64 {
+        (2..=hasta).filter(|n| (2..).take_while(|d| d * d <= *n).all(|d| n % d != 0)).count() as i64
+    }
+    pub fn saluda(nombre: &str) -> String { format!("hola {} desde Rust", nombre) }
+}

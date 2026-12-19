@@ -1,0 +1,22 @@
+# Estilo SmallBasic: ventana, controles, dibujo y eventos. Sin main ni bucle.
+#   spk run example/ui/window_eventos.sb
+window "Hola" 360 240
+
+button "Saludar"   16 16
+textbox            16 70
+label              16 112 300 24
+
+var n = 0                       # las variables valen para todo el programa
+draw_rect(230, 16, 100, 60, "red")
+draw_circle(280, 46, 20, "white")
+
+fn button.click {
+    n += 1
+    textbox = "hola"            # el nombre del control es su texto
+    label = "clics: #{n}"
+    draw_circle(20 + n * 24, 180, 10, "orange")
+}
+
+fn textbox.change {
+    label = "escribes: " + textbox
+}

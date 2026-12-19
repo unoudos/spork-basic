@@ -1,0 +1,11 @@
+// errores de tipos con diccionarios (se prueba con `check`)
+func main() {
+    var {string: int} d = {"a": 1}
+    d[1] = 2
+    d["b"] = "x"
+    let x = {1: "a", "b": "c"}
+    let y = {"a": 1, "b": "c"}
+    let z = {1.5: 2}
+    print(has(d, 3))
+    print(keys(5))
+}

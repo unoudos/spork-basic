@@ -1,0 +1,22 @@
+// contenedores de diseño (ui.row/col/grid/end) sin ventana: ids y errores
+import ui
+
+fn main() {
+    let c = ui.col(8)
+    let l = ui.label(0, 0, 0, 0, "Nombre")
+    let t = ui.textbox(0, 0, 0, 0)
+    let r = ui.row(4)
+    let b1 = ui.button(0, 0, 90, 0, "Aceptar")
+    let b2 = ui.button(0, 0, 90, 0, "Cancelar")
+    ui.end()
+    let g = ui.grid(2, 6)
+    let k = ui.checkbox(0, 0, 0, 0, "ok")
+    ui.end()
+    ui.end()
+    print(c, l, t, r, b1, b2, g, k)
+    try {
+        ui.end()
+    } catch e {
+        print("error: " + e)
+    }
+}

@@ -1,0 +1,21 @@
+libros 2026 3
+1 Dune & más - Frank Herbert
+2 Ubik <3 - P. K. Dick
+novela false true
+true vacio
+Dune & másFrank Herbert
+array {"id":"2"}
+<lista n="2"><item k="di &quot;hola&quot;">a &lt; b &amp; c</item><item>dos</item><vacio/></lista>
+<lista n="2">
+  <item k="di &quot;hola&quot;">a &lt; b &amp; c</item>
+  <item>dos</item>
+  <vacio/>
+</lista>
+
+a < b & c di "hola"
+lista
+error: XML no válido (texto: línea 1, columna 11): </a> no coincide con <b>
+error: XML no válido (texto: línea 1, columna 6): el valor del atributo va entre comillas
+error: XML no válido (texto: línea 1, columna 9): entidad desconocida '&foo;'
+error: XML no válido (texto: línea 1, columna 4): falta cerrar <a>
+error: XML no válido (texto: línea 1, columna 1): se esperaba un elemento raíz '<...>'

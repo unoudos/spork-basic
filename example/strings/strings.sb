@@ -1,0 +1,80 @@
+// Spork-Basic: prueba de funciones de string
+// Los strings cuentan caracteres Unicode, no bytes.
+
+fn main() {
+    let s = "  Hola, Spork-Basic!  "
+    let t = trim(s)
+    print("trim:", "[" + t + "]", "len =", len(t))
+    print("upper:", upper(t))
+    print("lower:", lower(t))
+
+    // indexado: s[i] es un string de 1 carácter
+    print("primero:", t[0], "ultimo:", t[len(t) - 1])
+
+    // substr(s, inicio, cantidad): si se pasa del final, recorta
+    print("substr:", substr(t, 6, 5))
+    print("recorta:", substr(t, 12, 100))
+    print("vacio:", "[" + substr(t, 50, 3) + "]")
+
+    // buscar
+    print("find Spork:", find(t, "Spork"))
+    print("find zzz:", find(t, "zzz"))
+    print("contains:", contains(t, "Basic"), contains(t, "basic"))
+    print("starts/ends:", starts_with(t, "Hola"), ends_with(t, "!"), ends_with(t, "?"))
+
+    // reemplazar, repetir
+    print("replace:", replace(t, "Basic", "Rust"))
+    print("repeat:", repeat("ab", 3), "[" + repeat("x", 0) + "]")
+
+    // split / join
+    let partes = split("rojo,verde,azul", ",")
+    print(partes, "len =", len(partes))
+    print("join:", join(partes, " | "))
+    print("letras:", split("abc", ""))
+
+    // recorrer un string
+    var n = 0
+    for c in "mañana" {
+        n += 1
+        print(n, c, ord(c))
+    }
+
+    // chr / ord
+    print(chr(72) + chr(111) + chr(108) + chr(97), ord("A"))
+
+    // unicode
+    let u = "añoñ€"
+    print(u, len(u), upper(u), u[1], find(u, "€"))
+
+    // comparar
+    print("a" < "b", "abc" == "abc", "abc" != "abd")
+
+    // construir con +=
+    var r = ""
+    for i in 0..5 { r += str(i) + "-" }
+    print(r)
+
+    // invertir una cadena con indexado
+    var inv = ""
+    var i = len(t) - 1
+    while i >= 0 {
+        inv += t[i]
+        i -= 1
+    }
+    print("invertida:", inv)
+
+    // palindromo
+    print(es_palindromo("Anita lava la tina"), es_palindromo("Spork"))
+}
+
+fn es_palindromo(string frase) -> bool {
+    let limpio = lower(replace(frase, " ", ""))
+    var i = 0
+    var j = len(limpio) - 1
+    while i < j {
+        if limpio[i] != limpio[j] { return false }
+        i += 1
+        j -= 1
+    }
+    return true
+}

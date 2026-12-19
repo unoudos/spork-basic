@@ -1,0 +1,262 @@
+<!doctype html>
+<html data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>sprites</title>
+<link rel="stylesheet" href="assets/sb_ui.css"></head>
+<body><canvas id="spk-canvas" width="800" height="500"></canvas><div id="spk-ui-layer"></div>
+<script src="assets/sb_runtime.js"></script>
+<script src="assets/sb_ui.js"></script>
+<script>
+let game__last_ms = 0n;
+async function game__frame(fps) {
+  sb_line = 5000024;
+  let f = fps;
+  sb_line = 5000025;
+  if ((f < 1n)) {
+    f = 1n;
+  }
+  sb_line = 5000026;
+  const target = sb_div(1000n, f);
+  sb_line = 5000027;
+  (await ui_wait(target));
+  sb_line = 5000028;
+  const now = nat_time_millis();
+  sb_line = 5000029;
+  let dt = target;
+  sb_line = 5000030;
+  if ((game__last_ms > 0n)) {
+    dt = sb_sub(now, game__last_ms);
+  }
+  sb_line = 5000031;
+  if ((dt > 100n)) {
+    dt = 100n;
+  }
+  sb_line = 5000032;
+  if ((dt < 1n)) {
+    dt = 1n;
+  }
+  sb_line = 5000033;
+  game__last_ms = sb_cp(now);
+  sb_line = 5000034;
+  return dt;
+}
+function game__secs(dt) {
+  sb_line = 5000038;
+  return sb_div(sb_float(dt), 1000.0);
+}
+function game__pressed() {
+  sb_line = 5000041;
+  return ui_key_down("mouse");
+}
+function game__sprite_frame(ruta, n, fw, fh, x, y, w, h) {
+  sb_line = 5000091;
+  ui_draw_sprite(ruta, sb_mul(n, fw), 0n, fw, fh, x, y, w, h);
+}
+function game__anim_frame(fps, n) {
+  sb_line = 5000097;
+  if (((fps < 1n) || (n < 1n))) {
+    return 0n;
+  }
+  sb_line = 5000098;
+  return sb_rem(sb_div(sb_mul(nat_time_millis(), fps), 1000n), n);
+}
+function game__beep() {
+  sb_line = 5000107;
+  ui_play_tone(880n, 90n);
+}
+function game__boom() {
+  sb_line = 5000108;
+  ui_play_tone(110n, 220n);
+}
+function game__tilemap_draw(ruta, mapa, cols, tcols, tw, th, x, y) {
+  sb_line = 5000116;
+  let c = 0n;
+  sb_line = 5000117;
+  let py = y;
+  for (let t of sb_iter(mapa)) {
+    sb_line = 5000119;
+    if ((t >= 0n)) {
+      sb_line = 5000120;
+      ui_draw_sprite(ruta, sb_mul(sb_rem(t, tcols), tw), sb_mul(sb_div(t, tcols), th), tw, th, sb_add(x, sb_mul(c, tw)), py, tw, th);
+    }
+    sb_line = 5000122;
+    c = sb_add(c, 1n);
+    sb_line = 5000123;
+    if ((c >= cols)) {
+      c = 0n;
+      sb_line = 5000123;
+      py = sb_add(py, th);
+    }
+  }
+}
+function game__tile_at(mapa, cols, tw, th, px, py) {
+  sb_line = 5000129;
+  if (((px < 0n) || (py < 0n))) {
+    return sb_neg(1n);
+  }
+  sb_line = 5000130;
+  const c = sb_div(px, tw);
+  sb_line = 5000131;
+  const r = sb_div(py, th);
+  sb_line = 5000132;
+  if ((c >= cols)) {
+    return sb_neg(1n);
+  }
+  sb_line = 5000133;
+  const i = sb_add(sb_mul(r, cols), c);
+  sb_line = 5000134;
+  if ((i >= sb_len(mapa))) {
+    sb_line = 5000134;
+    return sb_neg(1n);
+  }
+  sb_line = 5000135;
+  return sb_idx(mapa, i);
+}
+async function sb_main() {
+  sb_line = 8;
+  ui_window("Sprites y tilemap", 640n, 360n);
+  sb_line = 10;
+  let mapa = [];
+  for (let r = 0n, sb_e1 = 11n; r < sb_e1; r++) {
+    for (let c = 0n, sb_e2 = 20n; c < sb_e2; c++) {
+      sb_line = 13;
+      let t = sb_neg(1n);
+      sb_line = 14;
+      if (sb_eq(r, 10n)) {
+        t = 5n;
+      }
+      sb_line = 15;
+      if (((sb_eq(r, 7n) && (c >= 6n)) && (c <= 9n))) {
+        t = 5n;
+      }
+      sb_line = 16;
+      if ((sb_eq(r, 9n) && (sb_eq(c, 2n) || sb_eq(c, 13n)))) {
+        t = 2n;
+      }
+      sb_line = 17;
+      mapa.push(t);
+    }
+  }
+  sb_line = 20;
+  let x = 40.0;
+  sb_line = 21;
+  let y = 200.0;
+  sb_line = 22;
+  let vy = 0.0;
+  sb_line = 23;
+  let dir = 0n;
+  sb_line = 24;
+  let monedas = 0n;
+  sb_line = 25;
+  while (true) {
+    sb_line = 26;
+    let dt = (await game__frame(60n));
+    sb_line = 27;
+    let s = game__secs(dt);
+    sb_line = 28;
+    let vx = 0.0;
+    sb_line = 29;
+    if (ui_key_down("left")) {
+      sb_line = 29;
+      vx = sb_neg(160.0);
+      sb_line = 29;
+      dir = 1n;
+    }
+    sb_line = 30;
+    if (ui_key_down("right")) {
+      sb_line = 30;
+      vx = 160.0;
+      sb_line = 30;
+      dir = 0n;
+    }
+    sb_line = 31;
+    x = sb_add(x, sb_mul(vx, s));
+    sb_line = 32;
+    vy = sb_add(vy, sb_mul(900.0, s));
+    sb_line = 33;
+    y = sb_add(y, sb_mul(vy, s));
+    sb_line = 35;
+    let pies = game__tile_at(mapa, 20n, 32n, 32n, sb_add(sb_int(x), 16n), sb_add(sb_int(y), 32n));
+    sb_line = 36;
+    if ((sb_eq(pies, 5n) && (vy >= 0.0))) {
+      sb_line = 37;
+      y = sb_float(sb_sub(sb_mul(sb_div(sb_add(sb_int(y), 32n), 32n), 32n), 32n));
+      sb_line = 38;
+      vy = 0.0;
+      sb_line = 39;
+      if ((ui_key_down("space") || game__pressed())) {
+        sb_line = 39;
+        vy = sb_neg(380.0);
+        sb_line = 39;
+        game__beep();
+      }
+    }
+    sb_line = 41;
+    if ((x < 0.0)) {
+      x = 0.0;
+    }
+    sb_line = 42;
+    if ((x > 608.0)) {
+      x = 608.0;
+    }
+    sb_line = 43;
+    if ((y > 400.0)) {
+      x = 40.0;
+      sb_line = 43;
+      y = 100.0;
+      sb_line = 43;
+      vy = 0.0;
+      sb_line = 43;
+      game__boom();
+    }
+    sb_line = 44;
+    ui_draw_clear("#1b1d2b");
+    sb_line = 45;
+    game__tilemap_draw("hoja.png", mapa, 20n, 3n, 32n, 32n, 0n, 0n);
+    sb_line = 47;
+    ui_draw_sprite_ex("hoja.png", 0n, 32n, 32n, 32n, sb_int(x), sb_int(y), 32n, 32n, 0n, dir);
+    sb_line = 48;
+    game__sprite_frame("hoja.png", game__anim_frame(6n, 3n), 32n, 32n, 300n, 40n, 48n, 48n);
+    sb_line = 49;
+    ui_draw_sprite_ex("hoja.png", 64n, 32n, 32n, 32n, 400n, 40n, 48n, 48n, game__anim_frame(90n, 360n), 0n);
+    sb_line = 50;
+    ui_draw_text(10n, 20n, "izq/der: mover   espacio o pulsar: saltar", "white");
+  }
+}
+function sb_top() {
+  sb_line = 5000018;
+  game__last_ms = 0n;
+}
+sb_lineNames.set(5000018, "línea 18 de game.sb");
+sb_lineNames.set(5000024, "línea 24 de game.sb");
+sb_lineNames.set(5000025, "línea 25 de game.sb");
+sb_lineNames.set(5000026, "línea 26 de game.sb");
+sb_lineNames.set(5000027, "línea 27 de game.sb");
+sb_lineNames.set(5000028, "línea 28 de game.sb");
+sb_lineNames.set(5000029, "línea 29 de game.sb");
+sb_lineNames.set(5000030, "línea 30 de game.sb");
+sb_lineNames.set(5000031, "línea 31 de game.sb");
+sb_lineNames.set(5000032, "línea 32 de game.sb");
+sb_lineNames.set(5000033, "línea 33 de game.sb");
+sb_lineNames.set(5000034, "línea 34 de game.sb");
+sb_lineNames.set(5000038, "línea 38 de game.sb");
+sb_lineNames.set(5000041, "línea 41 de game.sb");
+sb_lineNames.set(5000091, "línea 91 de game.sb");
+sb_lineNames.set(5000097, "línea 97 de game.sb");
+sb_lineNames.set(5000098, "línea 98 de game.sb");
+sb_lineNames.set(5000107, "línea 107 de game.sb");
+sb_lineNames.set(5000108, "línea 108 de game.sb");
+sb_lineNames.set(5000116, "línea 116 de game.sb");
+sb_lineNames.set(5000117, "línea 117 de game.sb");
+sb_lineNames.set(5000119, "línea 119 de game.sb");
+sb_lineNames.set(5000120, "línea 120 de game.sb");
+sb_lineNames.set(5000122, "línea 122 de game.sb");
+sb_lineNames.set(5000123, "línea 123 de game.sb");
+sb_lineNames.set(5000129, "línea 129 de game.sb");
+sb_lineNames.set(5000130, "línea 130 de game.sb");
+sb_lineNames.set(5000131, "línea 131 de game.sb");
+sb_lineNames.set(5000132, "línea 132 de game.sb");
+sb_lineNames.set(5000133, "línea 133 de game.sb");
+sb_lineNames.set(5000134, "línea 134 de game.sb");
+sb_lineNames.set(5000135, "línea 135 de game.sb");
+sb_args = [];
+sb_run(async () => { sb_top(); await sb_main(); });
+</script></body></html>

@@ -1,0 +1,9 @@
+// serial sin hardware: listar y errores
+import serial
+
+func main() {
+    let puertos = serial.list()
+    print(len(puertos) >= 0)
+    try { serial.open("no_existe_xyz", 9600) } catch e { print("error: " + e) }
+    try { serial.write(77, "x") } catch e { print("error: " + e) }
+}

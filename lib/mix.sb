@@ -1,0 +1,25 @@
+// mix — motor de un mezclador de dos pistas (cubiertas 0 = A y 1 = B): decodifica mp3, wav, ogg, flac y aac,
+// calcula la onda y el BPM, y reproduce con tempo, desfase y volumen por cubierta.
+//
+//   import mix
+//   let f = mix.pick("Elige una canción", "mp3,wav,ogg,flac")     // diálogo de archivo; "" si se cancela
+//   let pista = mix.load(f)                    // decodifica entera (unos segundos)
+//   let pk = mix.peaks(pista)                  // 200 valores por segundo, de 0 a 1000 (para dibujar la onda)
+//   let b = mix.bpm(pista)                     // [bpm × 100, inicio de la rejilla en microsegundos]
+//   mix.set(0, pista, 0.0, 1.0, 1.0)           // cubierta, pista (-1 = ninguna), desfase (s), tempo (1.0 = normal), volumen
+//   mix.play(0.0)                              // empieza en el segundo 0 del tiempo común
+//   print(mix.time())  mix.pause()  mix.seek(30.0)
+//
+// La pista suena en el tiempo común t desde `desfase`: posición = (t - desfase) × tempo (el tempo cambia también el tono).
+
+@native("mix.load") fn load(string ruta) -> int
+@native("mix.info") fn info(int pista) -> [int]            // [duración en ms, frecuencia de muestreo]
+@native("mix.peaks") fn peaks(int pista) -> [int]
+@native("mix.bpm") fn bpm(int pista) -> [int]
+@native("mix.set") fn set(int cubierta, int pista, float desfase, float tempo, float volumen)
+@native("mix.play") fn play(float t)
+@native("mix.pause") fn pause() -> float                   // devuelve el tiempo en que se paró
+@native("mix.seek") fn seek(float t)
+@native("mix.time") fn time() -> float
+@native("mix.playing") fn playing() -> bool
+@native("mix.pick") fn pick(string titulo, string extensiones) -> string

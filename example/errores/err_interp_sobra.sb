@@ -1,0 +1,1 @@
+fn main() { print("hola #{1 2}") }

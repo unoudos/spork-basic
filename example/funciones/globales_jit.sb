@@ -1,0 +1,75 @@
+// Variables globales con todos los tipos; deben comportarse igual en el intérprete y en el JIT
+struct Cuenta {
+    string titular
+    int saldo
+}
+
+global let PI = 3.14159
+global let nombre = "Spork"
+global var contador = 0
+global var total = 0.0
+global var activo = false
+global var log = ""
+global var nums = [1, 2, 3]
+global var palabras = ["uno", "dos"]
+global var cuenta = Cuenta { titular: "Ana", saldo: 100 }
+global var base = calcula_base()
+
+fn calcula_base() -> int { return 40 + 2 }
+
+fn incrementa() {
+    contador += 1
+    total = total + PI
+    activo = !activo
+}
+
+fn anota(string msg) {
+    log += msg + ";"
+    nums = push(nums, contador)
+    palabras = push(palabras, upper(msg))
+}
+
+fn ingresa(int n) -> int {
+    cuenta.saldo += n
+    cuenta.titular += "*"
+    return cuenta.saldo
+}
+
+fn recursiva(int n) -> int {
+    if n == 0 { return base }
+    contador += 1
+    return recursiva(n - 1) + contador
+}
+
+fn sombra() -> int {
+    let contador = 1000      // la local oculta a la global
+    return contador + 1
+}
+
+fn main() {
+    incrementa()
+    incrementa()
+    incrementa()
+    anota("a")
+    anota("bc")
+    print(contador, total, activo)
+    print(log, nums, palabras)
+    print(ingresa(50), ingresa(-20), cuenta)
+    print(recursiva(4), contador, sombra(), contador)
+    print(nombre, PI, base, len(log), len(nums))
+    nums[0] = 99
+    palabras[1] = nombre + "!"
+    cuenta = Cuenta { titular: "Luis", saldo: 7 }
+    let copia = cuenta
+    cuenta.saldo = 8
+    print(nums, palabras, copia, cuenta)
+    for x in nums { contador += x }
+    print(contador)
+    var i = 0
+    while i < 100000 {
+        log += "x"
+        total += 0.5
+        i += 1
+    }
+    print(len(log), total)
+}

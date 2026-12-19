@@ -1,0 +1,53 @@
+import math
+
+fn doble(int x) -> int { return x * 2 }
+fn mas1(int x) -> int { return x + 1 }
+fn cuadrado(float x) -> float { return x * x }
+
+// función como valor devuelto
+fn elegir(bool grande) -> fn(int) -> int {
+    if grande { return doble }
+    return mas1
+}
+
+// función como parámetro (genérica: recibe la función en ejecución)
+fn aplicar(fn(int) -> int f, int x) -> int { return f(x) }
+
+// array de funciones
+let ops = [doble, mas1, fn(int x) -> int => x * x]
+var i = 0
+while i < len(ops) {
+    var f = ops[i]
+    print(f(7))
+    i = i + 1
+}
+
+// variable de tipo función
+var g = elegir(true)
+print(g(10))
+g = elegir(false)
+print(g(10))
+let fn(int) -> int h = doble
+print(h(4), aplicar(h, 5), aplicar(elegir(false), 5))
+
+// funciones anónimas
+print(aplicar(fn(int x) -> int => x * 3, 5))
+print(aplicar(fn(int x) -> int { var s = 0  for k in 0..x { s = s + k }  return s }, 5))
+let imprimir = fn(string t) { print("hola " + t) }
+imprimir("mundo")
+
+// struct con función dentro
+struct Op {
+    string nombre
+    fn(int) -> int f
+}
+let o = Op { nombre: "doble", f: doble }
+var fo = o.f
+print(o.nombre, fo(21))
+
+// nativa como valor
+let s = math.sqrt
+print(s(16.0))
+let fs = [math.sin, math.cos]
+var c = fs[1]
+print(c(0.0))

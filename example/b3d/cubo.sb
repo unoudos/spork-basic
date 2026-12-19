@@ -1,0 +1,20 @@
+#@html
+#@int53
+html{ <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script> }
+import "b3d"
+import ui
+
+b3d.inicia()
+var cubo = b3d.caja("red")
+var bola = b3d.esfera("gold")
+b3d.pon(cubo, -1.2, 0.0, 0.0)
+b3d.pon(bola, 1.2, 0.0, 0.0)
+
+ui.text(10, 24, "Toca para cambiar el giro", "white")
+
+var sentido = 1.0
+loop {
+  if b3d.toque() { sentido = -sentido }
+  b3d.gira(cubo, 0.01 * sentido, 0.02 * sentido)
+  frame(60)
+}

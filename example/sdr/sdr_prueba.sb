@@ -1,0 +1,325 @@
+// Pruebas del módulo sdr con señales de respuesta conocida. Cada línea es "OK nombre" o "FALLA nombre ...".
+import sdr
+
+func check(string nombre, bool ok, float v) {
+    if ok { print("OK", nombre) } else { print("FALLA", nombre, v) }
+}
+
+func r3(float x) -> float { return round(x * 1000.0) / 1000.0 + 0.0 }
+
+func tono([float] re, [float] im, int n, float f, float amp, ref [float] oi, ref [float] oq) {
+    for k in 0..n {
+        oi[k] = amp * cos(2.0 * PI * f * float(k))
+        oq[k] = amp * sin(2.0 * PI * f * float(k))
+    }
+}
+
+func rms([float] x, int a, int b) -> float {
+    var float s = 0.0
+    for k in a..b { s += x[k] * x[k] }
+    return sqrt(s / float(b - a))
+}
+
+func maxdif([float] a, [float] b, int n) -> float {
+    var float m = 0.0
+    for k in 0..n {
+        var float d = abs(a[k] - b[k])
+        if d > m { m = d }
+    }
+    return m
+}
+
+func main() {
+    // ---- FFT: un tono en el bin 5 de 64 puntos da un pico de n/2 = 32 ----
+    sdr.fft_init(64)
+    var [float] re = sdr.zeros(64)
+    var [float] im = sdr.zeros(64)
+    for k in 0..64 { re[k] = cos(2.0 * PI * 5.0 * float(k) / 64.0) }
+    sdr.fft(re, im)
+    var float pico = sqrt(re[5] * re[5] + im[5] * im[5])
+    var float resto = 0.0
+    for k in 0..64 {
+        if k != 5 && k != 59 { resto += abs(re[k]) + abs(im[k]) }
+    }
+    check("fft pico en el bin 5 vale 32", abs(pico - 32.0) < 0.000001, pico)
+    check("fft sin fugas en otros bins", resto < 0.00001, resto)
+
+    // ---- FFT frente a la DFT directa (señal arbitraria, n = 128) ----
+    sdr.fft_init(128)
+    var [float] xr = sdr.zeros(128)
+    var [float] xi = sdr.zeros(128)
+    var [float] dr = sdr.zeros(128)
+    var [float] di = sdr.zeros(128)
+    for k in 0..128 {
+        xr[k] = sin(0.37 * float(k) * float(k) / 50.0) + 0.3 * cos(1.1 * float(k))
+        xi[k] = cos(0.05 * float(k)) - 0.2
+    }
+    for b in 0..128 {
+        var float sr = 0.0
+        var float si = 0.0
+        for k in 0..128 {
+            var float a = 0.0 - 2.0 * PI * float(b) * float(k) / 128.0
+            sr += xr[k] * cos(a) - xi[k] * sin(a)
+            si += xr[k] * sin(a) + xi[k] * cos(a)
+        }
+        dr[b] = sr
+        di[b] = si
+    }
+    sdr.fft(xr, xi)
+    var float e1 = maxdif(xr, dr, 128)
+    var float e2 = maxdif(xi, di, 128)
+    check("fft igual a la DFT (parte real)", e1 < 0.000000001, e1)
+    check("fft igual a la DFT (parte imaginaria)", e2 < 0.000000001, e2)
+
+    // ---- power_db y fft_shift ----
+    var [float] pr = [1.0, 0.0, 10.0, 0.0]
+    var [float] pi2 = [0.0, 0.0, 0.0, 0.0]
+    var [float] pdb = sdr.zeros(4)
+    sdr.power_db(pr, pi2, 4, pdb)
+    check("power_db(1) = 0 dB y power_db(10) = 20 dB", abs(pdb[0]) < 0.000001 && abs(pdb[2] - 20.0) < 0.000001, pdb[2])
+    var [float] sh = [0.0, 1.0, 2.0, 3.0]
+    sdr.fft_shift(sh, 4)
+    check("fft_shift", sh[0] == 2.0 && sh[1] == 3.0 && sh[2] == 0.0 && sh[3] == 1.0, sh[0])
+
+    // ---- FIR paso bajo: deja pasar 0.02 y frena 0.3 (corte 0.1, 101 taps) ----
+    var taps = sdr.lowpass_taps(101, 0.1)
+    var float suma = 0.0
+    for k in 0..101 { suma += taps[k] }
+    check("lowpass ganancia 1 en continua", abs(suma - 1.0) < 0.000001, suma)
+    var [float] ti = sdr.zeros(4000)
+    var [float] tq = sdr.zeros(4000)
+    var [float] sal = sdr.zeros(4000)
+    tono(re, im, 4000, 0.02, 1.0, ti, tq)
+    var [float] st1 = sdr.fir_state(101)
+    var int n1 = sdr.fir_decim(taps, st1, ti, 4000, 1, sal)
+    check("fir cuenta de salidas sin decimar", n1 == 4000, float(n1))
+    var float rp = rms(sal, 200, n1)
+    check("fir banda de paso: rms de un coseno de amplitud 1 = 0.707", abs(rp - 0.7071) < 0.005, rp)
+    tono(re, im, 4000, 0.3, 1.0, ti, tq)
+    var [float] st2 = sdr.fir_state(101)
+    sdr.fir_decim(taps, st2, ti, 4000, 1, sal)
+    var float rs = rms(sal, 200, n1)
+    check("fir banda de rechazo por debajo de -60 dB", rs < 0.001 * 0.7071, rs)
+
+    // ---- decimación: cuenta y continuidad con bloques de tamaño cualquiera ----
+    tono(re, im, 4000, 0.013, 1.0, ti, tq)
+    var [float] todo = sdr.zeros(4000)
+    var [float] stA = sdr.fir_state(101)
+    var int nt = sdr.fir_decim(taps, stA, ti, 4000, 10, todo)
+    check("fir decimado: cuenta = ceil(n / d)", nt == 400, float(nt))
+    // cuatro bloques de 777, 1223, 1000 y 1000 muestras (no son múltiplos de 10): mismo resultado, bit a bit
+    var [float] stB = sdr.fir_state(101)
+    var [float] blq = sdr.zeros(1300)
+    var [float] sblq = sdr.zeros(200)
+    var [float] unidas = sdr.zeros(4000)
+    var int pos = 0
+    var int total = 0
+    var [int] tam = [777, 1223, 1000, 1000]
+    for t in 0..4 {
+        for k in 0..tam[t] { blq[k] = ti[pos + k] }
+        var int c = sdr.fir_decim(taps, stB, blq, tam[t], 10, sblq)
+        for k in 0..c { unidas[total + k] = sblq[k] }
+        total += c
+        pos += tam[t]
+    }
+    check("fir por bloques de tamaño impar = un solo bloque", total == nt && maxdif(unidas, todo, nt) < 0.000000000001, maxdif(unidas, todo, nt))
+    // un bloque más corto que los taps también mantiene la historia
+    var [float] stC = sdr.fir_state(101)
+    var [float] mini = sdr.zeros(7)
+    var [float] unidas2 = sdr.zeros(4000)
+    var int total2 = 0
+    pos = 0
+    while pos < 4000 {
+        var int cuanto = 7
+        if pos + cuanto > 4000 { cuanto = 4000 - pos }
+        for k in 0..cuanto { mini[k] = ti[pos + k] }
+        var int c2 = sdr.fir_decim(taps, stC, mini, cuanto, 10, sblq)
+        for k in 0..c2 { unidas2[total2 + k] = sblq[k] }
+        total2 += c2
+        pos += cuanto
+    }
+    check("fir con bloques de 7 muestras (menores que los taps)", total2 == nt && maxdif(unidas2, todo, nt) < 0.000000000001, maxdif(unidas2, todo, nt))
+
+    // ---- CIC: ganancia 1 en continua y continuidad entre bloques ----
+    var [float] uno = sdr.zeros(3000)
+    for k in 0..3000 { uno[k] = 1.0 }
+    var [float] cs = sdr.cic_state(3)
+    var [float] co = sdr.zeros(400)
+    var int nc = sdr.cic_decim(cs, uno, 3000, 8, 3, co)
+    check("cic cuenta de salidas", nc == 3000 / 8, float(nc))
+    check("cic ganancia 1 tras el transitorio", abs(co[100] - 1.0) < 0.000001 && abs(co[300] - 1.0) < 0.000001, co[300])
+    var [float] senal = sdr.zeros(3000)
+    for k in 0..3000 { senal[k] = sin(0.01 * float(k)) + 0.5 * cos(0.2 * float(k)) }
+    var [float] s1 = sdr.cic_state(3)
+    var [float] r1 = sdr.zeros(400)
+    var int m1 = sdr.cic_decim(s1, senal, 3000, 8, 3, r1)
+    var [float] s2 = sdr.cic_state(3)
+    var [float] ra = sdr.zeros(400)
+    var [float] rb = sdr.zeros(400)
+    var [float] mitad = sdr.zeros(1500)
+    for k in 0..1500 { mitad[k] = senal[k] }
+    var int ma = sdr.cic_decim(s2, mitad, 1500, 8, 3, ra)
+    for k in 0..1500 { mitad[k] = senal[1500 + k] }
+    var int mb = sdr.cic_decim(s2, mitad, 1500, 8, 3, rb)
+    var [float] junta = sdr.zeros(400)
+    for k in 0..ma { junta[k] = ra[k] }
+    for k in 0..mb { junta[ma + k] = rb[k] }
+    check("cic por bloques = un solo bloque", ma + mb == m1 && maxdif(junta, r1, m1) < 0.000000001, maxdif(junta, r1, m1))
+
+    // ---- mezclador: bajar un tono de 0.1 a continua, y continuidad de fase ----
+    tono(re, im, 1000, 0.1, 1.0, ti, tq)
+    var float ph = sdr.mix(ti, tq, 1000, -0.1, 0.0)
+    check("mix: el tono pasa a continua (I = 1, Q = 0)", abs(ti[999] - 1.0) < 0.000001 && abs(tq[999]) < 0.000001 && abs(ti[0] - 1.0) < 0.000001, tq[999])
+    check("mix: fase final = frac(freq * n)", abs(ph - (1.0 - 0.0)) < 0.000001 || abs(ph) < 0.000001, ph)
+    var [float] ai = sdr.zeros(1000)
+    var [float] aq = sdr.zeros(1000)
+    var [float] bi = sdr.zeros(1000)
+    var [float] bq = sdr.zeros(1000)
+    for k in 0..1000 { ai[k] = 1.0 }
+    for k in 0..1000 { bi[k] = 1.0 }
+    sdr.mix(bi, bq, 1000, 0.0123, 0.0)
+    var [float] ci2 = sdr.zeros(500)
+    var [float] cq2 = sdr.zeros(500)
+    for k in 0..500 { ci2[k] = 1.0 }
+    var float p1 = sdr.mix(ci2, cq2, 500, 0.0123, 0.0)
+    var [float] di2 = sdr.zeros(500)
+    var [float] dq2 = sdr.zeros(500)
+    for k in 0..500 { di2[k] = 1.0 }
+    sdr.mix(di2, dq2, 500, 0.0123, p1)
+    check("mix por bloques continúa la fase", abs(ci2[499] - bi[499]) < 0.000001 && abs(di2[499] - bi[999]) < 0.000001 && abs(dq2[499] - bq[999]) < 0.000001, di2[499] - bi[999])
+
+    // ---- FM: una frecuencia constante f da una salida constante 2f ----
+    tono(re, im, 2000, 0.05, 1.0, ti, tq)
+    var [float] fo = sdr.zeros(2000)
+    var [float] fst = sdr.zeros(2)
+    sdr.fm_demod(ti, tq, 2000, fo, fst)
+    check("fm: frecuencia 0.05 da 0.1", abs(fo[1000] - 0.1) < 0.000001 && abs(fo[1999] - 0.1) < 0.000001, fo[1000])
+    var [float] fo1 = sdr.zeros(1000)
+    var [float] fo2 = sdr.zeros(1000)
+    var [float] fst2 = sdr.zeros(2)
+    var [float] pi_a = sdr.zeros(1000)
+    var [float] pq_a = sdr.zeros(1000)
+    var [float] pi_b = sdr.zeros(1000)
+    var [float] pq_b = sdr.zeros(1000)
+    for k in 0..1000 {
+        pi_a[k] = ti[k]
+        pq_a[k] = tq[k]
+        pi_b[k] = ti[1000 + k]
+        pq_b[k] = tq[1000 + k]
+    }
+    sdr.fm_demod(pi_a, pq_a, 1000, fo1, fst2)
+    sdr.fm_demod(pi_b, pq_b, 1000, fo2, fst2)
+    check("fm por bloques = un solo bloque", abs(fo2[0] - fo[1000]) < 0.000001 && abs(fo2[500] - fo[1500]) < 0.000001, fo2[0] - fo[1000])
+
+    // ---- AM: la envolvente de una portadora a 0 con modulación ----
+    var [float] ei = sdr.zeros(500)
+    var [float] eq = sdr.zeros(500)
+    var [float] eo = sdr.zeros(500)
+    for k in 0..500 { ei[k] = 1.0 + 0.5 * cos(0.1 * float(k)) }
+    sdr.am_demod(ei, eq, 500, eo)
+    check("am: envolvente", maxdif(eo, ei, 500) < 0.000001, maxdif(eo, ei, 500))
+
+    // ---- SSB: USB deja pasar un tono positivo y frena el negativo; LSB al revés ----
+    var [float] hi = sdr.zeros(201)
+    var [float] hq = sdr.zeros(201)
+    sdr.ssb_taps(201, 0.01, 0.1, true, hi, hq)
+    var [float] zi = sdr.zeros(3000)
+    var [float] zq = sdr.zeros(3000)
+    var [float] ya = sdr.zeros(3000)
+    var [float] yb = sdr.zeros(3000)
+    var [float] sI = sdr.fir_state(201)
+    var [float] sQ = sdr.fir_state(201)
+    tono(re, im, 3000, 0.03, 1.0, zi, zq)
+    var int ns = sdr.cfir_decim(hi, hq, sI, sQ, zi, zq, 3000, 1, ya, yb)
+    var float usb_pos = rms(ya, 300, ns)
+    tono(re, im, 3000, -0.03, 1.0, zi, zq)
+    sI = sdr.fir_state(201)
+    sQ = sdr.fir_state(201)
+    sdr.cfir_decim(hi, hq, sI, sQ, zi, zq, 3000, 1, ya, yb)
+    var float usb_neg = rms(ya, 300, ns)
+    check("ssb usb: tono positivo pasa (rms 0.707)", abs(usb_pos - 0.7071) < 0.01, usb_pos)
+    check("ssb usb: tono negativo rechazado (-40 dB o más)", usb_neg < 0.01 * 0.7071, usb_neg)
+    sdr.ssb_taps(201, 0.01, 0.1, false, hi, hq)
+    sI = sdr.fir_state(201)
+    sQ = sdr.fir_state(201)
+    sdr.cfir_decim(hi, hq, sI, sQ, zi, zq, 3000, 1, ya, yb)
+    var float lsb_neg = rms(ya, 300, ns)
+    check("ssb lsb: tono negativo pasa", abs(lsb_neg - 0.7071) < 0.01, lsb_neg)
+    // el FIR complejo por bloques (decimando entre 4) = un solo bloque
+    var [float] oa = sdr.zeros(800)
+    var [float] ob = sdr.zeros(800)
+    sI = sdr.fir_state(201)
+    sQ = sdr.fir_state(201)
+    var int nall = sdr.cfir_decim(hi, hq, sI, sQ, zi, zq, 3000, 4, oa, ob)
+    var [float] pa = sdr.zeros(800)
+    var [float] pb = sdr.zeros(800)
+    var [float] ci1 = sdr.zeros(1600)
+    var [float] cq1 = sdr.zeros(1600)
+    var [float] ra2 = sdr.zeros(500)
+    var [float] rb2 = sdr.zeros(500)
+    sI = sdr.fir_state(201)
+    sQ = sdr.fir_state(201)
+    var int tc = 0
+    var int pc = 0
+    var [int] tams = [1100, 333, 1567]
+    for t in 0..3 {
+        for k in 0..tams[t] {
+            ci1[k] = zi[pc + k]
+            cq1[k] = zq[pc + k]
+        }
+        var int cc = sdr.cfir_decim(hi, hq, sI, sQ, ci1, cq1, tams[t], 4, ra2, rb2)
+        for k in 0..cc {
+            pa[tc + k] = ra2[k]
+            pb[tc + k] = rb2[k]
+        }
+        tc += cc
+        pc += tams[t]
+    }
+    check("cfir por bloques de tamaño impar = un solo bloque", tc == nall && maxdif(pa, oa, nall) < 0.000000000001 && maxdif(pb, ob, nall) < 0.000000000001, maxdif(pa, oa, nall))
+
+    // el FIR complejo con bloques de 150 muestras (menores que sus 201 taps) y d = 4
+    var [float] qa = sdr.zeros(800)
+    var [float] qb = sdr.zeros(800)
+    var [float] bi1 = sdr.zeros(150)
+    var [float] bq1 = sdr.zeros(150)
+    var [float] sa1 = sdr.zeros(100)
+    var [float] sb1 = sdr.zeros(100)
+    sI = sdr.fir_state(201)
+    sQ = sdr.fir_state(201)
+    var int tq2 = 0
+    var int pq2 = 0
+    while pq2 < 3000 {
+        var int cu = 150
+        for k in 0..cu {
+            bi1[k] = zi[pq2 + k]
+            bq1[k] = zq[pq2 + k]
+        }
+        var int cx = sdr.cfir_decim(hi, hq, sI, sQ, bi1, bq1, cu, 4, sa1, sb1)
+        for k in 0..cx {
+            qa[tq2 + k] = sa1[k]
+            qb[tq2 + k] = sb1[k]
+        }
+        tq2 += cx
+        pq2 += cu
+    }
+    check("cfir con bloques menores que los taps", tq2 == nall && maxdif(qa, oa, nall) < 0.000000000001 && maxdif(qb, ob, nall) < 0.000000000001, maxdif(qb, ob, nall))
+
+    // ---- RTL-SDR: bytes sin signo a floats ----
+    var [int] crudo = [0, 255, 128, 127]
+    var [float] ui = sdr.zeros(2)
+    var [float] uq = sdr.zeros(2)
+    sdr.u8_to_iq(crudo, 2, ui, uq)
+    check("u8_to_iq", r3(ui[0]) == -1.0 && r3(uq[0]) == 1.0 && r3(ui[1]) == 0.004 && r3(uq[1]) == -0.004, ui[1])
+
+    // ---- las comprobaciones de tamaño dan error en vez de escribir fuera ----
+    var bool dio_error = false
+    var [float] stX = sdr.fir_state(101)
+    try { sdr.fir_decim(taps, stX, ti, 2000, 1, uq) } catch e { dio_error = true }
+    check("fir_decim con out corto da error", dio_error, 0.0)
+    dio_error = false
+    try { sdr.fft(re, im) } catch e { dio_error = true }
+    check("fft con tamaño distinto de fft_init da error", dio_error, 0.0)
+    dio_error = false
+    try { sdr.fft_init(100) } catch e { dio_error = true }
+    check("fft_init rechaza n que no es potencia de 2", dio_error, 0.0)
+}

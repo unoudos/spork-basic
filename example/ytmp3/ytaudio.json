@@ -1,0 +1,11 @@
+{
+  "module": "ytaudio",
+  "target": "native",
+  "file": "ytaudio.dll",
+  "hash": "8536057ef0e490e8",
+  "functions": [
+    {"name": "descargar_audio", "params": [{"name": "url", "type": "&str", "spk": "string"}, {"name": "carpeta", "type": "&str", "spk": "string"}], "returns": "String", "spk": "ytaudio.descargar_audio(string url, string carpeta) -> string"},
+    {"name": "iniciar", "params": [{"name": "url", "type": "&str", "spk": "string"}, {"name": "carpeta", "type": "&str", "spk": "string"}], "returns": "bool", "spk": "ytaudio.iniciar(string url, string carpeta) -> bool"},
+    {"name": "estado", "params": [], "returns": "String", "spk": "ytaudio.estado() -> string"}
+  ]
+}

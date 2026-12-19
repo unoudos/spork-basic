@@ -1,0 +1,88 @@
+// Casos de propiedad de memoria de los strings en el JIT (deben dar lo mismo que el intérprete)
+struct Persona {
+    string nombre
+    int edad
+}
+
+fn eco(string p) -> string { return p }
+fn dos(string p) -> string { return p + p }
+fn marca(Persona x) -> string { return x.nombre + "!" }
+
+fn main() {
+    // alias: copiar y luego modificar el original
+    var s = "hola"
+    let t = s
+    s += " mundo"
+    s += "!"
+    print(s, "|", t)
+
+    // s = s + x, s += s
+    var u = "ab"
+    u = u + "cd"
+    u += u
+    u = u + u
+    print(u, len(u))
+
+    // reasignar con expresiones que usan el propio valor
+    var v = "Spork"
+    v = upper(v)
+    v = lower(v) + "-" + v
+    v = replace(v, "-", "+")
+    print(v)
+
+    // paso a funciones y retorno de parámetros
+    var w = "x"
+    let a = eco(w)
+    w += "y"
+    let b = dos(eco(w))
+    print(w, a, b)
+
+    // structs: copiar, modificar el campo, tocar la variable origen
+    var n = "Ana"
+    var p = Persona { nombre: n, edad: 30 }
+    n += "bel"
+    let q = p
+    p.nombre += " Gil"
+    print(n, p, q)
+    print(marca(p), marca(q))
+
+    // arrays de strings
+    var xs = [n, "dos", "tres"]
+    n += "!"
+    xs = push(xs, n)
+    xs[1] = xs[0] + xs[2]
+    print(xs, len(xs))
+    var ys = xs
+    ys[0] = "cambiado"
+    print(xs[0], ys[0])
+
+    // temporales encadenados
+    print("[" + upper(trim("  abc  ")) + "]" + repeat("-", 3) + str(42) + str(1.5) + str(true))
+    print(substr(upper(replace("hola mundo", "o", "0")), 0, 6))
+
+    // recorrer y construir
+    var acc = ""
+    for c in "añb€" { acc += c + c }
+    print(acc, len(acc))
+    var partes = split("a-b-c-d", "-")
+    var j = ""
+    for x in partes { j = x + j }
+    print(j, join(partes, ""), len(partes))
+
+    // comparaciones
+    print("a" < "b", "b" < "a", "abc" == "ab" + "c", n != "Anabel!", upper("x") == "X")
+
+    // conversiones
+    print(int(" 42 ") + 1, float("2.5") * 2.0, int(str(7) + "3"))
+
+    // bucle largo: no debe agotar memoria
+    var big = ""
+    for i in 0..200000 { big += "x" }
+    print(len(big))
+    var total = 0
+    for i in 0..300000 {
+        let linea = "linea " + str(i) + ": " + upper("abc")
+        total += len(linea)
+    }
+    print(total)
+}

@@ -1,0 +1,5 @@
+fn main() {
+    print("antes")
+    var d = 0
+    print(10 / d)
+}

@@ -1,0 +1,19 @@
+// local_storage — pares clave/valor de texto, como el localStorage del navegador.
+//
+//   import local_storage
+//   local_storage.set("nombre", "Ana")
+//   print(local_storage.get("nombre"))              // Ana ("" si la clave no existe)
+//   if local_storage.has("nombre") { local_storage.remove("nombre") }
+//   for k in local_storage.keys() { print(k) }      // claves ordenadas
+//   local_storage.clear()
+//
+// Solo guarda texto: usa str() y int() para los números.
+// En una página (#@html, #@htv) es el localStorage del navegador; en spk, bun y node se guarda en
+// spork_local_storage.json (carpeta actual) y sobrevive entre ejecuciones.
+
+@native("local_storage.get") fn get(string clave) -> string
+@native("local_storage.has") fn has(string clave) -> bool
+@native("local_storage.set") fn set(string clave, string valor)
+@native("local_storage.remove") fn remove(string clave)
+@native("local_storage.clear") fn clear()
+@native("local_storage.keys") fn keys() -> [string]

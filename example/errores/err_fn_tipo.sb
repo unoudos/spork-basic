@@ -1,0 +1,3 @@
+import calc
+fn entero(int x) -> int { return x }
+print(calc.integrate(entero, 0.0, 1.0, 10))

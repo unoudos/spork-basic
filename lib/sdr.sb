@@ -1,0 +1,445 @@
+// sdr — procesado digital de señal (SDR, audio): ventanas, filtros FIR y CIC, decimación,
+// mezclador (NCO), demoduladores FM / AM / SSB y FFT.
+//
+//   import sdr
+//   var taps = sdr.lowpass_taps(65, 0.05)          // corte = 5 % de la tasa de muestreo
+//   var out = sdr.zeros(4096)                       // buffer de salida: se crea una vez
+//   var n = sdr.fir_decim(taps, x, len(x), 10, out) // filtra y decima entre 10; devuelve cuántas salen
+//
+// Todo trabaja con arrays `[float]` (I y Q van en dos arrays) y escribe en buffers que pone el
+// que llama (parámetros `ref`), así que no se reserva memoria por bloque. Las frecuencias son
+// fracciones de la tasa de muestreo (ciclos por muestra): 0.25 = fs/4, el máximo útil es 0.5.
+// Los núcleos de cálculo van con @fast (sin comprobar límites); las funciones públicas comprueban
+// los tamaños antes de llamarlos y dan un error claro.
+
+@native("err.fail") fn fail(string msg)
+
+global var [int] fft_rev = []
+global var [float] fft_cos = []
+global var [float] fft_sin = []
+global var int fft_n = 0
+
+// ---------- utilidades ----------
+
+// Array de n ceros (para buffers de salida y estados).
+fn zeros(int n) -> [float] {
+    if n < 0 { fail("sdr.zeros: n negativo") }
+    var [float] a = []
+    for i in 0..n { push(a, 0.0) }
+    return a
+}
+
+// Bytes sin signo del RTL-SDR (I, Q, I, Q...) a floats en [-1, 1). raw es un array de int 0..255.
+fn u8_to_iq([int] raw, int nsamples, ref [float] i, ref [float] q) {
+    if nsamples < 0 || len(raw) < 2 * nsamples || len(i) < nsamples || len(q) < nsamples {
+        fail("sdr.u8_to_iq: raw necesita 2*nsamples bytes e i, q necesitan nsamples")
+    }
+    u8_to_iq_k(raw, nsamples, i, q)
+}
+
+@fast
+fn u8_to_iq_k([int] raw, int nsamples, ref [float] i, ref [float] q) {
+    for k in 0..nsamples {
+        i[k] = (float(raw[2 * k]) - 127.5) / 127.5
+        q[k] = (float(raw[2 * k + 1]) - 127.5) / 127.5
+    }
+}
+
+// ---------- ventanas ----------
+
+fn hann(int n) -> [float] {
+    var [float] w = []
+    for k in 0..n { push(w, 0.5 - 0.5 * cos(2.0 * PI * float(k) / float(n - 1))) }
+    return w
+}
+
+fn hamming(int n) -> [float] {
+    var [float] w = []
+    for k in 0..n { push(w, 0.54 - 0.46 * cos(2.0 * PI * float(k) / float(n - 1))) }
+    return w
+}
+
+fn blackman(int n) -> [float] {
+    var [float] w = []
+    for k in 0..n {
+        var float a = 2.0 * PI * float(k) / float(n - 1)
+        push(w, 0.42 - 0.5 * cos(a) + 0.08 * cos(2.0 * a))
+    }
+    return w
+}
+
+// x[k] *= w[k] para k en 0..n (por ejemplo, antes de la FFT).
+fn window_apply(ref [float] x, [float] w, int n) {
+    if n < 0 || n > len(x) || n > len(w) { fail("sdr.window_apply: tamaños incorrectos") }
+    window_apply_k(x, w, n)
+}
+
+@fast
+fn window_apply_k(ref [float] x, [float] w, int n) {
+    for k in 0..n { x[k] = x[k] * w[k] }
+}
+
+// ---------- diseño de filtros ----------
+
+// Paso bajo de seno cardinal con ventana Blackman. cutoff: 0 < cutoff < 0.5 (fracción de fs).
+// Ganancia 1 en continua. Más taps = transición más estrecha.
+fn lowpass_taps(int ntaps, float cutoff) -> [float] {
+    if ntaps < 3 { fail("sdr.lowpass_taps: hacen falta al menos 3 taps") }
+    if cutoff <= 0.0 || cutoff >= 0.5 { fail("sdr.lowpass_taps: cutoff debe estar entre 0 y 0.5") }
+    var w = blackman(ntaps)
+    var [float] h = []
+    var float m = float(ntaps - 1) / 2.0
+    var float s = 0.0
+    for k in 0..ntaps {
+        var float x = float(k) - m
+        var float v = 2.0 * cutoff
+        if x != 0.0 { v = sin(2.0 * PI * cutoff * x) / (PI * x) }
+        v = v * w[k]
+        push(h, v)
+        s += v
+    }
+    for k in 0..ntaps { h[k] = h[k] / s }
+    return h
+}
+
+// Filtro complejo de banda lateral para SSB. Deja pasar la banda [f_lo, f_hi] (fracciones de fs,
+// positivas, f_lo < f_hi <= 0.5): con usb = true la banda positiva, con false la negativa (LSB).
+// hi y hq son los taps real e imaginario; el que llama los crea con sdr.zeros(ntaps).
+fn ssb_taps(int ntaps, float f_lo, float f_hi, bool usb, ref [float] hi, ref [float] hq) {
+    if ntaps < 3 || len(hi) < ntaps || len(hq) < ntaps { fail("sdr.ssb_taps: ntaps >= 3 y hi, hq con ntaps elementos") }
+    if f_lo < 0.0 || f_hi <= f_lo || f_hi > 0.5 { fail("sdr.ssb_taps: 0 <= f_lo < f_hi <= 0.5") }
+    var proto = lowpass_taps(ntaps, (f_hi - f_lo) / 2.0)
+    var float fc = (f_lo + f_hi) / 2.0
+    if !usb { fc = 0.0 - fc }
+    var float m = float(ntaps - 1) / 2.0
+    for k in 0..ntaps {
+        var float a = 2.0 * PI * fc * (float(k) - m)
+        hi[k] = proto[k] * cos(a)
+        hq[k] = proto[k] * sin(a)
+    }
+}
+
+// ---------- filtros ----------
+
+// Estado de un FIR de ntaps coeficientes: guarda las ntaps-1 muestras anteriores y la fase de la
+// decimación. Se crea una vez por canal (I y Q llevan cada uno el suyo) y se pasa en cada bloque.
+fn fir_state(int ntaps) -> [float] {
+    if ntaps < 1 { fail("sdr.fir_state: ntaps debe ser >= 1") }
+    return zeros(ntaps)
+}
+
+// FIR real con decimación entre d, continuo entre bloques gracias a st. El bloque puede tener
+// cualquier tamaño. Devuelve cuántas salidas escribió en out; caben como mucho (n + d - 1) / d.
+// d = 1 no decima. Las primeras salidas del primer bloque incluyen el transitorio (historia a cero).
+fn fir_decim([float] taps, ref [float] st, [float] x, int n, int d, ref [float] out) -> int {
+    var int nt = len(taps)
+    if nt < 1 || d < 1 || n < 0 || n > len(x) || len(st) != nt { fail("sdr.fir_decim: parámetros incorrectos (st debe salir de fir_state(len(taps)))") }
+    var int next = int(st[nt - 1])
+    if n > next && len(out) < (n - next + d - 1) / d { fail("sdr.fir_decim: out es demasiado corto") }
+    return fir_k(taps, st, x, n, d, out)
+}
+
+@fast
+fn fir_k([float] taps, ref [float] st, [float] x, int n, int d, ref [float] out) -> int {
+    var int nt = len(taps)
+    var int h = nt - 1
+    var int i = int(st[h])
+    var int j = 0
+    while i < n {
+        var float acc = 0.0
+        if i >= h {
+            for k in 0..nt { acc += taps[k] * x[i - k] }
+        } else {
+            for k in 0..nt {
+                var int idx = i - k
+                if idx >= 0 { acc += taps[k] * x[idx] } else { acc += taps[k] * st[h + idx] }
+            }
+        }
+        out[j] = acc
+        j += 1
+        i += d
+    }
+    // nueva historia: las últimas h muestras de (historia anterior + x)
+    if n >= h {
+        for t in 0..h { st[t] = x[n - h + t] }
+    } else {
+        for t in 0..(h - n) { st[t] = st[t + n] }
+        for t in 0..n { st[h - n + t] = x[t] }
+    }
+    st[h] = float(i - n)
+    return j
+}
+
+// FIR complejo (taps hi + j·hq) sobre una señal I/Q, con decimación y estado (sti, stq = fir_state(ntaps)
+// cada uno). Es el filtro de SSB: tras sdr.ssb_taps, la parte real de la salida (oi) es el audio.
+fn cfir_decim([float] hi, [float] hq, ref [float] sti, ref [float] stq, [float] xi, [float] xq, int n, int d, ref [float] oi, ref [float] oq) -> int {
+    var int nt = len(hi)
+    if nt < 1 || len(hq) != nt || d < 1 || n < 0 || n > len(xi) || n > len(xq) || len(sti) != nt || len(stq) != nt {
+        fail("sdr.cfir_decim: parámetros incorrectos (sti y stq deben salir de fir_state(ntaps))")
+    }
+    var int next = int(sti[nt - 1])
+    if n > next {
+        var int need = (n - next + d - 1) / d
+        if len(oi) < need || len(oq) < need { fail("sdr.cfir_decim: oi y oq son demasiado cortos") }
+    }
+    return cfir_k(hi, hq, sti, stq, xi, xq, n, d, oi, oq)
+}
+
+@fast
+fn cfir_k([float] hi, [float] hq, ref [float] sti, ref [float] stq, [float] xi, [float] xq, int n, int d, ref [float] oi, ref [float] oq) -> int {
+    var int nt = len(hi)
+    var int h = nt - 1
+    var int i = int(sti[h])
+    var int j = 0
+    while i < n {
+        var float ar = 0.0
+        var float ai = 0.0
+        for k in 0..nt {
+            var int idx = i - k
+            var float a = 0.0
+            var float b = 0.0
+            if idx >= 0 {
+                a = xi[idx]
+                b = xq[idx]
+            } else {
+                a = sti[h + idx]
+                b = stq[h + idx]
+            }
+            ar += hi[k] * a - hq[k] * b
+            ai += hi[k] * b + hq[k] * a
+        }
+        oi[j] = ar
+        oq[j] = ai
+        j += 1
+        i += d
+    }
+    if n >= h {
+        for t in 0..h {
+            sti[t] = xi[n - h + t]
+            stq[t] = xq[n - h + t]
+        }
+    } else {
+        for t in 0..(h - n) {
+            sti[t] = sti[t + n]
+            stq[t] = stq[t + n]
+        }
+        for t in 0..n {
+            sti[h - n + t] = xi[t]
+            stq[h - n + t] = xq[t]
+        }
+    }
+    sti[h] = float(i - n)
+    stq[h] = float(i - n)
+    return j
+}
+
+// Estado de un decimador CIC de `stages` etapas (se crea una vez por canal: I y Q llevan el suyo).
+fn cic_state(int stages) -> [float] {
+    if stages < 1 { fail("sdr.cic_state: stages debe ser >= 1") }
+    return zeros(2 * stages + 1)
+}
+
+// Decimador CIC (integradores, decimación entre r, peines) con ganancia normalizada a 1. Es continuo
+// entre bloques gracias a st. Devuelve cuántas salidas escribió (hasta n / r + 1). Lo normal es seguirlo
+// con un FIR de compensación. Trabaja en coma flotante: en emisiones de horas el error crece muy despacio.
+fn cic_decim(ref [float] st, [float] x, int n, int r, int stages, ref [float] out) -> int {
+    if r < 1 || stages < 1 || n < 0 || n > len(x) || len(st) != 2 * stages + 1 { fail("sdr.cic_decim: parámetros incorrectos (st debe salir de cic_state(stages))") }
+    if len(out) < n / r + 1 { fail("sdr.cic_decim: out es demasiado corto") }
+    return cic_k(st, x, n, r, stages, out)
+}
+
+@fast
+fn cic_k(ref [float] st, [float] x, int n, int r, int stages, ref [float] out) -> int {
+    var int j = 0
+    var int cnt = int(st[2 * stages])
+    var float gain = 1.0 / pow(float(r), float(stages))
+    for t in 0..n {
+        var float v = x[t]
+        for s in 0..stages {
+            st[s] += v
+            v = st[s]
+        }
+        cnt += 1
+        if cnt == r {
+            cnt = 0
+            for s in 0..stages {
+                var float prev = st[stages + s]
+                st[stages + s] = v
+                v = v - prev
+            }
+            out[j] = v * gain
+            j += 1
+        }
+    }
+    st[2 * stages] = float(cnt)
+    return j
+}
+
+// ---------- mezclador (NCO) ----------
+
+// Desplaza en frecuencia la señal I/Q en el sitio: multiplica por e^(j·2π·(phase + freq·k)).
+// freq en ciclos por muestra (para bajar una emisora a 0, pasa freq = -su posición). phase es la fase
+// inicial en vueltas (0..1). Devuelve la fase final, que se pasa como phase en el bloque siguiente.
+fn mix(ref [float] i, ref [float] q, int n, float freq, float phase) -> float {
+    if n < 0 || n > len(i) || n > len(q) { fail("sdr.mix: tamaños incorrectos") }
+    mix_k(i, q, n, cos(2.0 * PI * phase), sin(2.0 * PI * phase), cos(2.0 * PI * freq), sin(2.0 * PI * freq))
+    var float ph = phase + freq * float(n)
+    return ph - floor(ph)
+}
+
+@fast
+fn mix_k(ref [float] i, ref [float] q, int n, float c0, float s0, float wr, float wi) {
+    var float cr = c0
+    var float ci = s0
+    for k in 0..n {
+        var float a = i[k]
+        var float b = q[k]
+        i[k] = a * cr - b * ci
+        q[k] = a * ci + b * cr
+        var float nr = cr * wr - ci * wi
+        ci = cr * wi + ci * wr
+        cr = nr
+    }
+}
+
+// ---------- demoduladores ----------
+
+// FM: out[k] = ángulo entre muestras consecutivas dividido entre π, en [-1, 1]. Multiplica por
+// (desviación máxima / fs)·2 para escalar. st = sdr.zeros(2) guarda la última muestra entre bloques.
+fn fm_demod([float] i, [float] q, int n, ref [float] out, ref [float] st) {
+    if n < 0 || n > len(i) || n > len(q) || n > len(out) || len(st) != 2 { fail("sdr.fm_demod: parámetros incorrectos (st = sdr.zeros(2))") }
+    fm_k(i, q, n, out, st)
+}
+
+@fast
+fn fm_k([float] i, [float] q, int n, ref [float] out, ref [float] st) {
+    var float pi0 = st[0]
+    var float pq0 = st[1]
+    for k in 0..n {
+        var float a = i[k]
+        var float b = q[k]
+        out[k] = atan2(b * pi0 - a * pq0, a * pi0 + b * pq0) / PI
+        pi0 = a
+        pq0 = b
+    }
+    st[0] = pi0
+    st[1] = pq0
+}
+
+// AM: envolvente sqrt(i² + q²). Quítale la media (continua) para tener solo el audio.
+fn am_demod([float] i, [float] q, int n, ref [float] out) {
+    if n < 0 || n > len(i) || n > len(q) || n > len(out) { fail("sdr.am_demod: tamaños incorrectos") }
+    am_k(i, q, n, out)
+}
+
+@fast
+fn am_k([float] i, [float] q, int n, ref [float] out) {
+    for k in 0..n { out[k] = sqrt(i[k] * i[k] + q[k] * q[k]) }
+}
+
+// SSB: filtra con ssb_taps + cfir_decim y toma la parte real (oi) como audio. No hay una función
+// aparte: ver el ejemplo de SSB en el manual.
+
+// ---------- FFT ----------
+
+// Prepara las tablas para FFT de n puntos (n potencia de 2, >= 2). Se llama una vez; vuelve a
+// llamarla para cambiar de tamaño.
+fn fft_init(int n) {
+    if n < 2 { fail("sdr.fft_init: n debe ser >= 2") }
+    var int bits = 0
+    var int t = n
+    while t > 1 {
+        if t % 2 != 0 { fail("sdr.fft_init: n debe ser potencia de 2") }
+        t = t / 2
+        bits += 1
+    }
+    var [int] r = []
+    var [float] c = []
+    var [float] s = []
+    for i in 0..n {
+        var int rv = 0
+        var int x = i
+        for b in 0..bits {
+            rv = rv * 2 + x % 2
+            x = x / 2
+        }
+        push(r, rv)
+        push(c, cos(2.0 * PI * float(i) / float(n)))
+        push(s, 0.0 - sin(2.0 * PI * float(i) / float(n)))
+    }
+    fft_rev = r
+    fft_cos = c
+    fft_sin = s
+    fft_n = n
+}
+
+// FFT directa en el sitio de re + j·im (len(re) = len(im) = el n de fft_init). Sin normalizar:
+// un tono de amplitud 1 da un pico de n/2 en su bin.
+fn fft(ref [float] re, ref [float] im) {
+    if fft_n == 0 { fail("sdr.fft: llama antes a sdr.fft_init(n)") }
+    if len(re) != fft_n || len(im) != fft_n { fail("sdr.fft: re e im deben tener los n elementos de fft_init") }
+    fft_k(re, im, fft_rev, fft_cos, fft_sin, fft_n)
+}
+
+@fast
+fn fft_k(ref [float] re, ref [float] im, [int] rv, [float] c, [float] s, int n) {
+    for i in 0..n {
+        var int j = rv[i]
+        if j > i {
+            var float tr = re[i]
+            var float ti = im[i]
+            re[i] = re[j]
+            im[i] = im[j]
+            re[j] = tr
+            im[j] = ti
+        }
+    }
+    var int sz = 2
+    while sz <= n {
+        var int half = sz / 2
+        var int step = n / sz
+        var int i = 0
+        while i < n {
+            for k in 0..half {
+                var int w = k * step
+                var int a = i + k
+                var int b = a + half
+                var float tr = re[b] * c[w] - im[b] * s[w]
+                var float ti = re[b] * s[w] + im[b] * c[w]
+                re[b] = re[a] - tr
+                im[b] = im[a] - ti
+                re[a] += tr
+                im[a] += ti
+            }
+            i += sz
+        }
+        sz = sz * 2
+    }
+}
+
+// Potencia en dB: out[k] = 10·log10(re² + im² + 1e-20), para el waterfall.
+fn power_db([float] re, [float] im, int n, ref [float] out) {
+    if n < 0 || n > len(re) || n > len(im) || n > len(out) { fail("sdr.power_db: tamaños incorrectos") }
+    power_db_k(re, im, n, out)
+}
+
+@fast
+fn power_db_k([float] re, [float] im, int n, ref [float] out) {
+    for k in 0..n { out[k] = 10.0 * log10(re[k] * re[k] + im[k] * im[k] + 0.00000000000000000001) }
+}
+
+// Intercambia las dos mitades (la frecuencia 0 pasa al centro). n par.
+fn fft_shift(ref [float] x, int n) {
+    if n < 2 || n % 2 != 0 || n > len(x) { fail("sdr.fft_shift: n debe ser par y no mayor que el array") }
+    fft_shift_k(x, n)
+}
+
+@fast
+fn fft_shift_k(ref [float] x, int n) {
+    var int h = n / 2
+    for k in 0..h {
+        var float t = x[k]
+        x[k] = x[k + h]
+        x[k + h] = t
+    }
+}

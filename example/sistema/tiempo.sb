@@ -1,0 +1,24 @@
+import time
+
+var t0 = time.clock()
+time.sleep(0.05)
+time.sleep(0)
+var dt = time.clock() - t0
+print(dt >= 0.04, dt < 1.0)
+print(time.now() > 1700000000.0, time.millis() > 1700000000000)
+
+// instante conocido: 2026-12-07 12:24:05 UTC
+let t = time.make_utc(2026, 12, 7, 12, 24, 5)
+print(t)
+print(time.utc(t))
+print(time.format_utc(t, "%Y-%m-%d %H:%M:%S"), time.format_utc(t, "%d/%m/%y"))
+let u = time.utc(t)
+print(time.weekday_name(u[6]), u[2], "de", time.month_name(u[1]), time.weekday_name(9))
+print(time.format_utc(t + 86400.5, "%Y-%m-%dT%H:%M:%SZ"))
+let p = time.local(t)
+print(len(p), p[0], p[1])
+print(time.make_utc(1970, 1, 1, 0, 0, 0), time.make_utc(2000, 2, 29, 23, 59, 59))
+let l = time.make(2026, 6, 15, 10, 30, 0)
+print(time.local(l))
+print(time.format(l, "%H:%M"))
+print(time.elapsed(t0) >= dt)

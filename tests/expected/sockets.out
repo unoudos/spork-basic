@@ -1,0 +1,10 @@
+true
+hola servidor
+segunda línea
+eco: recibido
+ABC
+fin
+true true
+error: error leyendo: tiempo de espera agotado
+error: la conexión 9999 no existe o ya está cerrada
+error: no puedo conectar con 127.0.0.1:1: conexión rechazada (¿está el servidor en marcha?)

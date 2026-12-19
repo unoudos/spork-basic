@@ -1,0 +1,44 @@
+// draw — dibujo al estilo p5.js: primero se elige el estilo y luego se dibuja.
+//
+//   import draw
+//   draw.fill(230, 60, 60)
+//   draw.stroke(20)
+//   draw.stroke_weight(4)
+//   draw.rect(30, 50, 90, 90)           // x, y = esquina superior izquierda
+//   draw.no_fill()
+//   draw.circle(200, 95, 90)            // x, y = centro; 90 es el DIÁMETRO, como en p5.js
+//   draw.no_stroke()
+//   draw.fill(40, 180, 110, 200)        // el cuarto número es la opacidad (0..255)
+//   draw.ellipse(320, 95, 100, 70)      // centro, ancho y alto
+//
+//   draw.background(0)                 // limpia con un fondo (gris o r g b); también draw.clear("black")
+// Un color es un gris (un número), r g b, o r g b y opacidad. `push()` guarda el estilo y `pop()` lo recupera.
+// El estilo se comparte con las funciones del mismo nombre del módulo `ui`.
+
+import estilo
+from estilo import color color_a
+
+fn fill__1(int gris) { estilo.fill(color(gris, gris, gris)) }
+fn fill(int r, int g, int b) { estilo.fill(color(r, g, b)) }
+fn fill__4(int r, int g, int b, int a) { estilo.fill(color_a(r, g, b, a)) }
+fn no_fill() { estilo.fill("") }
+
+// Fondo: limpia la ventana. `clear("black")` como en ui, o `background` al estilo p5 (gris o r g b).
+@native("draw_clear") fn clear(string color)
+fn background__1(int gris) { clear(color(gris, gris, gris)) }
+fn background(int r, int g, int b) { clear(color(r, g, b)) }
+
+fn stroke__1(int gris) { estilo.stroke(color(gris, gris, gris)) }
+fn stroke(int r, int g, int b) { estilo.stroke(color(r, g, b)) }
+fn stroke__4(int r, int g, int b, int a) { estilo.stroke(color_a(r, g, b, a)) }
+fn no_stroke() { estilo.stroke("") }
+
+fn stroke_weight(int w) { estilo.weight(w) }
+fn push() { estilo.guardar() }
+fn pop() { estilo.recuperar() }
+
+fn rect(int x, int y, int w, int h) { estilo.rect(x, y, w, h) }
+fn square(int x, int y, int lado) { estilo.rect(x, y, lado, lado) }
+fn ellipse(int x, int y, int w, int h) { estilo.ellipse(x, y, w, h) }
+fn circle(int x, int y, int diametro) { estilo.ellipse(x, y, diametro, diametro) }
+fn line(int x1, int y1, int x2, int y2) { estilo.line(x1, y1, x2, y2) }

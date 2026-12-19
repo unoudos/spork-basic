@@ -1,0 +1,20 @@
+-3 2 0 -5 -17 0
+true true true 5
+332833500 332833500 t=332833500
+[3, 1, 2, 10] 4 10
+{1: 1, 2: 2, 3: 3} [1, 2, 3] 300
+Punto { x: 3, y: 4, marcas: [1, 2] } 25 [[1, 2], [3, 1, 2, 10]]
+21 42 2 8.5 3.0
+[0.5, 2.0] 2.0 16
+índice 9 fuera de rango (len 4)
+índice 9 fuera de rango (len 4)
+división por cero
+25.0 [8.0, 9.0, 6.0, 7.0]
+29.0 [4.0, 5.0, 6.0, 7.0]
+índice 4 fuera de rango (len 4)
+[0.0, 1.0, 2.0, 3.0]
+índice -1 fuera de rango (len 4)
+índice 9 fuera de rango (len 4)
+0.0
+6
+índice 3 fuera de rango (len 3) 12

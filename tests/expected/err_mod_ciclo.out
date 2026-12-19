@@ -1,0 +1,1 @@
+Error de módulos: módulo 'ciclo_b': línea 1: importación circular: ciclo_a -> ciclo_b -> ciclo_a

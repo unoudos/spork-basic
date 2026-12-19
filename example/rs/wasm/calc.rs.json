@@ -1,0 +1,12 @@
+{
+  "module": "calc",
+  "target": "wasm",
+  "file": "calc.rs.wasm",
+  "hash": "d17f4c631d5d0d2b",
+  "functions": [
+    {"name": "suma", "params": [{"name": "a", "type": "i64", "spk": "int"}, {"name": "b", "type": "i64", "spk": "int"}], "returns": "i64", "spk": "calc.suma(int a, int b) -> int"},
+    {"name": "media", "params": [{"name": "a", "type": "f64", "spk": "float"}, {"name": "b", "type": "f64", "spk": "float"}], "returns": "f64", "spk": "calc.media(float a, float b) -> float"},
+    {"name": "saluda", "params": [{"name": "nombre", "type": "&str", "spk": "string"}], "returns": "String", "spk": "calc.saluda(string nombre) -> string"},
+    {"name": "par", "params": [{"name": "n", "type": "i64", "spk": "int"}], "returns": "bool", "spk": "calc.par(int n) -> bool"}
+  ]
+}

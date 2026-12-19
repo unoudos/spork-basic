@@ -1,0 +1,2 @@
+import "mimodulo" as a ui
+fn main() { print(1) }

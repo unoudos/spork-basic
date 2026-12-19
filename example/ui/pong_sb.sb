@@ -1,0 +1,35 @@
+// Pong estilo SmallBasic, sin imports: frame(), pressed(), hit_circle_rect() y clamp() ya están disponibles.
+func main() {
+    window("Pong", 800, 500)
+    var int py = 220
+    var int ay = 220
+    var float bx = 400.0
+    var float by = 250.0
+    var float vx = 300.0
+    var float vy = 160.0
+    var int p1 = 0
+    var int p2 = 0
+    loop {
+        var int dt = frame(60)
+        var float s = secs(dt)
+        if key_down("up") { py -= 420 * dt / 1000 }
+        if key_down("down") { py += 420 * dt / 1000 }
+        if pressed() { py = mouse_y() - 30 }
+        py = clamp(py, 0, 440)
+        if int(by) < ay + 30 { ay -= 240 * dt / 1000 }
+        if int(by) > ay + 30 { ay += 240 * dt / 1000 }
+        ay = clamp(ay, 0, 440)
+        bx += vx * s
+        by += vy * s
+        if by < 8.0 || by > 492.0 { vy = -vy }
+        if vx < 0.0 && hit_circle_rect(int(bx), int(by), 8, 10, py, 10, 60) { vx = -vx }
+        if vx > 0.0 && hit_circle_rect(int(bx), int(by), 8, 780, ay, 10, 60) { vx = -vx }
+        if bx < 0.0 { p2 += 1  bx = 400.0  by = 250.0  vx = 300.0 }
+        if bx > 800.0 { p1 += 1  bx = 400.0  by = 250.0  vx = -300.0 }
+        draw_clear("black")
+        draw_text(330, 35, "P1: " + str(p1) + "    P2: " + str(p2), "white")
+        draw_rect(10, py, 10, 60, "white")
+        draw_rect(780, ay, 10, 60, "white")
+        draw_circle(int(bx), int(by), 8, "white")
+    }
+}

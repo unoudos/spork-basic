@@ -1,0 +1,9 @@
+{
+  "module": "pidll",
+  "target": "native-c",
+  "file": "pidll.so",
+  "hash": "7a37c1a25c1fc42b",
+  "functions": [
+    {"name": "pi", "params": [{"name": "a0", "type": "i64", "spk": "int"}], "returns": "String", "spk": "pidll.pi(int a0) -> string"}
+  ]
+}

@@ -1,0 +1,19 @@
+import fs
+
+var dir = "/tmp/spork_fs_test"
+if fs.exists(dir) {
+    for n in fs.list(dir) { fs.remove(fs.path_join(dir, n)) }
+    fs.remove(dir)
+}
+fs.mkdir(dir)
+var f = fs.path_join(dir, "nota.txt")
+fs.write(f, "hola\nmundo\n")
+fs.append(f, "tres\n")
+print(fs.read(f))
+print(fs.size(f))
+for l in fs.lines(f) { print("> " + l) }
+fs.write_lines(fs.path_join(dir, "b.txt"), ["x", "y"])
+print(fs.list(dir))
+print(fs.exists(f), fs.is_dir(dir), fs.exists(dir + "/nada"))
+fs.remove(f)
+print(fs.exists(f))

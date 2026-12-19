@@ -1,0 +1,1 @@
+Error de funciones: línea 3: el argumento 1 de 'calc.integrate': 'entero' es fn(int) -> int y se esperaba fn(float) -> float

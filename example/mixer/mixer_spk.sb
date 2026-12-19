@@ -1,0 +1,399 @@
+// Spork Mix en spk puro: mezclador de dos pistas (mp3, wav, ogg, flac), sin HTML.
+// Motor: `import mix` (decodifica, calcula BPM y reproduce). Las ondas se pintan con ui.pixels.
+// Desde esta carpeta:  spk mixer_spk.sb
+//   · Cargar… elige el archivo de cada pista · arrastra una onda con el ratón para alinearla
+//   · clic en la onda o en la regla: mueve el cursor · Igualar: iguala tempo y fase a la otra pista
+import ui
+import mix
+import re
+import math
+
+global let int LX = 30            // la onda empieza aquí
+global let int LW = 940
+global let int LH = 100
+global let int RY = 48            // regla
+global let int AY = 134           // onda de A
+global let int BY = 302           // onda de B
+global let float PPS = 200.0      // valores de pico por segundo
+
+global var float vs = 0.0         // segundo que hay en el borde izquierdo
+global var float pxs = 40.0       // píxeles por segundo
+global var bool dirty = true
+global var float tcur = 0.0
+global var int pausada = 1
+
+// estado de cada cubierta (0 = A, 1 = B)
+global var [int] pista = [-1, -1]
+global var [float] off = [0.0, 0.0]
+global var [float] rate = [1.0, 1.0]
+global var [float] vol = [1.0, 1.0]
+global var [float] bpm = [0.0, 0.0]
+global var [float] g0 = [0.0, 0.0]
+global var [float] dur = [0.0, 0.0]
+global var [bool] silencio = [false, false]
+global var [int] pkA = []
+global var [int] pkB = []
+global var [int] lane = []
+
+global var [int] b_carga = [0, 0]
+global var [int] b_sync = [0, 0]
+global var [int] b_fase = [0, 0]
+global var [int] b_cero = [0, 0]
+global var [int] b_mitad = [0, 0]
+global var [int] b_doble = [0, 0]
+global var [int] s_rate = [0, 0]
+global var [int] s_vol = [0, 0]
+global var [int] c_mute = [0, 0]
+global var [int] l_nom = [0, 0]
+global var [int] l_info = [0, 0]
+global var int b_play = 0
+global var int b_stop = 0
+global var int b_ini = 0
+global var int b_zin = 0
+global var int b_zout = 0
+global var int b_fit = 0
+global var int b_izq = 0
+global var int b_der = 0
+global var int s_cf = 0
+global var int l_tiempo = 0
+
+global var bool arrastrando = false
+global var int arr_d = -1
+global var float arr_x = 0.0
+global var float arr_off = 0.0
+global var bool arr_mov = false
+global var bool ratón_ant = false
+global var float cf = 0.5
+
+fn absf(float x) -> float { if x < 0.0 { return 0.0 - x } return x }
+fn lane_y(int d) -> int { if d == 0 { return AY } return BY }
+fn tiempo() -> float { if pausada == 0 { return mix.time() } return tcur }
+
+fn gain(int d) -> float {
+    if silencio[d] { return 0.0 }
+    var c = 1.0
+    if d == 0 && cf > 0.5 { c = 1.0 - (cf - 0.5) * 2.0 }
+    if d == 1 && cf < 0.5 { c = cf * 2.0 }
+    return vol[d] * c
+}
+fn aplica(int d) { mix.set(d, pista[d], off[d], rate[d], gain(d)) }
+fn aplica_todo() { aplica(0) aplica(1) }
+
+fn fmt(float s) -> string {
+    var t = s
+    if t < 0.0 { t = 0.0 }
+    let m = int(t / 60.0)
+    let r = t - float(m) * 60.0
+    var rs = str(int(r))
+    if int(r) < 10 { rs = "0" + rs }
+    let cs = int((r - float(int(r))) * 100.0)
+    var cc = str(cs)
+    if cs < 10 { cc = "0" + cc }
+    return str(m) + ":" + rs + "." + cc
+}
+
+fn pon_info(int d) {
+    var t = ""
+    if pista[d] >= 0 && bpm[d] > 0.0 {
+        t = str(round(bpm[d] * 100.0) / 100.0) + " BPM  →  " + str(round(bpm[d] * rate[d] * 100.0) / 100.0) + " BPM   (tempo " + str(round((rate[d] - 1.0) * 10000.0) / 100.0) + " %)"
+    }
+    ui.set_text(l_info[d], t)
+}
+
+fn carga(int d) {
+    let f = mix.pick("Elige la pista " + str(d + 1), "mp3,wav,ogg,flac,m4a,aac")
+    if f == "" { return }
+    ui.set_text(l_nom[d], "Decodificando…")
+    ui.wait(1)
+    let p = mix.load(f)
+    let info = mix.info(p)
+    let pk = mix.peaks(p)
+    ui.set_text(l_nom[d], "Analizando…")
+    ui.wait(1)
+    let b = mix.bpm(p)
+    pista[d] = p
+    off[d] = 0.0
+    rate[d] = 1.0
+    bpm[d] = float(b[0]) / 100.0
+    g0[d] = float(b[1]) / 1000000.0
+    dur[d] = float(info[0]) / 1000.0
+    if d == 0 { pkA = pk } else { pkB = pk }
+    let partes = re.split("[\\\\/]", f)
+    ui.set_text(l_nom[d], partes[len(partes) - 1])
+    ui.prop(s_rate[d], "value", str(1000))
+    aplica(d)
+    pon_info(d)
+    dirty = true
+}
+
+fn otra(int d) -> int { if d == 0 { return 1 } return 0 }
+
+fn alinea(int a, int b, float p) {
+    let ga = off[a] + g0[a] / rate[a]
+    let gb = off[b] + g0[b] / rate[b]
+    var x = ga - gb
+    x = x - p * float(math.floor(x / p))
+    if x > p / 2.0 { x = x - p }
+    off[a] = off[a] - x
+}
+
+fn igualar(int d, bool solo_fase) {
+    let o = otra(d)
+    if pista[d] < 0 || pista[o] < 0 || bpm[d] <= 0.0 || bpm[o] <= 0.0 { return }
+    if !solo_fase {
+        rate[d] = max(0.5, min(2.0, bpm[o] * rate[o] / bpm[d]))
+        ui.prop(s_rate[d], "value", str(int(round(rate[d] * 1000.0))))
+    }
+    alinea(d, o, 60.0 / (bpm[o] * rate[o]))
+    aplica(d)
+    pon_info(d)
+    dirty = true
+}
+
+fn play() {
+    if pausada == 0 {
+        tcur = mix.pause()
+        pausada = 1
+        ui.set_text(b_play, "▶")
+    } else {
+        aplica_todo()
+        mix.play(tcur)
+        pausada = 0
+        ui.set_text(b_play, "⏸")
+    }
+}
+fn seek(float t) {
+    var v = t
+    if v < 0.0 { v = 0.0 }
+    tcur = v
+    mix.seek(v)
+    dirty = true
+}
+fn zoom(float f) {
+    let centro = vs + float(LW) / pxs / 2.0
+    pxs = max(2.0, min(800.0, pxs * f))
+    vs = centro - float(LW) / pxs / 2.0
+    if vs < 0.0 { vs = 0.0 }
+    dirty = true
+}
+fn total() -> float { return max(10.0, max(off[0] + dur[0] / rate[0], off[1] + dur[1] / rate[1])) }
+
+// ---- dibujo de una onda en el buffer `lane` (LW × LH) ----
+fn dibuja(int d) {
+    let y0 = lane_y(d)
+    var cr = 63
+    var cg = 182
+    var cb = 255
+    if d == 1 { cr = 255 cg = 154 cb = 60 }
+    // marcas de la rejilla propia (beats) y de la otra pista
+    var [int] marca = []
+    for x in 0..LW { push(marca, 0) }
+    var [int] marca2 = []
+    for x in 0..LW { push(marca2, 0) }
+    for k in 0..2 {
+        let q = if_d(k, d)
+        if pista[q] >= 0 && bpm[q] > 0.0 {
+            let pm = 60.0 / (bpm[q] * rate[q])
+            let m0 = off[q] + g0[q] / rate[q]
+            let fin = off[q] + dur[q] / rate[q]
+            if pm * pxs >= 3.0 {
+                var k0 = int(math.ceil((max(vs, off[q]) - m0) / pm))
+                let k1 = int(math.floor((min(vs + float(LW) / pxs, fin) - m0) / pm))
+                while k0 <= k1 {
+                    let x = int((m0 + float(k0) * pm - vs) * pxs)
+                    if x >= 0 && x < LW {
+                        var v = 1
+                        if k0 % 4 == 0 { v = 2 }
+                        if q == d { marca[x] = v } else { marca2[x] = v }
+                    }
+                    k0 += 1
+                }
+            }
+        }
+    }
+    let mid = LH / 2
+    let tiene = pista[d] >= 0
+    let ph = (tiempo() - vs) * pxs
+    let phx = int(ph)
+    var idx = 0
+    var [int] col = []
+    for x in 0..LW {
+        var h = -1
+        if tiene {
+            let t0 = vs + float(x) / pxs
+            let a = (t0 - off[d]) * rate[d]
+            let b = (t0 + 1.0 / pxs - off[d]) * rate[d]
+            if b >= 0.0 && a <= dur[d] {
+                var ia = int(max(0.0, a) * PPS)
+                var ib = int(min(dur[d], b) * PPS)
+                if ib < ia { ib = ia }
+                var m = 0
+                var k = ia
+                let n = if_len(d)
+                while k <= ib && k < n {
+                    let v = pico(d, k)
+                    if v > m { m = v }
+                    k += 1
+                }
+                h = m * (mid - 4) / 1000
+            }
+        }
+        for y in 0..LH {
+            var r = 13
+            var g = 14
+            var bb = 17
+            if h >= 0 && y >= mid - h && y <= mid + h { r = cr g = cg bb = cb }
+            else if marca[x] > 0 { r = 70 g = 74 bb = 86 if marca[x] == 2 { r = 120 g = 124 bb = 140 } }
+            else if marca2[x] > 0 { r = 40 g = 42 bb = 50 }
+            if x == phx { r = 255 g = 59 bb = 59 }
+            lane[(y * LW + x) * 3] = r
+            lane[(y * LW + x) * 3 + 1] = g
+            lane[(y * LW + x) * 3 + 2] = bb
+        }
+    }
+    ui.pixels(1 + d, LX, y0, LW, LH, 1, 0, lane)
+}
+fn if_d(int k, int d) -> int { if k == 0 { return d } return otra(d) }
+fn if_len(int d) -> int { if d == 0 { return len(pkA) } return len(pkB) }
+fn pico(int d, int k) -> int { if d == 0 { return pkA[k] } return pkB[k] }
+
+// regla de tiempo: una tira de 26 px con marcas cada tantos segundos
+fn regla() {
+    let pasos = [0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 120.0, 300.0, 600.0]
+    var st = 600.0
+    for p in pasos { if p * pxs >= 80.0 && st == 600.0 { st = p } }
+    ui.rect(LX, RY, LW, 20, "#1c1d24")
+    var t = math.ceil(vs / st) * st
+    while t < vs + float(LW) / pxs {
+        let x = LX + int((t - vs) * pxs)
+        ui.line(x, RY + 12, x, RY + 20, "#6a6e7c")
+        ui.text_size(x + 3, RY + 12, fmt(t), 10, "#8b8f9c")
+        t += st
+    }
+}
+
+// todos los botones con el estilo "outlined" de spork.css (como el .htv)
+fn estilo_botones() {
+    for i in [b_play, b_stop, b_ini, b_zin, b_zout, b_fit, b_izq, b_der] { ui.prop(i, "variant", "outlined") }
+    for d in 0..2 {
+        for i in [b_carga[d], b_sync[d], b_fase[d], b_cero[d], b_mitad[d], b_doble[d]] { ui.prop(i, "variant", "outlined") }
+    }
+}
+
+// ---- construcción de la ventana ----
+ui.window("Spork Mix (spk)", 1000, 450)
+ui.clear("#121212")
+ui.theme("primary:#4caf50")
+ui.text_size(30, 30, "Spork Mix", 20, "#ffffff")
+b_ini = ui.button(180, 8, 40, 30, "⏮")
+b_play = ui.button(224, 8, 56, 30, "▶")
+b_stop = ui.button(284, 8, 40, 30, "⏹")
+l_tiempo = ui.label(334, 12, 120, 24, "0:00.00")
+b_zout = ui.button(470, 8, 36, 30, "−")
+b_zin = ui.button(510, 8, 36, 30, "+")
+b_fit = ui.button(550, 8, 90, 30, "Ver todo")
+b_izq = ui.button(646, 8, 36, 30, "◀")
+b_der = ui.button(686, 8, 36, 30, "▶")
+ui.text_size(760, 30, "A", 14, "#3fb6ff")
+s_cf = ui.slider(778, 10, 140, 26, 0, 100, 50)
+ui.text_size(926, 30, "B", 14, "#ff9a3c")
+let rot = ["A", "B"]
+for d in 0..2 {
+    var yb = 76
+    if d == 1 { yb = 244 }
+    ui.text_size(30, yb + 16, rot[d], 18, "#ffffff")
+    b_carga[d] = ui.button(54, yb, 84, 28, "Cargar…")
+    l_nom[d] = ui.label(146, yb + 4, 260, 22, "— sin pista —")
+    l_info[d] = ui.label(410, yb + 4, 330, 22, "")
+    b_mitad[d] = ui.button(744, yb, 34, 28, "÷2")
+    b_doble[d] = ui.button(780, yb, 34, 28, "×2")
+    b_sync[d] = ui.button(840, yb, 120, 28, "Igualar")
+    ui.text_size(30, yb + 44, "Tempo", 12, "#8b8f9c")
+    s_rate[d] = ui.slider(76, yb + 30, 190, 22, 840, 1160, 1000)
+    b_cero[d] = ui.button(272, yb + 28, 26, 26, "0")
+    ui.text_size(310, yb + 44, "Vol", 12, "#8b8f9c")
+    s_vol[d] = ui.slider(336, yb + 30, 120, 22, 0, 120, 100)
+    c_mute[d] = ui.checkbox(470, yb + 30, 70, 22, "Mute")
+    b_fase[d] = ui.button(840, yb + 28, 120, 26, "Solo fase")
+}
+ui.text_size(30, 430, "Arrastra una onda para alinearla · clic en la onda o la regla mueve el cursor · Igualar iguala tempo y fase a la otra pista", 12, "#6a6e7c")
+for i in 0..LW * LH * 3 { push(lane, 0) }
+ui.rect(LX - 2, AY - 2, LW + 4, LH + 4, "#2a2c35")
+ui.rect(LX - 2, BY - 2, LW + 4, LH + 4, "#2a2c35")
+estilo_botones()
+regla()
+dibuja(0)
+dibuja(1)
+
+var ultimo_t = ""
+var ultimo_px = 0.0
+loop {
+    for d in 0..2 {
+        if ui.clicked(b_carga[d]) { carga(d) }
+        if ui.clicked(b_sync[d]) { igualar(d, false) }
+        if ui.clicked(b_fase[d]) { igualar(d, true) }
+        if ui.clicked(b_cero[d]) { rate[d] = 1.0 ui.prop(s_rate[d], "value", str(1000)) aplica(d) pon_info(d) dirty = true }
+        if ui.clicked(b_mitad[d]) { if bpm[d] > 0.0 { bpm[d] = round(bpm[d] / 2.0 * 100.0) / 100.0 pon_info(d) dirty = true } }
+        if ui.clicked(b_doble[d]) { if bpm[d] > 0.0 { bpm[d] = round(bpm[d] * 2.0 * 100.0) / 100.0 pon_info(d) dirty = true } }
+        let r = float(ui.value(s_rate[d])) / 1000.0
+        if absf(r - rate[d]) > 0.0004 { rate[d] = r aplica(d) pon_info(d) dirty = true }
+        let v = float(ui.value(s_vol[d])) / 100.0
+        if absf(v - vol[d]) > 0.004 { vol[d] = v aplica(d) }
+        let mu = ui.checked(c_mute[d])
+        if mu != silencio[d] { silencio[d] = mu aplica(d) }
+    }
+    let c = float(ui.value(s_cf)) / 100.0
+    if absf(c - cf) > 0.004 { cf = c aplica_todo() }
+    if ui.clicked(b_play) { play() }
+    if ui.clicked(b_stop) { if pausada == 0 { play() } seek(0.0) }
+    if ui.clicked(b_ini) { seek(0.0) }
+    if ui.clicked(b_zin) { zoom(1.5) }
+    if ui.clicked(b_zout) { zoom(1.0 / 1.5) }
+    if ui.clicked(b_fit) { pxs = max(2.0, float(LW) / total() * 0.98) vs = 0.0 dirty = true }
+    if ui.clicked(b_izq) { vs = max(0.0, vs - float(LW) / pxs * 0.5) dirty = true }
+    if ui.clicked(b_der) { vs = vs + float(LW) / pxs * 0.5 dirty = true }
+
+    // ratón: arrastrar una onda / clic para mover el cursor
+    let down = ui.key_down("mouse")
+    let mx = float(ui.mouse_x())
+    let my = ui.mouse_y()
+    if down && !ratón_ant {
+        for d in 0..2 {
+            let y0 = lane_y(d)
+            if my >= y0 && my < y0 + LH && mx >= float(LX) && mx < float(LX + LW) {
+                arrastrando = true arr_d = d arr_x = mx arr_off = off[d] arr_mov = false
+            }
+        }
+        if my >= RY && my < RY + 20 && mx >= float(LX) && mx < float(LX + LW) { seek(vs + (mx - float(LX)) / pxs) }
+    }
+    if down && arrastrando {
+        if absf(mx - arr_x) > 3.0 { arr_mov = true }
+        if arr_mov && pista[arr_d] >= 0 {
+            off[arr_d] = arr_off + (mx - arr_x) / pxs
+            aplica(arr_d)
+            dirty = true
+        }
+    }
+    if !down && ratón_ant && arrastrando {
+        if !arr_mov { seek(vs + (arr_x - float(LX)) / pxs) }
+        arrastrando = false
+    }
+    ratón_ant = down
+
+    // reproducción: el cursor sigue al sonido
+    if pausada == 0 {
+        let tt = mix.time()
+        let w = float(LW) / pxs
+        if tt > vs + w * 0.92 || tt < vs { vs = max(0.0, tt - w * 0.08) }
+        dirty = true
+    }
+    let tx = fmt(tiempo())
+    if tx != ultimo_t { ultimo_t = tx ui.set_text(l_tiempo, tx) }
+    if dirty {
+        regla()
+        dibuja(0)
+        dibuja(1)
+        dirty = false
+    }
+    ui.wait(30)
+}

@@ -1,0 +1,73 @@
+#@int53
+// Con `#@int53`, las salidas JavaScript generan `int` como number de JavaScript (rápido, exacto hasta 2^53-1).
+// El intérprete y el JIT ignoran la línea: la salida tiene que ser la misma en los tres.
+
+struct Punto { int x  int y  [int] marcas }
+
+fn doble(int n) -> int { return n * 2 }
+
+global var [float] buf = []
+fn suma(int k0, int L, int n) -> float {
+    var k = k0
+    var s = 0.0
+    for i in 0..n {
+        s += buf[k]
+        buf[k] = float(i)
+        k += 1
+        if k == L { k = 0 }
+    }
+    return s
+}
+fn anillo() {
+    buf = [1.0, 2.0, 3.0, 4.0]
+    print(suma(0, 4, 10), buf)
+    print(suma(2, 3, 7), buf)
+    try { print(suma(0, 6, 10)) } catch e { print(e) }
+    print(buf)
+    try { print(suma(-1, 4, 3)) } catch e { print(e) }
+    try { print(suma(9, 4, 3)) } catch e { print(e) }
+    print(suma(9, 4, 0))
+    var v = [1, 2, 3]
+    var t = 0
+    for i in 0..len(v) { t += v[i] }
+    print(t)
+    try { for i in 0..5 { t += v[i] } } catch e { print(e, t) }
+    for i in 2..1 { print(v[i]) }
+}
+
+fn main() {
+    let a = 17
+    let b = -5
+    print(a / b, a % b, b / a, b % a, -a, a * 0 * b)
+    print(a == 17, a != b, a > b, abs(b))
+    var total = 0
+    for i in 0..1000 { total += i * i }
+    print(total, str(total), "t=#{total}")
+
+    var v = [3, 1, 2]
+    v[0] = v[1] + v[2]
+    v = push(v, 10)
+    print(v, len(v), v[len(v) - 1])
+
+    var {int: int} cuenta = {}
+    for x in [1, 2, 2, 3, 3, 3] {
+        if has(cuenta, x) { cuenta[x] += 1 } else { cuenta[x] = 1 }
+    }
+    print(cuenta, keys(cuenta), cuenta[3] * 100)
+
+    let p = Punto{x: 3, y: 4, marcas: [1, 2]}
+    print(p, p.x * p.x + p.y * p.y, [p.marcas, v])
+
+    let k = 3
+    let por_k = fn(int x) -> int => x * k
+    print(por_k(7), doble(int("21")), int(2.9), float(a) / 2.0, 1.5 * 2.0)
+
+    var w = [0.5, 1.5]
+    w[1] = w[0] + w[1]
+    print(w, w[1], a / 4 * 4)
+
+    try { print(v[9]) } catch e { print(e) }
+    try { v[9] = 1 } catch e { print(e) }
+    try { print(a / (a - 17)) } catch e { print(e) }
+    anillo()
+}

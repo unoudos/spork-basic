@@ -1,0 +1,20 @@
+# Modo formulario (estilo VB6 / Delphi): solo los controles y los eventos.
+#   spk run example/ui/form_vb.sb
+# Controles: label button textbox textarea checkbox combo slider timer
+# Posición: x y   o   x y ancho alto   (sin ella, se apilan solos)
+form "Contador" 320 260
+
+label    Label1  "Pulsa el botón"      16 16 280 24
+button   Button1 "Contar"              16 52
+textbox  Edit1                         16 100
+slider   Slider1 0..100 = 30           16 142
+checkbox Check1  "Contar solo"         16 180
+timer    Timer1  500 off
+
+global var int n = 0
+
+func Button1_Click() { n += 1  Label1.Caption = "Van #{n}" }
+func Edit1_Change() { Label1.Caption = "Hola, " + Edit1.Text }
+func Slider1_Change() { Label1.Caption = "Slider: #{Slider1.Value}" }
+func Check1_Click() { Timer1.Enabled = Check1.Checked }
+func Timer1_Timer() { Button1_Click() }

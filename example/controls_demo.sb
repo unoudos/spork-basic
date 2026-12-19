@@ -1,0 +1,43 @@
+func main() {
+    window("Small Basic Controls Demo", 600, 450)
+    var int chk = ui_checkbox(500, 20, 250, 28, "Modo claro")
+    var bool claro = false
+    ui_label(30, 20, 300, 25, "Escribe tu nombre:")
+    var int txt_nombre = ui_textbox(30, 50, 250, 32)
+    var int btn_saludo = ui_button(290, 50, 110, 32, "Saludar")
+
+    ui_label(30, 100, 300, 25, "Área de texto (multilínea):")
+    var int area = ui_textarea(30, 130, 520, 200)
+
+    var int btn_limpiar = ui_button(30, 350, 130, 36, "Limpiar área")
+
+    ui_set_text(area, "¡Bienvenido a Spork-Basic con spkui nativo!
+Controles renderizados con spork.min.css.\n")
+
+    var int clicks = 0
+
+    while true {
+        if ui_checked(chk) != claro {
+            claro = ui_checked(chk)
+            if claro { ui_theme("light") } else { ui_theme("dark") }
+        }
+        if ui_clicked(btn_saludo) {
+            clicks += 1
+            var string nombre = ui_get_text(txt_nombre)
+            if len(nombre) == 0 {
+                nombre = "Mundo"
+            }
+            var string msg = "Hola " + nombre + " (clic #" + str(clicks) + ")
+"
+            var string previo = ui_get_text(area)
+            ui_set_text(area, previo + msg)
+        }
+
+        if ui_clicked(btn_limpiar) {
+            ui_set_text(area, "")
+            ui_set_text(txt_nombre, "")
+        }
+
+        wait(30)
+    }
+}

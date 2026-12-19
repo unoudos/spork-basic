@@ -1,0 +1,53 @@
+// json: leer, consultar, construir y escribir
+import json fs
+
+struct Persona {
+    string nombre
+    int edad
+    [string] hijos
+}
+
+func main() {
+    let txt = "{\"nombre\": \"Ana\", \"edad\": 31, \"altura\": 1.68, \"activa\": true, \"hijos\": [\"Leo\", \"Eva\"], \"direccion\": {\"calle\": \"Mayor\", \"num\": 7}, \"nota\": null}"
+    let j = json.parse(txt)
+    print(json.kind(j), json.len(j))
+    print(json.to_str(j["nombre"]), json.to_int(j["edad"]), json.to_float(j["altura"]), json.to_bool(j["activa"]))
+    print(j["hijos"][1])
+    print(json.to_str(j["hijos"][0]))
+    print(j["direccion"]["calle"])
+    print(json.keys(j))
+    for h in j["hijos"] { print("hijo: " + json.to_str(h)) }
+    print(json.has(j, "nota"), json.is_null(j["nota"]), json.is_null(json.get(j, "no_existe")))
+    print(json.kind(j["edad"]), json.kind(j["hijos"]), json.kind(j["nota"]))
+
+    // escribir
+    print(json.encode({"a": 1, "b": 2}))
+    print(json.encode({"c": "hola \"mundo\"\n"}))
+    print(json.encode({"b": [1, 2, 3]}))
+    print(json.encode(Persona { nombre: "Leo", edad: 5, hijos: [] }))
+    print(json.encode([1.5, 2.0, 3.25]))
+    print(json.pretty({"x": {"y": [1, 2]}, "z": {}}))
+
+    // construir
+    var o = json.parse("{}")
+    o = json.set(o, "id", json.of(42))
+    o = json.set(o, "tags", json.of(["a", "b"]))
+    o = json.push(json.of([1]), json.of("dos"))
+    print(o)
+    print(json.set(json.parse("{\"k\": 1}"), "k", json.of(2)))
+
+    // archivos
+    json.write("/tmp/sb_json_test.json", j)
+    let r = json.read("/tmp/sb_json_test.json")
+    print(json.to_str(r["direccion"]["calle"]), json.len(r["hijos"]), len(r))
+    fs.remove("/tmp/sb_json_test.json")
+
+    // errores recuperables
+    try { json.parse("{\"a\": }") } catch e { print("error: " + e) }
+    try { json.parse("[1, 2") } catch e { print("error: " + e) }
+    try { print(j["zzz"]) } catch e { print("error: " + e) }
+    try { print(j["hijos"][5]) } catch e { print("error: " + e) }
+    try { print(json.to_int(j["altura"])) } catch e { print("error: " + e) }
+    try { print(json.to_int(j["nombre"])) } catch e { print("error: " + e) }
+    print(json.to_str(json.parse("\"\\u00e1\\ud83d\\ude00\"")))
+}

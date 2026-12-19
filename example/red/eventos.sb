@@ -1,0 +1,46 @@
+// bucle de eventos: temporizadores, servidor y cliente en el mismo programa
+import evt
+import net
+import time
+
+global var cuenta = 0
+global var recibido = 0
+global var [int] lectores = []
+
+func main() {
+    evt.after(30, fn() => print("after 30"))
+    var id = evt.every(20, fn() { cuenta += 1 })
+    evt.after(125, fn() {
+        evt.cancel(id)
+        print("tics:", cuenta >= 5)
+    })
+
+    let srv = net.listen(0)
+    let puerto = net.port(srv)
+    evt.on_accept(srv, fn(int c) {
+        print("cliente conectado")
+        lectores = push(lectores, evt.on_readable(c, fn(int x) {
+            if net.eof(x) {
+                print("cliente cerrado")
+                net.close(x)
+                evt.cancel(lectores[0])
+            } else {
+                print("recibido:", net.recv_line(x))
+                recibido += 1
+            }
+        }))
+    })
+    let cli = net.connect("127.0.0.1", puerto)
+    net.send(cli, "hola\n")
+    evt.after(80, fn() {
+        net.send(cli, "adios\n")
+    })
+    evt.after(160, fn() {
+        net.close(cli)
+    })
+    evt.after(300, fn() {
+        evt.stop()
+        print("fin", recibido)
+    })
+    evt.run()
+}

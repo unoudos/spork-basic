@@ -1,0 +1,21 @@
+// re — expresiones regulares (sintaxis tipo Perl/Rust: \d \w \s [a-z] (a|b) x{2,3} (?i) ...).
+// No hay referencias hacia atrás (\1) ni lookaround; a cambio nunca se cuelga con patrones difíciles.
+//
+//   import re
+//   print(re.is_match("^[0-9]+$", "12345"))                 // true
+//   let g = re.groups("(\\w+)@(\\w+)\\.com", "ana@correo.com")
+//   print(g[1], g[2])                                       // ana correo   (g[0] es todo lo encontrado)
+//   print(re.replace("\\s+", "a   b    c", " "))             // a b c
+//   print(re.replace("(\\d+)-(\\d+)", "10-20", "$2-$1"))      // 20-10
+//
+// Un patrón no válido es un error de ejecución (se puede capturar con try).
+
+@native("re.is_match") fn is_match(string patron, string s) -> bool
+@native("re.pos") fn pos(string patron, string s) -> int                  // posición del primer encuentro, o -1
+@native("re.find") fn find(string patron, string s) -> string             // primer encuentro, o ""
+@native("re.groups") fn groups(string patron, string s) -> [string]       // [todo, grupo1, grupo2...]; [] si no encaja
+@native("re.find_all") fn find_all(string patron, string s) -> [string]
+@native("re.replace") fn replace(string patron, string s, string por) -> string          // todos; $1 $2 en "por"
+@native("re.replace_first") fn replace_first(string patron, string s, string por) -> string
+@native("re.split") fn split(string patron, string s) -> [string]
+@native("re.escape") fn escape(string s) -> string                         // para usar un texto literal dentro de un patrón

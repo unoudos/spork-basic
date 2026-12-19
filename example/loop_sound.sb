@@ -1,0 +1,5 @@
+window("Sonido en bucle", 800, 500)
+draw_clear("#101018")
+play_sound_loop("assets/musica.wav")
+draw_text_size(100, 200, "Música en bucle", 28, "#ffffff")
+wait(5000)

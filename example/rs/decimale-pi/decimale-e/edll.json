@@ -1,0 +1,9 @@
+{
+  "module": "edll",
+  "target": "native-c",
+  "file": "edll.so",
+  "hash": "51f86d6ab7ab2e5b",
+  "functions": [
+    {"name": "e", "params": [{"name": "a0", "type": "i64", "spk": "int"}], "returns": "String", "spk": "edll.e(int a0) -> string"}
+  ]
+}

@@ -1,0 +1,95 @@
+// evt — bucle de eventos: temporizadores y vigilancia de sockets/puertos serie (como `after` y `fileevent` de Tcl).
+//
+//   import evt
+//   evt.after(500, fn() => print("medio segundo"))        // una vez; devuelve un id
+//   var id = evt.every(1000, fn() => print("tic"))        // cada segundo
+//   evt.cancel(id)
+//   var srv = net.listen(8080)
+//   evt.on_accept(srv, fn(int c) => { net.send(c, "hola\n") net.close(c) })   // llega un cliente
+//   evt.on_readable(con, fn(int c) => print(net.recv_line(c)))               // hay datos (o EOF) en c
+//   evt.run()                                              // corre hasta que no quede nada o se llame a evt.stop()
+//
+// Las funciones de callback no pueden quedarse bloqueadas: mientras una se ejecuta, el resto espera.
+// on_readable avisa también cuando el otro extremo cierra (net.eof(c) será true): ciérralo o cancela el vigilante,
+// o se volverá a llamar sin parar.
+import time
+import net
+
+global var [int] ev_kind = []     // 0 = una vez, 1 = repetido, 2 = accept, 3 = legible
+global var [int] ev_due = []      // milisegundos (time.millis) del próximo disparo
+global var [int] ev_period = []
+global var [int] ev_handle = []
+global var [int] ev_alive = []
+global var [fn()] ev_cb0 = []
+global var [fn(int)] ev_cb1 = []
+global var ev_stop = false
+
+fn noop() { }
+fn noop1(int h) { }
+
+fn add(int kind, int due, int period, int handle, fn() c0, fn(int) c1) -> int {
+    ev_kind = push(ev_kind, kind)
+    ev_due = push(ev_due, due)
+    ev_period = push(ev_period, period)
+    ev_handle = push(ev_handle, handle)
+    ev_alive = push(ev_alive, 1)
+    ev_cb0 = push(ev_cb0, c0)
+    ev_cb1 = push(ev_cb1, c1)
+    return len(ev_kind) - 1
+}
+
+fn after(int ms, fn() cb) -> int { return add(0, time.millis() + ms, 0, 0, cb, noop1) }
+fn every(int ms, fn() cb) -> int { return add(1, time.millis() + ms, ms, 0, cb, noop1) }
+fn on_accept(int servidor, fn(int) cb) -> int { return add(2, 0, 0, servidor, noop, cb) }
+fn on_readable(int conexion, fn(int) cb) -> int { return add(3, 0, 0, conexion, noop, cb) }
+
+fn cancel(int id) {
+    if id >= 0 && id < len(ev_alive) { ev_alive[id] = 0 }
+}
+
+fn stop() { ev_stop = true }
+
+fn pending() -> int {
+    var n = 0
+    for i in 0..len(ev_alive) { if ev_alive[i] == 1 { n += 1 } }
+    return n
+}
+
+fn run() {
+    ev_stop = false
+    while !ev_stop {
+        let n = len(ev_alive)
+        if pending() == 0 { break }
+        let now = time.millis()
+        var fired = false
+        var watchers = false
+        var next = now + 1000
+        for i in 0..n {
+            if ev_alive[i] == 0 { continue }
+            let k = ev_kind[i]
+            if k <= 1 {
+                if ev_due[i] <= now {
+                    fired = true
+                    if k == 0 { ev_alive[i] = 0 } else { ev_due[i] = now + ev_period[i] }
+                    let f = ev_cb0[i]
+                    f()
+                } else if ev_due[i] < next {
+                    next = ev_due[i]
+                }
+            } else {
+                watchers = true
+                if net.ready(ev_handle[i], 0) {
+                    fired = true
+                    let f = ev_cb1[i]
+                    if k == 2 { f(net.accept(ev_handle[i])) } else { f(ev_handle[i]) }
+                }
+            }
+            if ev_stop { break }
+        }
+        if !fired && !ev_stop {
+            var w = next - time.millis()
+            if watchers && w > 2 { w = 2 }
+            if w > 0 { time.sleep(float(w) / 1000.0) }
+        }
+    }
+}

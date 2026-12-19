@@ -1,0 +1,20 @@
+#@html
+#@int53
+html{ <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script> }
+import "b3d"
+import draw
+
+b3d.inicia()
+var cubo = b3d.caja("red")
+var x = 0
+loop {
+  b3d.borra()
+  draw.no_stroke()
+  draw.fill(40, 180, 110, 160)
+  draw.circle(320 + x, 210, 120)
+  draw.stroke(255)
+  draw.line(0, 40, 640, 40)
+  b3d.gira(cubo, 0.01, 0.02)
+  x = (x + 2) % 200
+  frame(60)
+}

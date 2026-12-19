@@ -1,0 +1,24 @@
+<!doctype html>
+<html data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>figura</title>
+<link rel="stylesheet" href="assets/css/sb_ui.css"></head>
+<body><pre id="spork-console"></pre>
+<style>
+    html,body{margin:0;height:100%;overflow:hidden;background:#14141f;color:#e6e6ef;font-family:sans-serif}
+    #escena{display:block;width:100vw;height:100vh}
+    #barra{position:fixed;top:0;left:0;right:0;display:flex;gap:8px;flex-wrap:wrap;padding:10px;align-items:center}
+    button,input{background:#26263a;color:#e6e6ef;border:1px solid #45456a;border-radius:6px;padding:6px 10px}
+    #url{width:250px}
+    #origen{margin-left:auto;font-weight:bold;padding:4px 10px;border-radius:6px;background:#444}
+    #pie{position:fixed;bottom:0;left:0;right:0;padding:10px;text-align:center}
+    #estado{font-size:28px;font-weight:bold}
+    #nota{color:#9a9ab5;font-size:13px}
+  </style>
+  <canvas id="escena"></canvas>
+  <div id="barra">
+    <input id="url"><button id="conectar">Conectar</button>
+    <button data-e="nadie">Nadie</button><button data-e="quieto">Quieto</button>
+    <button data-e="camina">Camina</button><button data-e="cae">Cae</button>
+    <span id="origen">sin datos</span>
+  </div>
+  <div id="pie"><div id="estado">cargando...</div><div id="nota">La figura representa el estado detectado, no la postura real.</div></div>
+<script src="assets/js/figura.js"></script></body></html>

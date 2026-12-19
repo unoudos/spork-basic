@@ -1,0 +1,39 @@
+// @memo con varios parámetros int: la clave es exacta (sin colisiones)
+@memo
+fn comb(int n, int k) -> int {
+    if k == 0 || k == n { return 1 }
+    return comb(n - 1, k - 1) + comb(n - 1, k)
+}
+
+@memo
+fn ackermann_like(int a, int b, int c) -> int {
+    if a == 0 { return b + c }
+    if b == 0 { return ackermann_like(a - 1, 1, c) }
+    return ackermann_like(a - 1, ackermann_like(a, b - 1, c), c)
+}
+
+@memo
+fn camino(int x, int y) -> int {
+    if x == 0 || y == 0 { return 1 }
+    return camino(x - 1, y) + camino(x, y - 1)
+}
+
+// Con la clave hash anterior (FNV) los pares (0, 0) y (1, 16492674417111) producían
+// la misma clave y la segunda llamada devolvía el resultado de la primera.
+@memo
+fn par(int a, int b) -> int { return a * 7 + b % 1000 + 1 }
+
+fn main() {
+    print(par(0, 0), par(1, 16492674417111))
+    print(comb(60, 30))
+    print(camino(16, 16))
+    print(ackermann_like(2, 3, 4))
+    // llamadas repetidas con pares distintos que un hash débil podría mezclar
+    var suma = 0
+    for i in 0..60 {
+        for j in 0..60 {
+            suma += camino(i % 17, j % 17) % 1000
+        }
+    }
+    print(suma)
+}

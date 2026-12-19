@@ -1,0 +1,3 @@
+import "mimodulo" as suma
+fn suma(int a) -> int { return a }
+fn main() { print(suma(1)) }

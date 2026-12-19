@@ -1,0 +1,31 @@
+// SSTV nativo: el DSP lo ejecuta spk (sin pasar por JavaScript); la ventana solo capta el micrófono y dibuja.
+// Desde esta carpeta:  spk sstv_nativo.sb     (programa de ventana: ui_web() y ui_js())
+
+import ui
+import "app"
+
+ui.web("pagina.htv", "SSTV (nativo)", 500, 900)
+
+// los mensajes son {"n":"…","d":"…"} y ninguno de los dos textos lleva comillas
+// (no se usa json: el JIT no lo admite y caería todo el programa al intérprete)
+fn campo([string] p, string clave) -> string {
+    for i in 0..len(p) - 2 { if p[i] == clave && trim(p[i + 1]) == ":" { return p[i + 2] } }
+    return ""
+}
+
+while true {
+    var m = ui.web_next()
+    while m != "" {
+        let p = split(m, "\"")
+        app.orden(campo(p, "n"), campo(p, "d"))
+        m = ui.web_next()
+    }
+    var espera = 10
+    if app.ocupado() {
+        app.paso()
+        espera = 1
+    }
+    let s = app.toma()
+    if s != "[]" { ui.js("window.sstv && sstv.recibe(" + s + ")") }
+    ui.wait(espera)
+}

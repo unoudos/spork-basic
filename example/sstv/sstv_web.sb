@@ -1,0 +1,41 @@
+#@htv min
+#@int53
+// SSTV en la página: todo el DSP (dsp.sb y app.sb) se traduce a JavaScript.
+// Desde esta carpeta:  spk sstv_web.sb        abre la ventana (programa de ventana: ui_web())
+//                      spk html sstv_web.sb   genera sstv_web_html/sstv_web.html
+
+import "app"
+
+// la página llama a estas tres funciones desde js{}
+fn api_orden(string nombre, string datos) -> string {
+    app.orden(nombre, datos)
+    return app.toma()
+}
+fn api_paso() -> string {
+    app.paso()
+    return app.toma()
+}
+fn api_ocupado() -> bool { return app.ocupado() }
+
+// no se ejecuta nunca: solo evita que el compilador quite esas funciones por no usarlas
+var nunca = 0
+if nunca == 1 { print(api_orden("", ""), api_paso(), api_ocupado()) }
+
+js {
+  const consola = document.getElementById("spork-console");
+  if (consola) consola.remove();
+  let ui = null, trabajando = false;
+  function bombea() {
+    ui.recibe(JSON.parse(api_paso()));
+    if (api_ocupado()) setTimeout(bombea, 0); else trabajando = false;
+  }
+  function envia(nombre, datos) {
+    ui.recibe(JSON.parse(api_orden(nombre, datos)));
+    if (api_ocupado() && !trabajando) { trabajando = true; setTimeout(bombea, 30); }
+  }
+  const guion = document.createElement("script");
+  guion.src = "assets/ui.js";
+  guion.onload = () => { ui = SSTV(envia); window.sstv = ui; };
+  guion.onerror = () => document.body.append("No encuentro assets/ui.js");
+  document.head.appendChild(guion);
+}

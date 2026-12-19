@@ -1,0 +1,21 @@
+struct Persona { string nombre, int edad }
+
+func doble(int x) -> int { return x * 2 }
+func par(int x) -> bool { return x % 2 == 0 }
+
+func main() {
+    let limite = 3
+    let xs = [3, 1, 4, 1, 5, 9, 2, 6]
+    print([3, 1, 4, 1, 5, 9, 2, 6] | uniq | filter(_ > limite) | sort | map(_ * 2) | join(", "))
+    print(xs | map(doble) | filter(par) | join("-"))
+    print(xs | reduce(0, acc + _))
+    print(xs | sort | map(str(_)) | join(""))
+    let gente = [Persona { nombre: "Ana", edad: 31 }, Persona { nombre: "Luis", edad: 25 }, Persona { nombre: "Eva", edad: 40 }]
+    print(gente | sort_by(_.edad) | map(_.nombre) | join(","))
+    gente | each(print(_.nombre))
+    let n = xs | tap(print(_)) | filter(_ > 4) | len
+    print(n)
+    let k = 10
+    print(xs | map(fn(int x) -> int { return x + k }) | join(" "))
+    print(["b", "a", "c"] | sort | join(""))
+}

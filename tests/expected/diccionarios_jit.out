@@ -1,0 +1,25 @@
+{"ana": 32, "luis": 28, "marta": 45}
+45 3
+true false
+["ana", "luis", "marta"]
+[32, 28, 45]
+ana -> 32
+luis -> 28
+marta -> 45
+ana 64
+luis 56
+marta 90
+{"ana": 32, "marta": 45} 77
+a=3
+b=2
+c=1
+3
+domingo 3 {1: "lunes!", 2: "martes", 7: "domingo"}
+? martes
+{"pan": 3.0, "vino": 8.25} [3.0, 8.25]
+{"a": true, "b": false} ["a", "b"]
+{"ana": 32, "marta": 45} {"ana": 32, "marta": 45, "nuevo": 1}
+{"marta": 45, "nuevo": 1} {"ana": 32, "marta": 45, "nuevo": 1}
+10 399890
+error: la clave "nadie" no existe en el diccionario
+error: la clave 5 no existe en el diccionario

@@ -1,0 +1,2 @@
+import ciclo_a
+fn main() { print(ciclo_a.a()) }

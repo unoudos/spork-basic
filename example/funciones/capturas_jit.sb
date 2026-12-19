@@ -1,0 +1,27 @@
+// capturas pasadas directamente a otra función: el JIT las compila (copia especializada con las capturas como parámetros)
+import calc
+import math
+
+fn integra(fn(float) -> float f, float a, float b, int n) -> float {
+    var h = (b - a) / float(n)
+    var s = 0.0
+    for i in 0..n { s = s + f(a + h * float(i)) }
+    return s * h
+}
+
+fn repetir(fn(int) -> int f, int x, int veces) -> int {
+    if veces == 0 { return x }
+    return repetir(f, f(x), veces - 1)
+}
+
+var k = 3.0
+print(calc.integrate(fn(float x) -> float => x * k, 0.0, 2.0, 100))
+var w = 2.0
+print(integra(fn(float x) -> float => math.sin(w * x), 0.0, 3.0, 1000) > 0.0)
+print(calc.root_bisect(fn(float x) -> float => x * x - k, 0.0, 3.0))
+let paso = 5
+print(repetir(fn(int x) -> int => x + paso, 0, 4))
+let a = 2
+let b = 7
+print(repetir(fn(int x) -> int => x * a + b, 1, 3))
+print(calc.slope(fn(float x) -> float => k * x * x, 2.0))

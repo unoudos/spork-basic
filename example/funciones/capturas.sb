@@ -1,0 +1,61 @@
+// capturas: la función anónima copia los valores que usa en el momento de crearla
+
+fn sumador(int n) -> fn(int) -> int {
+    return fn(int x) -> int => x + n
+}
+
+fn aplicar(fn(int) -> int f, int x) -> int { return f(x) }
+
+fn contador_de(int inicio, int paso) -> fn() -> int {
+    return fn() -> int => inicio + paso
+}
+
+let mas5 = sumador(5)
+let mas10 = sumador(10)
+print(mas5(1), mas10(1), aplicar(mas5, 100))
+
+var k = 3
+let por_k = fn(int x) -> int => x * k
+k = 100                       // no afecta: la captura es una copia
+print(por_k(7))
+
+let f = contador_de(10, 2)
+print(f())
+
+// varias a la vez, en un array
+var fs = [sumador(1), sumador(2), sumador(3)]
+var i = 0
+var total = 0
+while i < len(fs) {
+    var g = fs[i]
+    total = total + g(10)
+    i = i + 1
+}
+print(total)
+
+// capturas anidadas
+fn compuesta(int a, int b) -> fn(int) -> fn(int) -> int {
+    return fn(int x) -> fn(int) -> int => fn(int y) -> int => a * x + b * y
+}
+let h = compuesta(2, 3)
+let h2 = h(10)
+print(h2(100))
+
+// textos y floats capturados
+fn saludo(string quien) -> fn(string) -> string {
+    return fn(string t) -> string => t + ", " + quien
+}
+let s = saludo("mundo")
+print(s("hola"))
+
+fn escala(float k) -> fn(float) -> float { return fn(float x) -> float => x * k }
+let dobla = escala(2.0)
+print(dobla(4.5))
+
+// bucle: cada vuelta captura su valor
+var lista = [fn(int x) -> int => x]
+lista = []
+for j in 0..3 {
+    lista = push(lista, fn(int x) -> int => x + j)
+}
+for q in lista { print(q(10)) }

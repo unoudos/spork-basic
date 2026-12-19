@@ -1,0 +1,32 @@
+// Servidor que imita a rtl_tcp: cabecera "RTL0" + tipo de sintonizador + nº de ganancias, y luego I/Q en bytes.
+// Anota en cmds.txt los comandos de 5 bytes (orden + parámetro de 32 bits) que recibe.
+import net
+import fs
+
+func main() {
+    var int n = 240000
+    var float fs_ = 2400000.0
+    var raw = []
+    for k in 0..n {
+        var float t = float(k)
+        var float ph = 2.0 * PI * 0.125 * t + 5.0 * sin(2.0 * PI * 1000.0 * t / fs_)
+        push(raw, int(127.5 + 100.0 * cos(ph)))
+        push(raw, int(127.5 + 100.0 * sin(ph)))
+    }
+    var srv = net.listen(12340)
+    print("servidor listo")
+    var c = net.accept(srv)
+    net.send_bytes(c, [82, 84, 76, 48, 0, 0, 0, 5, 0, 0, 0, 29])
+    var string log = ""
+    for b in 0..40 {
+        while net.ready(c, 0) {
+            var cmd = net.recv_bytes(c, 5)
+            if len(cmd) == 0 { break }
+            log += str(cmd) + "\n"
+        }
+        net.send_bytes(c, raw)
+    }
+    fs.write("cmds.txt", log)
+    net.close(c)
+    print("servidor termina")
+}

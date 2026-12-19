@@ -1,0 +1,182 @@
+// ui — ventana, dibujo, widgets, sonido, teclado y ratón.
+//
+//   import ui
+//   ui.window("Hola", 640, 480)
+//   ui.circle(100, 100, 20, "red")
+//
+// Cada función es una función incorporada del lenguaje con un nombre más corto.
+// (Los nombres antiguos —draw_circle, ui_button, window...— siguen funcionando.)
+
+import estilo
+from estilo import color color_a
+
+// ---- ventana ----
+@native("window") fn window(string titulo, int ancho, int alto)
+@native("wait") fn wait(int ms)
+@native("ui_theme") fn theme(string nombre)
+
+// ---- dibujo ----
+@native("draw_clear") fn clear(string color)
+@native("draw_text") fn text(int x, int y, string texto, string color)
+@native("draw_text_size") fn text_size(int x, int y, string texto, int tam, string color)
+// Texto centrado a lo ancho de la ventana.
+@native("draw_text_center") fn text_center(int y, string texto, int tam, string color)
+// ---- columna automática: centra y reparte sola, sin x ni y ----
+//   ui.clear("white")
+//   ui.stack(10)                          // 10 px entre elementos
+//     ui.add_text("Título", 32, "black")  // texto centrado (se parte si no cabe)
+//     ui.add_image("a.png", 64, 64)       // las imágenes seguidas van en la misma fila
+//     ui.add_image("b.png", 64, 64)
+//     ui.add_space(20)                    // hueco extra
+//     ui.add(boton)                       // un control ya creado con ui.button(0, 0, 140, 36, "...")
+//   ui.stack_end()                        // aquí se coloca todo, centrado en la ventana
+@native("draw_stack") fn stack(int separacion)
+@native("draw_stack_text") fn add_text(string texto, int tam, string color)
+@native("draw_stack_image") fn add_image(string ruta, int ancho, int alto)
+@native("draw_stack_space") fn add_space(int alto)
+@native("draw_stack_ui") fn add(int control)
+@native("draw_stack_end") fn stack_end()
+// Tipo de letra del texto que se dibuje a partir de aquí y de los controles: ui.font("Segoe UI")
+@native("ui_font") fn font(string nombre)
+@native("draw_circle") fn circle(int x, int y, int radio, string color)
+@native("draw_rect") fn rect(int x, int y, int ancho, int alto, string color)
+@native("draw_line") fn line(int x1, int y1, int x2, int y2, string color)
+@native("draw_image") fn image(string ruta, int x, int y)
+@native("draw_image_size") fn image_size(string ruta, int x, int y, int ancho, int alto)
+// Recorta un trozo de una hoja de sprites (sx, sy, sw, sh) y lo dibuja en (x, y, w, h).
+// Igual con giro (grados, en sentido horario, alrededor del centro) y volteo: 0 = ninguno, 1 = horizontal, 2 = vertical, 3 = ambos.
+@native("draw_sprite_ex") fn sprite_ex(string ruta, int sx, int sy, int sw, int sh, int x, int y, int w, int h, int grados, int volteo)
+// Pitido: frecuencia en Hz y duración en milisegundos.
+@native("play_tone") fn tone(int hz, int ms)
+@native("draw_sprite") fn sprite(string ruta, int sx, int sy, int sw, int sh, int x, int y, int w, int h)
+
+// ---- estilo al modo p5.js (compartido con `import draw`) ----
+// Sin color en la llamada, las figuras usan el estilo actual; con color, siguen como siempre.
+//   ui.fill(230, 60, 60)  ui.stroke(20)  ui.stroke_weight(4)
+//   ui.rect(30, 50, 90, 90)          // x, y, ancho, alto
+//   ui.circle(200, 95, 45)           // x, y, RADIO (igual que ui.circle con color)
+//   ui.ellipse(320, 95, 100, 70)     // centro, ancho, alto
+fn fill__1(int gris) { estilo.fill(color(gris, gris, gris)) }
+fn fill(int r, int g, int b) { estilo.fill(color(r, g, b)) }
+fn fill__4(int r, int g, int b, int a) { estilo.fill(color_a(r, g, b, a)) }
+fn no_fill() { estilo.fill("") }
+fn stroke__1(int gris) { estilo.stroke(color(gris, gris, gris)) }
+fn stroke(int r, int g, int b) { estilo.stroke(color(r, g, b)) }
+fn stroke__4(int r, int g, int b, int a) { estilo.stroke(color_a(r, g, b, a)) }
+fn no_stroke() { estilo.stroke("") }
+fn stroke_weight(int w) { estilo.weight(w) }
+fn push() { estilo.guardar() }
+fn pop() { estilo.recuperar() }
+fn rect__4(int x, int y, int w, int h) { estilo.rect(x, y, w, h) }
+fn circle__3(int x, int y, int radio) { estilo.ellipse(x, y, radio * 2, radio * 2) }
+fn ellipse(int x, int y, int w, int h) { estilo.ellipse(x, y, w, h) }
+fn line__4(int x1, int y1, int x2, int y2) { estilo.line(x1, y1, x2, y2) }
+
+// ---- widgets (devuelven un id) ----
+@native("ui_button") fn button(int x, int y, int ancho, int alto, string texto) -> int
+@native("ui_textbox") fn textbox(int x, int y, int ancho, int alto) -> int
+@native("ui_textarea") fn textarea(int x, int y, int ancho, int alto) -> int
+@native("ui_label") fn label(int x, int y, int ancho, int alto, string texto) -> int
+@native("ui_checkbox") fn checkbox(int x, int y, int ancho, int alto, string texto) -> int
+@native("ui_select") fn select(int x, int y, int ancho, int alto, string opciones) -> int
+@native("ui_slider") fn slider(int x, int y, int ancho, int alto, int minimo, int maximo, int valor) -> int
+@native("ui_set_text") fn set_text(int id, string texto)
+@native("ui_get_text") fn get_text(int id) -> string
+@native("ui_clicked") fn clicked(int id) -> bool
+@native("ui_checked") fn checked(int id) -> bool
+@native("ui_value") fn value(int id) -> int
+
+// ---- buffer de píxeles ----
+//   ui.pixels(1, 10, 10, 320, 240, 1, 0, rgb)   // buffer 1, en (10,10), de 320×240, ampliado ×1; rgb = [r,g,b, r,g,b…] (0-255)
+// `fila` es la primera fila que se escribe: rgb puede traer una sola fila (320*3 valores) o varias seguidas;
+// lo ya escrito se conserva, así que basta enviar las filas nuevas. Solo en la ventana de `spk run`.
+@native("ui.pixels") fn pixels(int id, int x, int y, int ancho, int alto, int ampliacion, int fila, [int] rgb)
+
+// ---- fotos, música y vídeos ----
+//   ui.open("foto.jpg")                    // ocupa la ventana (la abre si no la hay); también .mp3, .mp4...
+//   ui.media("clip.mp4", 20, 20, 320, 180) // en un hueco: x, y, ancho, alto
+//   ui.close_media()                       // los quita (y deja de sonar)
+@native("ui_media") fn media(string ruta, int x, int y, int ancho, int alto)
+fn open(string ruta) { media(ruta, 0, 0, 0, 0) }
+fn close_media() { media("", 0, 0, 0, 0) }
+
+// ---- cámara y micrófono (devuelven un id) ----
+//   let cam = ui.camera(0, 0, 640, 480)     // cámara frontal; camera_back = la trasera
+//   let mic = ui.mic(0, 490, 640, 20)       // barra con el volumen
+//   ui.value(cam)   // 1 cuando ya se ve
+//   ui.value(mic)   // volumen de 0 a 100
+//   ui.camera_stop(cam)  ui.mic_stop(mic)
+@native("ui_set") fn prop(int id, string nombre, string valor)
+fn camera(int x, int y, int ancho, int alto) -> int {
+    let v = label(x, y, ancho, alto, "")
+    prop(v, "camera", "user")
+    return v
+}
+fn camera_back(int x, int y, int ancho, int alto) -> int {
+    let v = label(x, y, ancho, alto, "")
+    prop(v, "camera", "environment")
+    return v
+}
+fn camera_stop(int id) { prop(id, "camera", "") }
+fn mic(int x, int y, int ancho, int alto) -> int {
+    let v = label(x, y, ancho, alto, "")
+    prop(v, "mic", "on")
+    return v
+}
+fn mic_stop(int id) { prop(id, "mic", "") }
+
+// ---- sonido ----
+@native("play_sound") fn play_sound(string ruta)
+@native("play_sound_loop") fn play_sound_loop(string ruta)
+@native("play_sound_loop_volume") fn play_sound_loop_volume(string ruta, int volumen)
+@native("stop_sound") fn stop_sound()
+
+// ---- teclado y ratón ----
+@native("key_down") fn key_down(string tecla) -> bool
+@native("mouse_x") fn mouse_x() -> int
+@native("mouse_y") fn mouse_y() -> int
+
+// ---- diseño automático (como pack/grid de Tk) ----
+//
+//   ui.window("Formulario", 420, 260)
+//   ui.col(8)                                  // columna: los widgets se apilan con 8 px de separación
+//     ui.label(0, 0, 0, 0, "Nombre")           // x e y se ignoran dentro de un contenedor;
+//     let nombre = ui.textbox(0, 0, 0, 0)      //   ancho/alto 0 = automático (las cajas de texto se estiran)
+//     ui.row(8)                                // contenedores anidados
+//       ui.button(0, 0, 90, 0, "Aceptar")
+//       ui.button(0, 0, 90, 0, "Cancelar")
+//     ui.end()
+//     ui.grid(2, 8)                            // rejilla de 2 columnas: rellena de izquierda a derecha
+//       ui.label(0, 0, 0, 0, "Edad")
+//       ui.textbox(0, 0, 0, 0)
+//       ui.label(0, 0, 0, 0, "Ciudad")
+//       ui.textbox(0, 0, 0, 0)
+//     ui.end()
+//   ui.end()
+// El primer contenedor ocupa toda la ventana y se adapta al redimensionarla. Cada ui.row/col/grid se cierra con ui.end().
+@native("ui_box") fn box(int tipo, int separacion, int columnas) -> int   // 0 = fila, 1 = columna, 2 = rejilla
+@native("ui_end") fn end()
+fn row(int separacion) -> int { return box(0, separacion, 1) }
+fn col(int separacion) -> int { return box(1, separacion, 1) }
+fn grid(int columnas, int separacion) -> int { return box(2, separacion, columnas) }
+
+// ---- páginas web propias (HTML + JS dentro de la ventana) ----
+//
+//   ui.web("mezclador.htv", "Mezclador", 1100, 700)      // abre la ventana con esa página (ruta tal cual o junto al programa)
+//   ui.js("Ui.set('titulo', 'Hola')")                    // ejecuta JavaScript en la página
+//   while true {
+//       let m = ui.web_next()                            // siguiente mensaje de la página; "" si no hay
+//       if m != "" { let j = json.parse(m)  print(j["n"], j["d"]) }   // la página los envía con spork.send("nombre", datos)
+//       ui.wait(20)
+//   }
+//
+// La página tiene `spork.send(nombre, datos)` ya definido y puede usar spork.min.css, ui.js, Web Audio, canvas, etc.:
+// lo que haga falta de la web queda en el HTML, y Spork pone la lógica, los ficheros, la red y los sockets.
+@native("ui_web") fn web(string ruta, string titulo, int ancho, int alto)
+@native("ui_js") fn js(string codigo)
+@native("ui_web_next") fn web_next() -> string
+
+// Solo `#@kt-and`: el móvil sirve esa carpeta de assets a la wifi (HTTP + WebSocket por salas) y devuelve "IP:puerto"
+// ("" si no puede abrir el puerto). Otros entran desde el navegador, sin instalar nada.
+//   let dir = ui.web_serve("assets/juego", 8080)
+@native("ui_web_serve") fn web_serve(string carpeta, int puerto) -> string

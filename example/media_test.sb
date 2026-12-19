@@ -1,0 +1,7 @@
+window("Test", 400, 300)
+draw_clear("#ff0000")
+draw_text_size(10, 50, "HOLA", 60, "#ffffff")
+draw_image_size("assets/pelota.png", 136, 90, 128, 128)
+draw_text_size(100, 260, "Imagen escalada", 28, "#ffffff")
+play_sound("assets/ping.wav")
+wait(3000)

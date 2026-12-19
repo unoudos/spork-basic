@@ -1,0 +1,62 @@
+// Prueba sin ventana: codifica la imagen sintética, la decodifica y compara.
+// spk sstv_prueba.sb          solo Robot 36
+// spk sstv_prueba.sb todo     todos los modos, con tiempos
+import "dsp"
+import os
+import time
+
+global var bool con_tiempos = false
+
+fn prueba(int m, float fs, bool vis) {
+    let w = dsp.modos[m].w
+    let h = dsp.modos[m].h
+    let img = dsp.imagen_sintetica(w, h)
+    var audio = dsp.sstv_codifica(m, img, fs)
+    var desde = 0
+    if !vis {
+        desde = int(fs)          // se salta la cabecera VIS: solo queda la cadencia de sync
+    }
+    dsp.dec_init(fs)
+    dsp.limpia_eventos()
+    var [int] filas = []
+    for y in 0..h { push(filas, 0) }
+    var suma = 0.0
+    var n = 0
+    var modo = "ninguno"
+    var fin = "sin terminar"
+    let t0 = time.clock()
+    var i = desde
+    while i < len(audio) {
+        dsp.dec_tramo(audio, i, min(len(audio), i + 4096))
+        i += 4096
+        for e in dsp.eventos {
+            if e.tipo == "modo" { modo = e.texto }
+            if e.tipo == "fin" { fin = "completa" }
+            if e.tipo == "aborta" { fin = "abortada" }
+            if e.tipo == "fila" {
+                filas[e.n] = 1
+                for k in 0..e.largo { suma += abs(float(dsp.pixeles[e.ini + k] - img[e.n * w * 3 + k]))  n += 1 }
+            }
+        }
+        dsp.limpia_eventos()
+    }
+    var leidas = 0
+    for f in filas { leidas += f }
+    var error = -1.0
+    if n > 0 { error = round(suma / float(n) * 10.0) / 10.0 }
+    let seg = float(len(audio) - desde) / fs
+    var tardo = ""
+    if con_tiempos { tardo = " en #{round((time.clock() - t0) * 10.0) / 10.0} s" }
+    print("#{dsp.modos[m].nombre} @ #{int(fs)} Hz#{quien(vis)}: #{modo}, #{fin}, #{leidas}/#{h} filas, error medio #{error} de 255, #{round(seg)} s de audio#{tardo}")
+}
+fn quien(bool vis) -> string { if vis { return "" } return " sin VIS" }
+
+dsp.init_modos()
+if len(os.args()) == 0 {
+    prueba(5, 48000.0, true)          // Robot 36
+} else {
+    con_tiempos = true
+    for m in 0..len(dsp.modos) { prueba(m, 48000.0, true) }
+    prueba(5, 44100.0, true)
+    prueba(5, 48000.0, false)
+}

@@ -1,0 +1,17 @@
+// Módulo de ejemplo para modulos.sb: se importa con `import mimodulo`
+struct Punto {
+    int x
+    int y
+}
+
+global let VERSION = 3
+global var contador = 0
+
+fn suma(int a, int b) -> int { return a + b }
+fn doble(int a) -> int { return suma(a, a) }
+fn nuevo(int x, int y) -> Punto { return Punto { x: x, y: y } }
+fn describir(Punto p) -> string { return "(" + str(p.x) + ", " + str(p.y) + ") v" + str(VERSION) }
+fn sube() -> int {
+    contador += 1
+    return contador
+}

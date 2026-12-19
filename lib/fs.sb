@@ -1,0 +1,37 @@
+// fs — archivos y carpetas.
+//
+//   import fs
+//   fs.write("nota.txt", "hola\n")
+//   print(fs.read("nota.txt"))
+//   for l in fs.lines("nota.txt") { print(l) }
+//
+// Si una operación falla (no existe, permiso denegado...) el programa termina con un error
+// de ejecución que dice qué archivo y por qué.
+
+@native("fs.read") fn read(string ruta) -> string            // contenido completo
+@native("fs.read_bytes") fn read_bytes(string ruta, int inicio, int cuantos) -> [int]  // hasta `cuantos` bytes (0..255) desde `inicio`; menos si se acaba el archivo, [] si inicio está más allá
+@native("fs.write") fn write(string ruta, string texto)      // crea o reemplaza
+@native("fs.write_bytes") fn write_bytes(string ruta, [int] bytes)  // crea o reemplaza con estos bytes (0..255)
+@native("fs.write_png") fn write_png(string ruta, int ancho, int alto, [int] rgb)  // imagen PNG; rgb = r,g,b,r,g,b… (ancho × alto × 3 valores)
+@native("fs.append") fn append(string ruta, string texto)    // añade al final (crea si no existe)
+@native("fs.exists") fn exists(string ruta) -> bool
+@native("fs.is_dir") fn is_dir(string ruta) -> bool
+@native("fs.size") fn size(string ruta) -> int               // bytes
+@native("fs.remove") fn remove(string ruta)                  // archivo o carpeta vacía
+@native("fs.mkdir") fn mkdir(string ruta)                    // crea también las carpetas intermedias
+@native("fs.lines") fn lines(string ruta) -> [string]        // sin saltos de línea
+@native("fs.list") fn list(string ruta) -> [string]          // nombres ordenados
+
+// Une dos partes de una ruta con una sola barra.
+fn path_join(string a, string b) -> string {
+    if len(a) == 0 { return b }
+    if ends_with(a, "/") || ends_with(a, "\\") { return a + b }
+    return a + "/" + b
+}
+
+// Guarda un array de strings, uno por línea.
+fn write_lines(string ruta, [string] ls) {
+    var t = ""
+    for l in ls { t += l + "\n" }
+    write(ruta, t)
+}

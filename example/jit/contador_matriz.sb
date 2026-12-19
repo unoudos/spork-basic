@@ -1,0 +1,7 @@
+var [[float]] m = []
+for i in 0..200 { var [float] f = []
+  for j in 0..200 { push(f, float(j)) }
+  push(m, f) }
+var s = 0.0
+for k in 0..50 { for i in 0..200 { for j in 0..200 { s += m[i][j] * 0.001 } } }
+print(floor(s))

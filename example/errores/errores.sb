@@ -1,0 +1,8 @@
+struct P {
+    int x
+}
+let p = P { x: 1 }
+p.x = 2
+let int a = "hola"
+let int f = 1 + 2.5
+print(q)

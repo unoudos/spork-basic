@@ -1,0 +1,71 @@
+// math — matemáticas.
+//
+//   import math
+//   print(math.sqrt(2))          // acepta int o float, devuelve float
+//   print(math.pow(2, 10))       // 1024.0
+//   print(math.sin(math.PI / 2))
+//
+// sqrt, abs, floor, ceil, trunc, min y max son instrucciones del procesador en el JIT;
+// el resto llama directamente a la función de Rust (sin reservas de memoria).
+
+global let PI = 3.141592653589793
+global let TAU = 6.283185307179586
+global let E = 2.718281828459045
+
+@native("math.sqrt") fn sqrt(float x) -> float
+@native("math.abs") fn abs(float x) -> float
+@native("math.sin") fn sin(float x) -> float
+@native("math.cos") fn cos(float x) -> float
+@native("math.tan") fn tan(float x) -> float
+@native("math.asin") fn asin(float x) -> float
+@native("math.acos") fn acos(float x) -> float
+@native("math.atan") fn atan(float x) -> float
+@native("math.sinh") fn sinh(float x) -> float
+@native("math.cosh") fn cosh(float x) -> float
+@native("math.tanh") fn tanh(float x) -> float
+@native("math.exp") fn exp(float x) -> float
+@native("math.log") fn log(float x) -> float        // logaritmo natural
+@native("math.log") fn ln(float x) -> float         // lo mismo que log
+@native("math.log2") fn log2(float x) -> float
+@native("math.log10") fn log10(float x) -> float
+@native("math.floor") fn floor(float x) -> float
+@native("math.ceil") fn ceil(float x) -> float
+@native("math.round") fn round(float x) -> float    // .5 se aleja de cero
+@native("math.trunc") fn trunc(float x) -> float
+@native("math.cbrt") fn cbrt(float x) -> float
+@native("math.pow") fn pow(float x, float y) -> float
+@native("math.atan2") fn atan2(float y, float x) -> float
+@native("math.min") fn min(float a, float b) -> float
+@native("math.max") fn max(float a, float b) -> float
+@native("math.hypot") fn hypot(float a, float b) -> float
+
+fn lerp(float a, float b, float t) -> float { return a + (b - a) * t }
+
+// ---- enteros (en Spork puro) ----
+fn imin(int a, int b) -> int { if a < b { return a } return b }
+fn imax(int a, int b) -> int { if a > b { return a } return b }
+
+fn ipow(int base, int exp) -> int {
+    var r = 1
+    var b = base
+    var e = exp
+    while e > 0 {
+        if e % 2 == 1 { r = r * b }
+        b = b * b
+        e = e / 2
+    }
+    return r
+}
+
+fn gcd(int a, int b) -> int {
+    var x = abs_i(a)
+    var y = abs_i(b)
+    while y != 0 {
+        var t = x % y
+        x = y
+        y = t
+    }
+    return x
+}
+
+fn abs_i(int a) -> int { if a < 0 { return 0 - a } return a }

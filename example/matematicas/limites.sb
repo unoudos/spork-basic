@@ -1,0 +1,17 @@
+// Operaciones junto a los límites de int que NO desbordan (deben dar lo mismo en los dos motores)
+fn main() {
+    let max = 9223372036854775807
+    let min = 0 - max - 1
+    print(max, min)
+    print(max - 1 + 1, min + 1 - 1, max + min, max - max, min - min)
+    print(max / 1, min / 1, max / (0 - 1), max % 10, min % 10, 7 / (0 - 2), (0 - 7) % 3)
+    print(max * 1, max * 0, min * 1, 3037000499 * 3037000499)
+    print(-max, abs(max), abs(0 - 5))
+    var x = max
+    x -= 10
+    x += 10
+    print(x == max)
+    var acc = 1
+    for i in 1..21 { acc *= i }
+    print(acc)
+}

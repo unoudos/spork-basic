@@ -1,0 +1,18 @@
+// session_storage — pares clave/valor de texto, como el sessionStorage del navegador.
+//
+//   import session_storage
+//   session_storage.set("nombre", "Ana")
+//   print(session_storage.get("nombre"))              // Ana ("" si la clave no existe)
+//   if session_storage.has("nombre") { session_storage.remove("nombre") }
+//   for k in session_storage.keys() { print(k) }      // claves ordenadas
+//   session_storage.clear()
+//
+// Solo guarda texto: usa str() y int() para los números.
+// En una página (#@html, #@htv) es el sessionStorage del navegador; en spk, bun y node vive solo mientras corre el programa.
+
+@native("session_storage.get") fn get(string clave) -> string
+@native("session_storage.has") fn has(string clave) -> bool
+@native("session_storage.set") fn set(string clave, string valor)
+@native("session_storage.remove") fn remove(string clave)
+@native("session_storage.clear") fn clear()
+@native("session_storage.keys") fn keys() -> [string]

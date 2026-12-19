@@ -1,0 +1,63 @@
+#@html
+#@int53
+// Torre — toca donde quieras apuntar y la bola sale disparada hacia allí.
+html{ <script src="https://unpkg.com/matter-js@0.20.0/build/matter.min.js"></script> }
+import "fisica"
+import ui
+
+ui.window("Torre", 640, 400)
+fisica.inicia()
+
+let [string] colores = ["#ff4d5a", "#ffb02e", "#3fd0ff"]
+var [int] cajas = []
+var [float] altura = []
+var [int] bolas = []
+var suelo = 0
+
+fn monta() {
+  fisica.limpia()
+  suelo = fisica.suelo(320.0, 390.0, 640.0, 20.0)
+  cajas = []
+  altura = []
+  bolas = []
+  for fila in 0..6 {
+    for col in 0..4 {
+      let y = 362.0 - float(fila) * 36.0
+      push(cajas, fisica.caja(420.0 + float(col) * 38.0, y, 36.0, 36.0))
+      push(altura, y)
+    }
+  }
+}
+
+monta()
+var antes = false
+
+loop {
+  let pulsado = ui.key_down("mouse")
+  if pulsado && !antes {
+    // Arriba a la derecha está el botón de volver a empezar.
+    if ui.mouse_x() > 540 && ui.mouse_y() < 45 {
+      monta()
+    } else {
+      let b = fisica.bola(60.0, 300.0, 16.0)
+      fisica.lanza(b, float(ui.mouse_x() - 60) / 22.0, float(ui.mouse_y() - 300) / 22.0)
+      push(bolas, b)
+    }
+  }
+  antes = pulsado
+
+  fisica.paso()
+
+  ui.clear("#101418")
+  fisica.pinta(suelo, "#2a3552")
+  var caidas = 0
+  for i in 0..len(cajas) {
+    fisica.pinta(cajas[i], colores[i % 3])
+    if fisica.pos_y(cajas[i]) > altura[i] + 18.0 { caidas += 1 }
+  }
+  for b in bolas { fisica.pinta(b, "white") }
+  ui.circle(60, 300, 4, "gray")
+  ui.text(16, 28, "Derribadas #{caidas}/#{len(cajas)}   Tiros #{len(bolas)}", "white")
+  ui.text(552, 28, "Reiniciar", "#ffb02e")
+  frame(60)
+}

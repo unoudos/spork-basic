@@ -1,0 +1,23 @@
+[package]
+name = "spkui-native"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["Victor (@uno_u_dos)"]
+description = "Los controles nativos (FLTK) que estaban en spkui, como librería aparte. Experimental."
+
+[lib]
+name = "spkui_native"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["bundled"]
+# librerías de FLTK ya compiladas; sin ella compila FLTK desde su código (CMake + C++)
+bundled = ["fltk/fltk-bundled"]
+
+[dependencies]
+fltk = "=1.5.24"
+gif  = "0.13"   # FLTK no deja leer los píxeles de un GIF
+
+# aparte de spkui-fltk, aunque esté dentro de su carpeta
+[workspace]

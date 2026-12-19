@@ -1,0 +1,43 @@
+#@htv min
+// Prueba mínima: TensorFlow.js aprende cuatro ejemplos inventados dentro de una página de spk
+
+let clases = ["nadie", "quieto", "camina", "cae"]
+// cada ejemplo: presencia, movimiento, golpe brusco (de 0 a 1)
+let ejemplos = [[0.0, 0.0, 0.0], [1.0, 0.1, 0.0], [1.0, 0.7, 0.2], [1.0, 0.5, 1.0]]
+
+html {
+  <div style="padding:20px;font-family:sans-serif;color:#eee;background:#1e1e2e">
+    <h2>Prueba de IA</h2>
+    <pre id="salida">Cargando TensorFlow.js...</pre>
+  </div>
+}
+
+js {
+  const consola = document.getElementById("spork-console");
+  if (consola) consola.remove();
+  const salida = document.getElementById("salida");
+
+  async function probar() {
+    const x = tf.tensor2d(ejemplos);
+    const y = tf.tensor2d([[1,0,0,0], [0,1,0,0], [0,0,1,0], [0,0,0,1]]);
+    const red = tf.sequential();
+    red.add(tf.layers.dense({ inputShape: [3], units: 12, activation: "relu" }));
+    red.add(tf.layers.dense({ units: 4, activation: "softmax" }));
+    red.compile({ optimizer: tf.train.adam(0.05), loss: "categoricalCrossentropy" });
+    salida.textContent = "Entrenando...";
+    await red.fit(x, y, { epochs: 200, verbose: 0 });
+    const p = await red.predict(x).array();
+    salida.textContent = p.map((fila, i) => {
+      const m = fila.indexOf(Math.max(...fila));
+      return "ejemplo " + clases[i] + " -> " + clases[m] + " (" + Math.round(fila[m] * 100) + " %)";
+    }).join("\n");
+    tf.dispose([x, y]);
+    red.dispose();
+  }
+
+  const s = document.createElement("script");
+  s.src = "assets/tf.min.js";
+  s.onload = () => probar().catch(e => salida.textContent = "Error: " + e.message);
+  s.onerror = () => salida.textContent = "No encuentro assets/tf.min.js";
+  document.head.appendChild(s);
+}

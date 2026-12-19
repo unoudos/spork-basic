@@ -1,0 +1,196 @@
+// mat — matrices de float.
+//
+// Una matriz es un [float] de tipo "cabecera + datos por filas": m[0] = filas, m[1] = columnas,
+// y el elemento (i, j) vive en m[2 + i * columnas + j]. Así el JIT la compila a código nativo.
+//
+//   import mat
+//   var a = mat.identity(3)
+//   a[mat.at(a, 0, 2)] = 5.0          // asignar sin copiar
+//   var b = mat.mul(a, a)
+//   print(mat.get(b, 0, 2))
+//
+// Las funciones no modifican sus argumentos: devuelven una matriz nueva.
+
+@native("err.fail") fn fail(string msg)
+
+fn rows([float] m) -> int { return int(m[0]) }
+fn cols([float] m) -> int { return int(m[1]) }
+
+// Posición de (i, j) dentro del array.
+fn at([float] m, int i, int j) -> int { return 2 + i * int(m[1]) + j }
+
+fn get([float] m, int i, int j) -> float {
+    if i < 0 || j < 0 || i >= int(m[0]) || j >= int(m[1]) { fail("mat.get: índice fuera de rango") }
+    return m[2 + i * int(m[1]) + j]
+}
+
+// Copia con (i, j) cambiado. Para rellenar muchas celdas usa m[mat.at(m, i, j)] = v.
+fn set([float] m, int i, int j, float v) -> [float] {
+    if i < 0 || j < 0 || i >= int(m[0]) || j >= int(m[1]) { fail("mat.set: índice fuera de rango") }
+    var r = m
+    r[2 + i * int(m[1]) + j] = v
+    return r
+}
+
+fn zeros(int f, int c) -> [float] {
+    if f < 0 || c < 0 { fail("mat.zeros: tamaño negativo") }
+    var [float] r = []
+    r = push(r, float(f))
+    r = push(r, float(c))
+    for k in 0..f * c { r = push(r, 0.0) }
+    return r
+}
+
+fn identity(int n) -> [float] {
+    var r = zeros(n, n)
+    for i in 0..n { r[2 + i * n + i] = 1.0 }
+    return r
+}
+
+// Matriz a partir de un array plano por filas.
+fn from_flat(int f, int c, [float] datos) -> [float] {
+    if len(datos) != f * c { fail("mat.from_flat: faltan o sobran datos") }
+    var r = zeros(f, c)
+    for k in 0..f * c { r[2 + k] = datos[k] }
+    return r
+}
+
+fn add([float] a, [float] b) -> [float] {
+    if a[0] != b[0] || a[1] != b[1] { fail("mat.add: tamaños distintos") }
+    var r = a
+    for k in 2..len(a) { r[k] = a[k] + b[k] }
+    return r
+}
+
+fn sub([float] a, [float] b) -> [float] {
+    if a[0] != b[0] || a[1] != b[1] { fail("mat.sub: tamaños distintos") }
+    var r = a
+    for k in 2..len(a) { r[k] = a[k] - b[k] }
+    return r
+}
+
+fn scale([float] a, float k) -> [float] {
+    var r = a
+    for i in 2..len(a) { r[i] = a[i] * k }
+    return r
+}
+
+fn transpose([float] a) -> [float] {
+    var f = int(a[0])
+    var c = int(a[1])
+    var r = zeros(c, f)
+    for i in 0..f {
+        for j in 0..c { r[2 + j * f + i] = a[2 + i * c + j] }
+    }
+    return r
+}
+
+// Producto de matrices (filas de a × columnas de b).
+fn mul([float] a, [float] b) -> [float] {
+    if a[1] != b[0] { fail("mat.mul: las columnas de a no coinciden con las filas de b") }
+    var n = int(a[0])
+    var m = int(a[1])
+    var p = int(b[1])
+    var r = zeros(n, p)
+    for i in 0..n {
+        for k in 0..m {
+            var x = a[2 + i * m + k]
+            for j in 0..p { r[2 + i * p + j] = r[2 + i * p + j] + x * b[2 + k * p + j] }
+        }
+    }
+    return r
+}
+
+fn abs_f(float x) -> float { if x < 0.0 { return 0.0 - x } return x }
+
+// Determinante por eliminación gaussiana con pivote parcial.
+fn det([float] a) -> float {
+    if a[0] != a[1] { fail("mat.det: la matriz no es cuadrada") }
+    var n = int(a[0])
+    var m = a
+    var d = 1.0
+    for c in 0..n {
+        var p = c
+        for i in c + 1..n { if abs_f(m[2 + i * n + c]) > abs_f(m[2 + p * n + c]) { p = i } }
+        if m[2 + p * n + c] == 0.0 { return 0.0 }
+        if p != c {
+            for j in 0..n {
+                var t = m[2 + c * n + j]
+                m[2 + c * n + j] = m[2 + p * n + j]
+                m[2 + p * n + j] = t
+            }
+            d = 0.0 - d
+        }
+        d = d * m[2 + c * n + c]
+        for i in c + 1..n {
+            var f = m[2 + i * n + c] / m[2 + c * n + c]
+            for j in c..n { m[2 + i * n + j] = m[2 + i * n + j] - f * m[2 + c * n + j] }
+        }
+    }
+    return d
+}
+
+// Inversa por Gauss-Jordan; falla si es singular.
+fn inv([float] a) -> [float] {
+    if a[0] != a[1] { fail("mat.inv: la matriz no es cuadrada") }
+    var n = int(a[0])
+    var m = a
+    var r = identity(n)
+    for c in 0..n {
+        var p = c
+        for i in c + 1..n { if abs_f(m[2 + i * n + c]) > abs_f(m[2 + p * n + c]) { p = i } }
+        if m[2 + p * n + c] == 0.0 { fail("mat.inv: la matriz es singular") }
+        if p != c {
+            for j in 0..n {
+                var t = m[2 + c * n + j]
+                m[2 + c * n + j] = m[2 + p * n + j]
+                m[2 + p * n + j] = t
+                var u = r[2 + c * n + j]
+                r[2 + c * n + j] = r[2 + p * n + j]
+                r[2 + p * n + j] = u
+            }
+        }
+        var piv = m[2 + c * n + c]
+        for j in 0..n {
+            m[2 + c * n + j] = m[2 + c * n + j] / piv
+            r[2 + c * n + j] = r[2 + c * n + j] / piv
+        }
+        for i in 0..n {
+            if i != c {
+                var f = m[2 + i * n + c]
+                for j in 0..n {
+                    m[2 + i * n + j] = m[2 + i * n + j] - f * m[2 + c * n + j]
+                    r[2 + i * n + j] = r[2 + i * n + j] - f * r[2 + c * n + j]
+                }
+            }
+        }
+    }
+    return r
+}
+
+// Resuelve a·x = b (b es un vector con una entrada por fila).
+fn solve([float] a, [float] b) -> [float] {
+    var n = int(a[0])
+    if len(b) != n { fail("mat.solve: el vector no tiene una entrada por fila") }
+    var ai = inv(a)
+    var [float] x = []
+    for i in 0..n {
+        var s = 0.0
+        for j in 0..n { s = s + ai[2 + i * n + j] * b[j] }
+        x = push(x, s)
+    }
+    return x
+}
+
+// Vectores: un [float] corriente, sin cabecera.
+fn dot([float] a, [float] b) -> float {
+    if len(a) != len(b) { fail("mat.dot: tamaños distintos") }
+    var s = 0.0
+    for i in 0..len(a) { s = s + a[i] * b[i] }
+    return s
+}
+
+fn cross([float] a, [float] b) -> [float] {
+    if len(a) != 3 || len(b) != 3 { fail("mat.cross: hacen falta dos vectores de 3") }
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}

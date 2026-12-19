@@ -1,0 +1,103 @@
+#@html
+#@int53
+// Torre 3D — toca donde quieras apuntar y sale una bola hacia allí.
+html{ <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script> }
+import "b3d"
+import "fisica3d"
+import ui
+
+struct Pieza { int cuerpo, float x, float y, float z }
+
+b3d.inicia()
+b3d.camara(0.0, 4.5, 11.0, 0.0, 2.0, 0.0)
+fisica3d.inicia()
+while !fisica3d.listo() {
+  ui.text(16, 28, "Cargando la física...", "white")
+  ui.wait(100)
+}
+
+// Suelo: el cuerpo de la física y su figura.
+let suelo = b3d.caja("#1b2745")
+b3d.escala(suelo, 16.0, 1.0, 12.0)
+fisica3d.une(fisica3d.caja(0.0, -0.5, 0.0, 16.0, 1.0, 12.0, 0.0), suelo)
+
+// Torre de 4 x 5 x 2 cajas.
+let [string] colores = ["#ff4d5a", "#ffb02e", "#3fd0ff"]
+var [Pieza] piezas = []
+var n = 0
+for fila in 0..5 {
+  for col in 0..4 {
+    for hondo in 0..2 {
+      let x = float(col) - 1.5
+      let y = float(fila) + 0.5
+      let z = float(hondo) - 0.5
+      let cuerpo = fisica3d.caja(x, y, z, 1.0, 1.0, 1.0, 1.0)
+      let figura = b3d.caja(colores[n % 3])
+      b3d.escala(figura, 0.95, 0.95, 0.95)
+      fisica3d.une(cuerpo, figura)
+      fisica3d.duerme(cuerpo)
+      push(piezas, Pieza { cuerpo: cuerpo, x: x, y: y, z: z })
+      n += 1
+    }
+  }
+}
+
+// Ocho bolas que se van reutilizando, guardadas fuera de la vista.
+var [int] bolas = []
+for i in 0..8 {
+  let cuerpo = fisica3d.bola(float(i) * 2.0, -40.0, 0.0, 0.45, 4.0)
+  let figura = b3d.esfera("white")
+  b3d.escala(figura, 0.75, 0.75, 0.75)
+  fisica3d.une(cuerpo, figura)
+  fisica3d.duerme(cuerpo)
+  push(bolas, cuerpo)
+}
+
+var tiros = 0
+
+fn monta() {
+  for p in piezas {
+    fisica3d.pon(p.cuerpo, p.x, p.y, p.z)
+    fisica3d.duerme(p.cuerpo)
+  }
+  for i in 0..8 {
+    fisica3d.pon(bolas[i], float(i) * 2.0, -40.0, 0.0)
+    fisica3d.duerme(bolas[i])
+  }
+  tiros = 0
+}
+
+// Dispara desde delante de la cámara hacia el punto tocado.
+fn dispara(float tx, float ty) {
+  let b = bolas[tiros % 8]
+  let dx = tx
+  let dy = ty - 3.0
+  let dz = 0.0 - 8.0
+  let t = sqrt(dx * dx + dy * dy + dz * dz) / 18.0     // segundos en llegar
+  fisica3d.pon(b, 0.0, 3.0, 8.0)
+  // Se sube un poco la puntería para compensar la gravedad.
+  fisica3d.lanza(b, dx / t, dy / t + 4.91 * t, dz / t)
+  tiros += 1
+}
+
+loop {
+  if b3d.toque() {
+    if ui.mouse_x() < 150 && ui.mouse_y() > 40 && ui.mouse_y() < 80 {
+      monta()
+    } else {
+      dispara(b3d.toque_x(0.0), b3d.toque_y(0.0))
+    }
+  }
+
+  fisica3d.paso()
+
+  var caidas = 0
+  for p in piezas {
+    if fisica3d.pos_y(p.cuerpo) < p.y - 0.5 { caidas += 1 }
+  }
+
+  b3d.borra()
+  ui.text(16, 28, "Derribadas #{caidas}/#{len(piezas)}   Tiros #{tiros}", "white")
+  ui.text(16, 64, "Reiniciar", "#ffb02e")
+  frame(60)
+}

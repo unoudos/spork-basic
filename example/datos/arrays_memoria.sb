@@ -1,0 +1,28 @@
+// Arrays locales, temporales, reasignados y recorridos con modificación: se liberan sin fugas (ver valgrind)
+fn crear(int n) -> [int] {
+    var r = [0]
+    for i in 1..n { r = push(r, i) }
+    return r
+}
+fn suma([int] xs) -> int {
+    var t = 0
+    for x in xs { t += x }
+    return t
+}
+fn main() {
+    var total = 0
+    for k in 0..100000 {
+        let a = crear(20)
+        var b = a
+        b[0] = 5
+        total += suma(a) + suma(b) + suma(crear(5)) + len(crear(3))
+        var c = [1, 2, 3]
+        c = push(c, k)
+        c = crear(4)
+        for x in c { c = push(c, x) }
+        push(c, 7)
+        if k % 3 == 0 { continue }
+        if k == 99990 { break }
+    }
+    print(total)
+}

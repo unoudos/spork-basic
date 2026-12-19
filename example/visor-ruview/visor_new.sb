@@ -1,0 +1,383 @@
+// Visor de RuView en spk puro: sin HTML ni JavaScript.
+// Recibe "sensing_update" por WebSocket (net.ws_*) y dibuja con ui. Sin servidor pasa solo a modo demo.
+//   spk visor_new.sb            (con datos: antes, en otra consola, spk simulador_spk.sb)
+import ui
+import net
+import json
+import time
+import fs
+
+let DIRECCION = "ws://localhost:3001/ws/sensing"
+
+// conexión
+global var con = 0
+global var demo = false
+global var origen = "sin datos"
+global var real = false
+
+// último estado recibido
+global var nivel = ""
+global var presente = false
+global var caido = false
+global var confianza = 0.0
+global var nodos = 0
+global var rssi = 0.0
+global var varianza = 0.0
+global var mov = 0.0
+global var resp = 0.0
+global var [float] mapa = []
+global var lado = 20
+global var [float] sub = []
+global var [float] historia = []
+
+// figura: posición en la sala (-1..1), destino y paso
+global var fx = 0.0
+global var fz = 0.0
+global var dx = 0.0
+global var dz = 0.0
+global var fase = 0.0
+
+// aviso de caídas
+global var caidas = 0
+global var ultima = ""
+
+// modo demo
+global var evento = "quieto"
+global var tick = 0
+global var desde = 0
+
+fn azar() -> float { return float(random(10000)) / 10000.0 }
+
+fn nombre_nivel(string n) -> string {
+    if n == "absent" { return "Nadie" }
+    if n == "present_still" { return "Presente, quieto" }
+    if n == "present_moving" { return "En movimiento" }
+    if n == "active" { return "Muy activo" }
+    return "—"
+}
+
+// punto del suelo donde la señal es más fuerte
+fn busca_centro() {
+    var mayor = 0.0
+    for v in mapa { if v > mayor { mayor = v } }
+    if mayor < 0.3 { return }
+    var sx = 0.0
+    var sz = 0.0
+    var suma = 0.0
+    for i in 0..len(mapa) {
+        let peso = mapa[i] - mayor * 0.5
+        if peso > 0.0 {
+            sx += peso * float(i % lado)
+            sz += peso * float(i / lado)
+            suma += peso
+        }
+    }
+    if suma > 0.0 {
+        dx = (sx / suma / float(lado - 1) - 0.5) * 2.0
+        dz = (sz / suma / float(lado - 1) - 0.5) * 2.0
+    }
+}
+
+// lo que hay que hacer con cada lectura, venga del servidor o de la demo
+fn aplica(bool cae) {
+    push(historia, rssi)
+    if len(historia) > 120 {
+        var [float] resto = []
+        for i in 1..len(historia) { push(resto, historia[i]) }
+        historia = resto
+    }
+    let antes = presente
+    presente = nivel != "absent" && nivel != ""
+    busca_centro()
+    if presente && !antes { fx = dx  fz = dz }
+    if cae && !caido {
+        caidas++
+        ultima = time.format(time.now(), "%H:%M:%S")
+        ui.tone(880, 300)
+        try { fs.append("caidas.txt", time.format(time.now(), "%Y-%m-%d %H:%M:%S") + " " + origen + "\n") } catch e { print(e) }
+    }
+    caido = cae
+}
+
+fn lista(json j) -> [float] {
+    var [float] v = []
+    for x in json.items(j) { push(v, json.to_float(x)) }
+    return v
+}
+
+fn recibe(string texto) {
+    try {
+        let m = json.parse(texto)
+        if json.to_str(m["type"]) != "sensing_update" { return }
+        let fuente = json.to_str(m["source"])
+        real = fuente == "esp32" || fuente == "wifi"
+        origen = fuente
+        let c = m["classification"]
+        nivel = json.to_str(c["motion_level"])
+        confianza = json.to_float(c["confidence"])
+        let f = m["features"]
+        rssi = json.to_float(f["mean_rssi"])
+        varianza = json.to_float(f["variance"])
+        mov = json.to_float(f["motion_band_power"])
+        resp = json.to_float(f["breathing_band_power"])
+        let ns = json.items(m["nodes"])
+        nodos = len(ns)
+        if nodos > 0 { sub = lista(ns[0]["amplitude"]) }
+        let campo = m["signal_field"]
+        lado = json.to_int(campo["grid_size"][0])
+        mapa = lista(campo["values"])
+        let cae = json.has(m, "demo_event") && json.to_str(m["demo_event"]) == "cae"
+        aplica(cae)
+    } catch e { print("mensaje no válido: " + e) }
+}
+
+// datos inventados, para verlo sin servidor
+fn inventa() {
+    tick++
+    let t = float(tick) / 10.0
+    let hay = evento != "nadie"
+    let anda = evento == "camina"
+    let golpe = evento == "cae" && tick - desde < 8
+    var m = 0.02
+    if golpe { m = 1.0 } else if anda { m = 0.7 } else if evento == "quieto" { m = 0.1 }
+    var r = 0.0
+    if evento == "quieto" || (evento == "cae" && !golpe) { r = sin(t * 1.6) }
+    var px = 10.0
+    var py = 10.0
+    if anda { px += 7.0 * sin(t * 0.7)  py += 6.0 * cos(t * 0.5) }
+
+    var [float] a = []
+    for i in 0..56 { push(a, 15.0 + 5.0 * sin(float(i) * 0.1 + t * 0.3) + (azar() - 0.5) * 8.0 * m + 0.6 * r) }
+    var [float] v = []
+    for i in 0..400 {
+        let ex = float(i % 20) - px
+        let ey = float(i / 20) - py
+        var valor = azar() * 0.08
+        if hay { valor += exp(-(ex * ex + ey * ey) / 8.0) }
+        push(v, valor)
+    }
+
+    origen = "demo"
+    real = false
+    nivel = "present_still"
+    if !hay { nivel = "absent" } else if golpe { nivel = "active" } else if anda { nivel = "present_moving" }
+    confianza = 0.9
+    nodos = 1
+    rssi = -40.0 + (azar() - 0.5) * 6.0 * m + r * 0.4
+    varianza = m * 4.0 + azar() * 0.2
+    mov = m * 10.0 + azar() * 0.3
+    resp = abs(r)
+    sub = a
+    lado = 20
+    mapa = v
+    aplica(evento == "cae")
+}
+
+fn desconecta() {
+    if con != 0 { net.ws_close(con)  con = 0 }
+}
+
+fn conecta(string url) {
+    desconecta()
+    historia = []
+    try {
+        con = net.ws_connect(url)
+        demo = false
+        origen = "conectado, sin datos"
+    } catch e {
+        print(e)
+        demo = true
+    }
+}
+
+fn pulsa(string nuevo) {
+    if con != 0 {
+        try { net.ws_send(con, "{\"evento\":\"" + nuevo + "\"}") } catch e { print(e) }
+    } else {
+        demo = true
+        evento = nuevo
+        desde = tick
+    }
+}
+
+// ---- dibujo ----
+
+fn mueve(float dt) {
+    if !presente || caido { return }
+    var velocidad = 0.0
+    if nivel == "present_moving" { velocidad = 0.7 } else if nivel == "active" { velocidad = 1.6 }
+    let ax = dx - fx
+    let az = dz - fz
+    let dist = sqrt(ax * ax + az * az)
+    if velocidad == 0.0 || dist < 0.02 { fase = 0.0  return }
+    let paso = min(velocidad * dt, dist)
+    fx += ax / dist * paso
+    fz += az / dist * paso
+    fase += paso * 18.0
+}
+
+fn hueso(float x1, float y1, float x2, float y2) {
+    ui.line(int(x1), int(y1), int(x2), int(y2))
+}
+
+fn sala(int x, int y, int ancho, int alto) {
+    ui.rect(x, y, ancho, alto, "#1e1e2e")
+    let cx = float(x + ancho / 2)
+    let fondo = float(y + 140)
+    let frente = float(y + alto - 40)
+    // suelo en perspectiva
+    ui.stroke(69, 69, 106)
+    ui.stroke_weight(1)
+    for i in 0..7 {
+        let p = float(i) / 6.0
+        let sy = lerp(fondo, frente, p)
+        let medio = float(ancho) * lerp(0.28, 0.46, p)
+        hueso(cx - medio, sy, cx + medio, sy)
+        let q = p * 2.0 - 1.0
+        hueso(cx + q * float(ancho) * 0.28, fondo, cx + q * float(ancho) * 0.46, frente)
+    }
+    if !presente {
+        ui.text_size(x + 12, y + 26, "sala vacía", 16, "#9a9ab5")
+        return
+    }
+    let hondo = clamp((fz + 1.0) / 2.0, 0.0, 1.0)
+    let s = lerp(0.65, 1.15, hondo)
+    let px = cx + fx * float(ancho) * lerp(0.24, 0.40, hondo)
+    let py = lerp(fondo, frente, hondo)
+
+    ui.stroke(75, 123, 214)
+    ui.stroke_weight(int(9.0 * s))
+    if caido {
+        ui.stroke(214, 75, 75)
+        hueso(px - 40.0 * s, py - 10.0, px + 25.0 * s, py - 12.0)
+        hueso(px + 25.0 * s, py - 12.0, px + 70.0 * s, py - 4.0)
+        hueso(px + 25.0 * s, py - 12.0, px + 66.0 * s, py - 24.0)
+        hueso(px - 30.0 * s, py - 10.0, px - 5.0 * s, py - 32.0)
+        ui.circle(int(px - 58.0 * s), int(py - 13.0), int(15.0 * s), "#d64b4b")
+    } else {
+        let zancada = sin(fase) * 22.0 * s
+        let cadera = py - 62.0 * s
+        let hombro = py - 118.0 * s
+        hueso(px, cadera, px - 10.0 * s - zancada, py)
+        hueso(px, cadera, px + 10.0 * s + zancada, py)
+        hueso(px, cadera, px, hombro)
+        hueso(px, hombro + 6.0, px - 26.0 * s + zancada * 0.7, cadera + 2.0)
+        hueso(px, hombro + 6.0, px + 26.0 * s - zancada * 0.7, cadera + 2.0)
+        ui.circle(int(px), int(hombro - 22.0 * s), int(17.0 * s), "#4b7bd6")
+    }
+    ui.stroke_weight(1)
+}
+
+fn pinta_mapa(int x, int y, int celda) {
+    ui.text_size(x, y - 10, "Mapa de señal (#{lado}×#{lado})", 15, "#e6e6ef")
+    ui.rect(x, y, celda * 20, celda * 20, "#1e1e2e")
+    if len(mapa) == 0 || lado < 1 { return }
+    var mayor = 0.001
+    for v in mapa { if v > mayor { mayor = v } }
+    let c = max(1, celda * 20 / lado)
+    ui.no_stroke()
+    for i in 0..len(mapa) {
+        let n = clamp(mapa[i] / mayor, 0.0, 1.0)
+        // de azul oscuro a rojo
+        let r = int(clamp(n * 2.0 - 0.6, 0.0, 1.0) * 235.0) + 15
+        let g = int(clamp(1.0 - abs(n - 0.5) * 2.0, 0.0, 1.0) * 190.0) + 15
+        let b = int(clamp(1.2 - n * 2.0, 0.0, 1.0) * 150.0) + 35
+        ui.fill(r, g, b)
+        ui.rect(x + (i % lado) * c, y + (i / lado) * c, c - 1, c - 1)
+    }
+}
+
+fn grafica(int x, int y, int ancho, int alto, string titulo, [float] v) {
+    ui.text_size(x, y, titulo, 13, "#9a9ab5")
+    ui.rect(x, y + 8, ancho, alto, "#1e1e2e")
+    if len(v) < 2 { return }
+    var menor = v[0]
+    var mayor = v[0]
+    for n in v {
+        if n < menor { menor = n }
+        if n > mayor { mayor = n }
+    }
+    var rango = mayor - menor
+    if rango <= 0.0 { rango = 1.0 }
+    ui.stroke(122, 162, 255)
+    ui.stroke_weight(2)
+    var ax = 0
+    var ay = 0
+    for i in 0..len(v) {
+        let px = x + i * ancho / (len(v) - 1)
+        let py = y + 8 + alto - 4 - int((v[i] - menor) / rango * float(alto - 8))
+        if i > 0 { ui.line(ax, ay, px, py) }
+        ax = px
+        ay = py
+    }
+    ui.stroke_weight(1)
+}
+
+fn fila(int x, int y, string nombre, string valor) {
+    ui.text_size(x, y, nombre, 14, "#9a9ab5")
+    ui.text_size(x + 170, y, valor, 14, "#e6e6ef")
+}
+
+ui.window("Visor RuView (spk)", 1120, 620)
+let caja = ui.textbox(12, 12, 320, 30)
+let b_conectar = ui.button(340, 12, 90, 30, "Conectar")
+let b_demo = ui.button(436, 12, 70, 30, "Demo")
+let b_nadie = ui.button(530, 12, 70, 30, "Nadie")
+let b_quieto = ui.button(606, 12, 70, 30, "Quieto")
+let b_camina = ui.button(682, 12, 80, 30, "Camina")
+let b_cae = ui.button(768, 12, 60, 30, "Cae")
+ui.set_text(caja, DIRECCION)
+conecta(DIRECCION)
+
+var antes = time.millis()
+var siguiente = antes
+while true {
+    if ui.clicked(b_conectar) { conecta(ui.get_text(caja)) }
+    if ui.clicked(b_demo) { desconecta()  demo = true  historia = [] }
+    if ui.clicked(b_nadie) { pulsa("nadie") }
+    if ui.clicked(b_quieto) { pulsa("quieto") }
+    if ui.clicked(b_camina) { pulsa("camina") }
+    if ui.clicked(b_cae) { pulsa("cae") }
+
+    if con != 0 {
+        var leidos = 0
+        while leidos < 20 && net.ws_ready(con, 0) {
+            recibe(net.ws_recv(con))
+            leidos++
+        }
+        if !net.ws_open(con) { desconecta()  origen = "desconectado"  real = false }
+    } else if demo && time.millis() >= siguiente {
+        siguiente = time.millis() + 100
+        inventa()
+    }
+
+    let ahora = time.millis()
+    mueve(min(float(ahora - antes) / 1000.0, 0.05))
+    antes = ahora
+
+    ui.clear("#14141f")
+    var etiqueta = "NO REAL · " + origen
+    var color = "#8a5a00"
+    if real { etiqueta = "REAL · " + origen  color = "#1f7a4d" }
+    ui.rect(850, 12, 258, 30, color)
+    ui.text_size(862, 33, etiqueta, 15, "#ffffff")
+
+    sala(12, 56, 420, 420)
+    ui.text_size(12, 500, "La figura representa el estado detectado, no la postura real.", 12, "#9a9ab5")
+    pinta_mapa(448, 84, 16)
+
+    var titular = nombre_nivel(nivel)
+    if caido { titular = "¡Caída!" }
+    ui.text_size(786, 86, titular, 28, "#ffffff")
+    ui.text_size(786, 116, "confianza #{int(confianza * 100.0 + 0.5)} %", 14, "#e6e6ef")
+    fila(786, 146, "Nodos", str(nodos))
+    fila(786, 168, "RSSI medio", str(round(rssi * 100.0) / 100.0))
+    fila(786, 190, "Varianza", str(round(varianza * 100.0) / 100.0))
+    fila(786, 212, "Banda de movimiento", str(round(mov * 100.0) / 100.0))
+    fila(786, 234, "Banda de respiración", str(round(resp * 100.0) / 100.0))
+    grafica(786, 264, 322, 90, "RSSI", historia)
+    grafica(786, 384, 322, 90, "Subportadoras", sub)
+    if caidas > 0 { ui.text_size(786, 508, "Caídas: #{caidas} (última #{ultima})", 14, "#ff8a8a") }
+
+    ui.wait(33)
+}

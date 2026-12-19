@@ -1,0 +1,40 @@
+import ui
+
+ui.window("Vúmetro", 640, 560)
+let cam = ui.camera(0, 0, 640, 480)
+let mic = ui.mic(0, 0, 0, 0)       // solo para leer el nivel, no se ve
+
+var pico = -1      // led del máximo (-1: ninguno)
+var espera = 0     // vueltas que aguanta antes de caer
+
+loop {
+    let nivel = ui.value(mic)      // de 0 a 100
+    ui.clear("black")
+    var alto = -1                  // led más alto encendido ahora
+    var i = 0
+    while i < 20 {
+        var color = "#333333"      // led apagado
+        if nivel > i * 5 {
+            alto = i
+            color = "lime"
+            if i >= 12 { color = "yellow" }
+            if i >= 17 { color = "red" }
+        }
+        ui.rect(12 + i * 31, 500, 26, 40, color)
+        i = i + 1
+    }
+
+    // el pico sube al momento, aguanta y luego baja poco a poco
+    if alto >= pico {
+        pico = alto
+        espera = 15                // unos 0,75 segundos
+    } else if espera > 0 {
+        espera = espera - 1
+    } else {
+        pico = pico - 1
+        espera = 2                 // velocidad de caída
+    }
+    if pico >= 0 { ui.rect(12 + pico * 31, 500, 26, 40, "white") }
+
+    ui.wait(50)
+}

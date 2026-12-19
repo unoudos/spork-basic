@@ -1,0 +1,11 @@
+#@htv nin
+// Cámara y micrófono sin JavaScript ni HTML
+import ui
+
+ui.window("Cámara", 640, 520)
+let cam = ui.camera(0, 0, 640, 480)
+let mic = ui.mic(10, 490, 620, 20)
+
+loop {
+    ui.wait(100)
+}

@@ -1,0 +1,13 @@
+import calc
+
+var xs = calc.linspace(0.0, 1.0, 101)
+var [float] ys = []
+for x in xs { ys = push(ys, x * x) }
+print(calc.trapz(ys, 0.01), calc.simpson(ys, 0.01))
+var d = calc.derivative(ys, 0.01)
+print(d[0], d[50], d[100])
+print(calc.interp([0.0, 1.0, 2.0], [0.0, 10.0, 0.0], 1.5))
+print(calc.cumsum([1.0, 2.0, 3.0]))
+let [float] p = [-2.0, 0.0, 1.0]
+print(calc.poly_eval(p, 3.0), calc.poly_deriv(p), calc.poly_integ(p, 0.0))
+print(calc.newton_poly(p, 1.0), calc.bisect_poly(p, 0.0, 2.0))

@@ -1,0 +1,6 @@
+Error de tipos: línea 5: 'j' es let (inmutable); usa var
+Error de tipos: línea 5: un json es de solo lectura: usa json.set(j, clave, valor) o json.push(j, valor)
+Error de tipos: línea 6: 'n' es int pero el valor es json
+Error de tipos: línea 7: un json se indexa con string o int, no float
+Error de tipos: línea 8: argumento 1 de 'json.to_int': se esperaba json y llegó int
+5 error(es). No se ejecuta.

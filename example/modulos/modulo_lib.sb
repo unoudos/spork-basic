@@ -1,0 +1,3 @@
+// módulo buscado en example/lib/
+import util3 as u
+fn main() { print(u.triple(14)) }

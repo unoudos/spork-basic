@@ -1,0 +1,2 @@
+Error de tipos: línea 4: 'vidas' es let (inmutable); usa var
+1 error(es). No se ejecuta.

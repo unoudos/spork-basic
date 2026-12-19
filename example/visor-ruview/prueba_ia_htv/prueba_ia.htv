@@ -1,0 +1,9 @@
+<!doctype html>
+<html data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>prueba_ia</title>
+<link rel="stylesheet" href="assets/css/sb_ui.css"></head>
+<body><pre id="spork-console"></pre>
+<div style="padding:20px;font-family:sans-serif;color:#eee;background:#1e1e2e">
+    <h2>Prueba de IA</h2>
+    <pre id="salida">Cargando TensorFlow.js...</pre>
+  </div>
+<script src="assets/js/prueba_ia.js"></script></body></html>

@@ -1,0 +1,37 @@
+
+import ui
+import game
+
+// Pong con el módulo game: velocidad por segundo (igual en cualquier equipo), colisiones y táctil/ratón para la pala.
+ui.window("Pong", 800, 500)
+var py = 220
+var ay = 220
+var bx = 400.0
+var by = 250.0
+var vx = 300.0
+var vy = 160.0
+var p1 = 0
+var p2 = 0
+while true {
+    let dt = game.frame(60)
+    let s = game.secs(dt)
+    if ui.key_down("up") { py = py - 420 * dt / 1000 }
+    if ui.key_down("down") { py = py + 420 * dt / 1000 }
+    if game.pressed() { py = ui.mouse_y() - 30 }
+    py = game.clamp(py, 0, 440)
+    if int(by) < ay + 30 { ay = ay - 240 * dt / 1000 }
+    if int(by) > ay + 30 { ay = ay + 240 * dt / 1000 }
+    ay = game.clamp(ay, 0, 440)
+    bx = bx + vx * s
+    by = by + vy * s
+    if by < 8.0 || by > 492.0 { vy = -vy }
+    if vx < 0.0 && game.hit_circle_rect(int(bx), int(by), 8, 10, py, 10, 60) { vx = -vx }
+    if vx > 0.0 && game.hit_circle_rect(int(bx), int(by), 8, 780, ay, 10, 60) { vx = -vx }
+    if bx < 0.0 { p2 = p2 + 1  bx = 400.0  by = 250.0  vx = 300.0 }
+    if bx > 800.0 { p1 = p1 + 1  bx = 400.0  by = 250.0  vx = -300.0 }
+    ui.clear("black")
+    ui.text(330, 35, "P1: " + str(p1) + "    P2: " + str(p2), "white")
+    ui.rect(10, py, 10, 60, "white")
+    ui.rect(780, ay, 10, 60, "white")
+    ui.circle(int(bx), int(by), 8, "white")
+}

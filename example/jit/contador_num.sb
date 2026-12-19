@@ -1,0 +1,18 @@
+// contadores de `for`: como índice, en float(), usados como int y con nombres repetidos
+var [int] v = [10, 20, 30]
+for i in 0..len(v) { v[i] += 1 }
+for i in 0..len(v) { print(v[i], float(i)) }
+var t = 0
+for i in 0..3 { t += i * v[i] }
+print(t)
+var [[int]] m = [[1, 2], [3, 4]]
+for i in 0..2 { for j in 0..2 { print(m[i][j]) } }
+var {int: int} d = {0: 5, 1: 6}
+for i in 0..2 { print(d[i]) }
+for i in 0..2 { let f = fn(int x) -> int => x + i
+  print(f(v[i]), "#{i}") }
+for i in 0..2 {
+  let v = {0: 7, 1: 8}
+  print(v[i])
+}
+try { for i in 0..5 { print(v[i]) } } catch e { print(e) }

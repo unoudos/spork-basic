@@ -1,0 +1,3 @@
+Error de tipos: línea 5: argumento 1 de 'f': 'x' es let; un parámetro ref necesita una variable var
+Error de tipos: línea 6: argumento 1 de 'f': un parámetro ref necesita una variable, no una expresión
+2 error(es). No se ejecuta.

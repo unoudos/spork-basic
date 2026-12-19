@@ -1,0 +1,10 @@
+{
+  "module": "pimos",
+  "target": "wasm",
+  "file": "pimos.rs.wasm",
+  "hash": "7a33d2a99282700c",
+  "functions": [
+    {"name": "primos", "params": [{"name": "hasta", "type": "i64", "spk": "int"}], "returns": "i64", "spk": "pimos.primos(int hasta) -> int"},
+    {"name": "saluda", "params": [{"name": "nombre", "type": "&str", "spk": "string"}], "returns": "String", "spk": "pimos.saluda(string nombre) -> string"}
+  ]
+}

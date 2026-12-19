@@ -1,0 +1,72 @@
+// fisica: física 2D (gravedad, choques y rebotes) con Matter.js desde spk, en páginas web.
+// En el programa:  html{ <script src="https://unpkg.com/matter-js@0.20.0/build/matter.min.js"></script> }
+//                  import "fisica"   y antes de crear nada: fisica.inicia()
+// Las coordenadas son las de la ventana de `ui`, y x, y son el CENTRO de cada cuerpo.
+
+fn inicia() {
+  js{
+  window.fisica = (() => {
+    const M = Matter, motor = M.Engine.create()
+    let cuerpos = []
+    const nuevo = b => { M.Composite.add(motor.world, b); return cuerpos.push(b) - 1 }
+    return {
+      suelo: (x, y, w, h) => nuevo(M.Bodies.rectangle(x, y, w, h, { isStatic: true })),
+      caja: (x, y, w, h) => nuevo(M.Bodies.rectangle(x, y, w, h, { friction: 0.6 })),
+      bola: (x, y, r) => nuevo(M.Bodies.circle(x, y, r, { restitution: 0.4, density: 0.004 })),
+      lanza: (id, vx, vy) => M.Body.setVelocity(cuerpos[id], { x: vx, y: vy }),
+      paso: () => M.Engine.update(motor, 1000 / 60),
+      px: id => cuerpos[id].position.x,
+      py: id => cuerpos[id].position.y,
+      angulo: id => cuerpos[id].angle,
+      limpia: () => { M.Composite.clear(motor.world, false); cuerpos = [] },
+      pinta: (id, color) => {
+        const g = document.getElementById('spk-canvas').getContext('2d'), b = cuerpos[id]
+        g.beginPath()
+        if (b.circleRadius) g.arc(b.position.x, b.position.y, b.circleRadius, 0, 2 * Math.PI)
+        else { for (const v of b.vertices) g.lineTo(v.x, v.y); g.closePath() }
+        g.fillStyle = color; g.fill()
+      }
+    }
+  })()
+  }
+}
+
+fn suelo(float x, float y, float ancho, float alto) -> int {
+  var id = 0
+  js{ id = fisica.suelo(x, y, ancho, alto) }
+  return id
+}
+fn caja(float x, float y, float ancho, float alto) -> int {
+  var id = 0
+  js{ id = fisica.caja(x, y, ancho, alto) }
+  return id
+}
+fn bola(float x, float y, float radio) -> int {
+  var id = 0
+  js{ id = fisica.bola(x, y, radio) }
+  return id
+}
+// Da una velocidad a un cuerpo (píxeles por fotograma).
+fn lanza(int id, float vx, float vy) { js{ fisica.lanza(id, vx, vy) } }
+// Avanza la simulación un fotograma (1/60 s).
+fn paso() { js{ fisica.paso() } }
+fn pos_x(int id) -> float {
+  var v = 0.0
+  js{ v = fisica.px(id) }
+  return v
+}
+fn pos_y(int id) -> float {
+  var v = 0.0
+  js{ v = fisica.py(id) }
+  return v
+}
+// En radianes.
+fn angulo(int id) -> float {
+  var v = 0.0
+  js{ v = fisica.angulo(id) }
+  return v
+}
+// Quita todos los cuerpos; los id anteriores dejan de valer.
+fn limpia() { js{ fisica.limpia() } }
+// Dibuja el cuerpo relleno, con su giro.
+fn pinta(int id, string color) { js{ fisica.pinta(id, color) } }

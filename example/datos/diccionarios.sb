@@ -1,0 +1,50 @@
+// diccionarios: {clave: valor}, conservan el orden de inserción
+func contar(string texto) -> {string: int} {
+    var {string: int} n = {}
+    for w in split(texto, " ") {
+        n[w] = get(n, w, 0) + 1
+    }
+    return n
+}
+
+func main() {
+    var ages = {"ana": 31, "luis": 27}
+    ages["marta"] = 45
+    ages["ana"] = 32
+    ages["luis"] += 1
+    print(ages)
+    print(ages["marta"])
+    print(len(ages))
+    print(has(ages, "luis"), has(ages, "pepe"))
+    print(keys(ages))
+    print(values(ages))
+
+    for k in ages { print(k + " -> " + str(ages[k])) }
+    for k, v in ages { print(k, v * 2) }
+
+    ages = remove(ages, "luis")
+    print(ages)
+
+    // palabras
+    let c = contar("a b a c b a")
+    for k, v in c { print(k + "=" + str(v)) }
+
+    // claves enteras
+    var {int: string} dias = {1: "lunes", 2: "martes"}
+    dias[7] = "domingo"
+    print(dias[7], len(dias))
+
+    // valores que son arrays / diccionarios dentro de arrays
+    var {string: [int]} grupos = {"pares": [2, 4], "impares": [1, 3]}
+    print(grupos["pares"][1])
+    grupos["pares"][0] = 20
+    print(grupos)
+
+    // clave que no existe: error recuperable
+    try {
+        print(ages["nadie"])
+    } catch e {
+        print("error: " + e)
+    }
+    print(get(ages, "nadie", -1))
+}

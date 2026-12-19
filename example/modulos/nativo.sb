@@ -1,0 +1,10 @@
+// Bloques nativos: cada destino se queda solo con el suyo (kt{} ts{} js{} html{}); el intérprete los ignora salvo js{} en una ventana
+print("hola")
+js {
+  console.log("desde js {a}");
+}
+kt {
+  println("desde kt")
+}
+let cs = 3
+print(cs)

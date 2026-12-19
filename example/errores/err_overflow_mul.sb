@@ -1,0 +1,6 @@
+fn main() {
+    print("antes")
+    var x = 4611686018427387904
+    x *= 2
+    print(x)
+}

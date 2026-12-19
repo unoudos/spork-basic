@@ -1,0 +1,13 @@
+import mat
+
+var a = mat.from_flat(2, 2, [4.0, 7.0, 2.0, 6.0])
+print(mat.det(a))
+print(mat.inv(a))
+print(mat.mul(a, mat.inv(a)))
+print(mat.transpose(mat.from_flat(2, 3, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])))
+print(mat.add(a, mat.identity(2)), mat.scale(a, 0.5))
+var m = mat.zeros(2, 2)
+m[mat.at(m, 0, 1)] = 9.0
+print(mat.get(m, 0, 1), mat.rows(m), mat.cols(m), mat.get(mat.set(m, 1, 0, 3.0), 1, 0))
+print(mat.solve(mat.from_flat(2, 2, [2.0, 1.0, 1.0, 3.0]), [3.0, 5.0]))
+print(mat.det(mat.identity(4)))

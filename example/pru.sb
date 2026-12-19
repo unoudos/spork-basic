@@ -1,0 +1,9 @@
+window("Cache", 800, 500)
+draw_clear("#101018")
+
+var n = 0
+while n < 10 {
+  draw_image("image.jpg", 40, 40)
+  wait(100)
+  n += 1
+}

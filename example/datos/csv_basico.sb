@@ -1,0 +1,7 @@
+import csv
+
+var filas = csv.parse("nombre,edad\nAna,31\n\"Pérez, Leo\",7\n\"dice \"\"hola\"\"\",1\n")
+for f in filas { print(len(f), f[0]) }
+print(csv.encode(filas))
+for r in csv.records(filas) { print(r["nombre"], "->", r["edad"]) }
+print(csv.encode_sep([["a;b", "c"]], ";"))

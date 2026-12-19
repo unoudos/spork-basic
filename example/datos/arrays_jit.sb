@@ -1,0 +1,55 @@
+struct Punto {
+    float x
+    float y
+}
+
+func suma([int] xs) -> int {
+    var int t = 0
+    for x in xs {
+        t += x
+    }
+    return t
+}
+
+func cuadrados(int n) -> [int] {
+    var [int] r = []
+    for i in 0..n {
+        r = push(r, i * i)
+    }
+    return r
+}
+
+func main() {
+    var [int] a = [1, 2, 3]
+    let b = a
+    a[0] = 100
+    print(a, b, len(a))
+
+    let c = cuadrados(10)
+    print(c, suma(c))
+
+    var [Punto] ps = []
+    for i in 0..5 {
+        ps = push(ps, Punto { x: float(i), y: float(i) * 2.0 })
+    }
+    ps[2].x = 99.0
+    print(ps)
+
+    let int n = 5000000
+    var [bool] comp = []
+    for i in 0..n + 1 {
+        comp = push(comp, false)
+    }
+    var int cnt = 0
+    for i in 2..n + 1 {
+        if !comp[i] {
+            cnt += 1
+            var int j = i * i
+            while j <= n {
+                comp[j] = true
+                j += i
+            }
+        }
+    }
+    print("primos hasta", n, "=", cnt)
+}

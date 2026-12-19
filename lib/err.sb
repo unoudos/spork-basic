@@ -1,0 +1,14 @@
+// err — errores propios.
+//
+//   fail("algo salió mal")        // termina el programa con ese mensaje, o salta al catch más cercano
+//
+//   try {
+//       let t = fs.read("datos.txt")
+//   } catch e {
+//       print("no se pudo leer: " + e)
+//   }
+//
+// `fail` está disponible sin importar nada. Dentro de `catch`, `e` es un string con el mensaje
+// (sin el "línea N:"). Para volver a lanzar el error: `fail(e)`.
+
+@native("err.fail") fn fail(string mensaje)

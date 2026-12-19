@@ -1,0 +1,840 @@
+// DSP de SSTV en spork-basic puro: sirve igual en nativo (spk) y en la página (#@html).
+// No toca el DOM: lo que ocurre se apunta en la lista `eventos` y el programa lo recoge.
+// Portado de dsp.spk. Prefijos: fm_ (demodulador), dec_ (decodificador), enc_ (codificador).
+
+global let float SIN = -1000000000.0     // "no hay dato" (antes NaN)
+global let float DOS_PI = 6.283185307179586
+global let float WP = 0.004              // ventana del rastreador de pulsos
+global let float TOLP = 0.005            // tolerancia entre pulsos
+
+fn ceros(int n) -> [float] {
+    var [float] v = []
+    for i in 0..n { push(v, 0.0) }
+    return v
+}
+
+// ── Modos ────────────────────────────────────────────────────────────────
+// tipo: 0 = RGB (Martin y Scottie), 1 = PD, 2 = Robot 36
+struct Modo {
+    string nombre, int vis, int w, int h, int tipo, float sync, float scan, float linea, int rows,
+    float off0, float off1, float off2, float off3, float first, float fin, float ini, float pre, float sep, bool scott
+}
+
+global var [Modo] modos = []
+global var [int] orden = []              // índices de modos, de menor a mayor tiempo de línea
+
+fn modo_rgb(string nombre, int vis, float T, bool scott) {
+    var sync = 0.004862
+    var pre = 0.000572
+    if scott { sync = 0.009  pre = 0.0015 }
+    let sep = pre
+    let g = sync + pre
+    let b = g + T + sep
+    let r = b + T + sep
+    var o0 = r  var o1 = g  var o2 = b
+    var linea = sync + pre + 3.0 * T + 3.0 * sep
+    var first = 0.0
+    if scott {
+        o0 = sync + pre  o1 = 0.0 - (2.0 * T + sep)  o2 = 0.0 - T
+        linea = sync + pre + 3.0 * T + 2.0 * sep
+        first = 2.0 * T + 2.0 * sep
+    }
+    push(modos, Modo { nombre: nombre, vis: vis, w: 320, h: 256, tipo: 0, sync: sync, scan: T, linea: linea, rows: 1,
+        off0: o0, off1: o1, off2: o2, off3: 0.0, first: first, fin: max(o0, max(o1, o2)) + T, ini: min(0.0, min(o0, min(o1, o2))), pre: pre, sep: sep, scott: scott })
+}
+
+// PD: una sincronía por pareja de líneas: Y(par), R-Y, B-Y, Y(impar)
+fn modo_pd(string nombre, int vis, int w, int h, float T) {
+    let sync = 0.02
+    let pre = 0.00208
+    let o = sync + pre
+    push(modos, Modo { nombre: nombre, vis: vis, w: w, h: h, tipo: 1, sync: sync, scan: T, linea: sync + pre + 4.0 * T, rows: 2,
+        off0: o, off1: o + T, off2: o + 2.0 * T, off3: o + 3.0 * T, first: 0.0, fin: o + 4.0 * T, ini: 0.0, pre: pre, sep: 0.0, scott: false })
+}
+
+fn init_modos() {
+    if len(modos) > 0 { return }
+    modo_rgb("Martin M1", 44, 0.146432, false)
+    modo_rgb("Martin M2", 40, 0.073216, false)
+    modo_rgb("Scottie S1", 60, 0.13824, true)
+    modo_rgb("Scottie S2", 56, 0.088064, true)
+    modo_rgb("Scottie DX", 76, 0.3456, true)
+    push(modos, Modo { nombre: "Robot 36", vis: 8, w: 320, h: 240, tipo: 2, sync: 0.009, scan: 0.088, linea: 0.15, rows: 1,
+        off0: 0.012, off1: 0.0, off2: 0.0, off3: 0.0, first: 0.0, fin: 0.15, ini: 0.0, pre: 0.003, sep: 0.0, scott: false })
+    modo_pd("PD 50", 93, 320, 256, 0.09152)
+    modo_pd("PD 90", 99, 320, 256, 0.17024)
+    modo_pd("PD 120", 95, 640, 496, 0.1216)
+    modo_pd("PD 160", 98, 512, 400, 0.195584)
+    modo_pd("PD 180", 96, 640, 496, 0.18304)
+    modo_pd("PD 240", 97, 640, 496, 0.24448)
+    modo_pd("PD 290", 94, 800, 616, 0.2288)
+    // Robot 36 (150 ms) antes que Scottie DX (1050 ms = 7 líneas de Robot), que si no se confundiría con él
+    for i in 0..len(modos) {
+        push(orden, i)
+        var j = i
+        while j > 0 && modos[orden[j - 1]].linea > modos[i].linea {
+            orden[j] = orden[j - 1]
+            j -= 1
+        }
+        orden[j] = i
+    }
+}
+
+fn modo_por_vis(int v) -> int {
+    for i in 0..len(modos) { if modos[i].vis == v { return i } }
+    return -1
+}
+
+// ── Eventos hacia la interfaz ───────────────────────────────────────────
+// los píxeles de una fila van en `pixeles` (desde ini, largo valores): el JIT no admite arrays dentro de structs
+struct Ev { string tipo, int n, string texto, int ini, int largo }
+global var [int] pixeles = []
+global var [Ev] eventos = []
+
+// el JIT quiere saber el tipo de un array vacío
+fn sin_evs() -> [Ev] { var [Ev] v = []  return v }
+fn sin_pulsos() -> [Pulso] { var [Pulso] v = []  return v }
+fn sin_floats() -> [float] { var [float] v = []  return v }
+fn sin_ints() -> [int] { var [int] v = []  return v }
+fn evento(string tipo, int n, string texto) {
+    push(eventos, Ev { tipo: tipo, n: n, texto: texto, ini: 0, largo: 0 })
+}
+fn anota(string texto) { evento("log", 0, texto) }
+fn limpia_eventos() { eventos = sin_evs()  pixeles = sin_ints() }
+
+// ── Demodulador FM ──────────────────────────────────────────────────────
+// Se mezcla con 1900 Hz, se filtra (dos medias móviles) y se acumula el producto de muestras consecutivas.
+// El ángulo de esa suma en una ventana da la frecuencia media, ponderada por la potencia.
+global var float fm_fs = 48000.0
+global var float fm_fsd = 24000.0
+global var int fm_D = 2
+global var int fm_L = 15
+global var float fm_cr = 1.0
+global var float fm_ci = 0.0
+global var float fm_pr = 1.0
+global var float fm_pi = 0.0
+global var [float] fm_b1r = []
+global var [float] fm_b1i = []
+global var [float] fm_b2r = []
+global var [float] fm_b2i = []
+global var int fm_k = 0
+global var float fm_s1r = 0.0
+global var float fm_s1i = 0.0
+global var float fm_s2r = 0.0
+global var float fm_s2i = 0.0
+global var float fm_zr0 = 0.0
+global var float fm_zi0 = 0.0
+global var float fm_ar = 0.0
+global var float fm_ai = 0.0
+global var int fm_ac = 0
+global var int fm_base = 0
+global var [float] fm_re = []
+global var [float] fm_im = []
+global var [float] fm_zr = []
+global var [float] fm_zi = []
+global var int fm_n = 0
+// Los cuatro búferes son circulares y de tamaño fijo: no se copian ni se reasignan nunca
+global var int RING = 524288
+
+fn fm_init(float fs) {
+    fm_fs = fs
+    fm_D = max(1, int(round(fs / 24000.0)))
+    fm_fsd = fs / float(fm_D)
+    fm_L = max(3, int(round(fs / 3200.0)))
+    let w0 = DOS_PI * 1900.0 / fs
+    fm_cr = cos(w0)  fm_ci = 0.0 - sin(w0)  fm_pr = 1.0  fm_pi = 0.0
+    fm_b1r = ceros(fm_L)  fm_b1i = ceros(fm_L)  fm_b2r = ceros(fm_L)  fm_b2i = ceros(fm_L)
+    fm_k = 0  fm_s1r = 0.0  fm_s1i = 0.0  fm_s2r = 0.0  fm_s2i = 0.0  fm_zr0 = 0.0  fm_zi0 = 0.0  fm_ar = 0.0  fm_ai = 0.0  fm_ac = 0
+    fm_base = 0
+    fm_n = 0
+    if len(fm_re) == 0 { for i in 0..RING { push(fm_re, 0.0)  push(fm_im, 0.0)  push(fm_zr, 0.0)  push(fm_zi, 0.0) } }
+}
+
+@fast
+fn fm_push_k([float] x, int desde, int hasta) {
+    var l_cr = fm_cr
+    var l_ci = fm_ci
+    var l_pr = fm_pr
+    var l_pi = fm_pi
+    var l_k = fm_k
+    var l_s1r = fm_s1r
+    var l_s1i = fm_s1i
+    var l_s2r = fm_s2r
+    var l_s2i = fm_s2i
+    var l_ar = fm_ar
+    var l_ai = fm_ai
+    var l_zr0 = fm_zr0
+    var l_zi0 = fm_zi0
+    var l_ac = fm_ac
+    var l_L = fm_L
+    var l_D = fm_D
+    var w = fm_n % RING
+    for i in desde..hasta {
+        let v = x[i]
+        let mr = v * l_pr
+        let mi = v * l_pi
+        let nr = l_pr * l_cr - l_pi * l_ci
+        l_pi = l_pr * l_ci + l_pi * l_cr
+        l_pr = nr
+        let k = l_k
+        l_s1r += mr - fm_b1r[k]  fm_b1r[k] = mr  l_s1i += mi - fm_b1i[k]  fm_b1i[k] = mi
+        l_s2r += l_s1r - fm_b2r[k]  fm_b2r[k] = l_s1r  l_s2i += l_s1i - fm_b2i[k]  fm_b2i[k] = l_s1i
+        l_k += 1
+        if l_k == l_L { l_k = 0 }
+        l_ar += l_s2r * l_zr0 + l_s2i * l_zi0
+        l_ai += l_s2i * l_zr0 - l_s2r * l_zi0
+        l_zr0 = l_s2r
+        l_zi0 = l_s2i
+        l_ac += 1
+        if l_ac == l_D {
+            fm_re[w] = l_ar  fm_im[w] = l_ai  fm_zr[w] = l_s2r  fm_zi[w] = l_s2i
+            w += 1
+            if w == RING { w = 0 }
+            fm_n += 1
+            l_ar = 0.0  l_ai = 0.0  l_ac = 0
+        }
+    }
+    let m = sqrt(l_pr * l_pr + l_pi * l_pi)
+    l_pr /= m
+    l_pi /= m
+    fm_pr = l_pr
+    fm_pi = l_pi
+    fm_k = l_k
+    fm_s1r = l_s1r
+    fm_s1i = l_s1i
+    fm_s2r = l_s2r
+    fm_s2i = l_s2i
+    fm_ar = l_ar
+    fm_ai = l_ai
+    fm_zr0 = l_zr0
+    fm_zi0 = l_zi0
+    fm_ac = l_ac
+}
+
+fn fm_push([float] x, int desde, int hasta) {
+    if desde < 0 || hasta > len(x) { return }
+    fm_push_k(x, desde, hasta)
+}
+
+fn fm_drop_before(float idx) {
+    var d = int(floor(idx)) - fm_base
+    if d < 60000 { return }
+    fm_base = min(fm_n, fm_base + d)
+}
+
+fn fm_now() -> float { return float(fm_n) / fm_fsd }
+
+// frecuencia media entre dos índices absolutos (a la tasa fsd); SIN si faltan datos
+fn fm_freq(float i0, float i1) -> float {
+    let a = int(round(i0)) - fm_base
+    var b = int(round(i1)) - fm_base
+    if b <= a { b = a + 1 }
+    if a < 0 || b > fm_n - fm_base { return SIN }
+    var sr = 0.0
+    var si = 0.0
+    var k = (fm_base + a) % RING
+    for i in a..b {
+        sr += fm_re[k]  si += fm_im[k]
+        k += 1
+        if k == RING { k = 0 }
+    }
+    if sr == 0.0 && si == 0.0 { return SIN }
+    return 1900.0 + atan2(si, sr) * fm_fs / DOS_PI
+}
+
+// Fracción de la energía de la ventana que es un tono de 1200 Hz (0 a 1): correlador estrecho, casi inmune al eco de los píxeles
+fn fm_rho(float i0, float i1) -> float {
+    let a = int(round(i0)) - fm_base
+    var b = int(round(i1)) - fm_base
+    if b <= a { b = a + 1 }
+    if a < 0 || b > fm_n - fm_base { return SIN }
+    let kk = DOS_PI * 700.0 / fm_fsd
+    var sr = 0.0
+    var si = 0.0
+    var pw = 0.0
+    var c = cos(kk * float(fm_base + a))
+    var sn = sin(kk * float(fm_base + a))
+    var k = (fm_base + a) % RING
+    let dc = cos(kk)
+    let ds = sin(kk)
+    for i in a..b {
+        let xr = fm_zr[k]
+        let xi = fm_zi[k]
+        k += 1
+        if k == RING { k = 0 }
+        sr += xr * c - xi * sn
+        si += xr * sn + xi * c
+        pw += xr * xr + xi * xi
+        let nc = c * dc - sn * ds
+        sn = c * ds + sn * dc
+        c = nc
+    }
+    if pw == 0.0 { return SIN }
+    return (sr * sr + si * si) / (float(b - a) * pw)
+}
+
+fn frec(float t0, float t1) -> float { return fm_freq(t0 * fm_fsd, t1 * fm_fsd) }
+fn rho(float t0, float t1) -> float { return fm_rho(t0 * fm_fsd, t1 * fm_fsd) }
+
+// ── Decodificador en flujo ──────────────────────────────────────────────
+// estado: "buscar" (VIS o cadencia de sync), "bloqueo" (modo elegido a mano), "imagen" (decodificando filas)
+struct Pulso { float t, float ancho }
+
+global var string dec_estado = "buscar"
+global var int dec_forzado = -1
+global var int dec_modo = 0
+global var float dec_scanT = 0.0
+global var float dec_esperado = 0.0
+global var int dec_fila = 0
+global var int dec_fallos = 0
+global var float dec_tol = 0.02
+global var [float] dec_r36y = []
+global var [float] dec_r36cr = []
+global var [Pulso] dec_pulsos = []
+global var float dec_rIni = -1.0
+global var float dec_rFin = -1.0
+global var float dec_pulsoT = 0.0
+global var float dec_ultDiag = 0.0
+global var string dec_ultTexto = ""
+global var float dec_ultAviso = -10.0
+// lo que lee la interfaz
+global var float st_level = 0.0
+global var float st_f = -1000000000.0
+global var string st_diag = ""
+
+fn dec_init(float fs) {
+    init_modos()
+    fm_init(fs)
+    dec_estado = "buscar"  dec_forzado = -1  dec_scanT = 0.0  dec_modo = 0  dec_esperado = 0.0  dec_fila = 0  dec_fallos = 0  dec_tol = 0.02
+    dec_r36y = sin_floats()  dec_r36cr = sin_floats()  dec_pulsos = sin_pulsos()  dec_rIni = -1.0  dec_rFin = -1.0  dec_pulsoT = 0.0  dec_ultDiag = 0.0  dec_ultTexto = ""  dec_ultAviso = -10.0
+    st_level = 0.0  st_f = SIN  st_diag = ""
+}
+
+fn val(float f) -> float { return max(0.0, min(255.0, (f - 1500.0) / 800.0 * 255.0)) }
+
+// Ventana del correlador de sync: la mitad del pulso (entre 2,4 y 8 ms). Umbral 0,25 = solape del 50 %
+fn ventana_sync(float syncT) -> float { return max(0.0024, min(0.008, 0.5 * syncT)) }
+
+fn canal(float t0, float T, int w) -> [float] {
+    var [float] out = []
+    let paso = T / float(w)
+    for j in 0..w { push(out, val(frec(t0 + float(j) * paso, t0 + float(j + 1) * paso))) }
+    return out
+}
+
+fn byte(float v) -> int { return int(round(max(0.0, min(255.0, v)))) }
+
+// fila Y + crominancias; si una está vacía se toma como neutra
+fn ycc([float] y, [float] cr, [float] cb, int w) -> [int] {
+    var [int] px = []
+    for x in 0..w {
+        var c1 = 0.0
+        var c2 = 0.0
+        if len(cr) > 0 { c1 = cr[min(len(cr) - 1, x * len(cr) / w)] - 128.0 }
+        if len(cb) > 0 { c2 = cb[min(len(cb) - 1, x * len(cb) / w)] - 128.0 }
+        push(px, byte(y[x] + 1.402 * c1))
+        push(px, byte(y[x] - 0.344136 * c2 - 0.714136 * c1))
+        push(px, byte(y[x] + 1.772 * c2))
+    }
+    return px
+}
+
+fn emite(int y, [int] px) {
+    if y >= 0 && y < modos[dec_modo].h {
+        push(eventos, Ev { tipo: "fila", n: y, texto: "", ini: len(pixeles), largo: len(px) })
+        for v in px { push(pixeles, v) }
+    }
+}
+
+// inicio (s) del pulso de sync más largo cerca de esp; SIN si no hay
+fn busca_sync(float esp, float tol, float syncT, bool estricto) -> float {
+    let ws = ventana_sync(syncT)
+    var ini = SIN
+    var fin = SIN
+    var mIni = SIN
+    var mFin = SIN
+    var mLen = -1.0
+    var a = esp - tol - 0.3 * ws
+    let a1 = esp + tol + syncT - 0.7 * ws
+    while a <= a1 {
+        if rho(a, a + ws) > 0.25 {
+            if ini == SIN { ini = a }
+            fin = a
+        } else {
+            if ini != SIN && fin - ini > mLen { mLen = fin - ini  mIni = ini  mFin = fin }
+            ini = SIN
+        }
+        a += 0.0002
+    }
+    if ini != SIN && fin - ini > mLen { mLen = fin - ini  mIni = ini  mFin = fin }
+    if mIni == SIN || mLen < 0.55 * syncT { return SIN }
+    // mLen = duración real del pulso: distingue sync de 4,9, 9 y 20 ms
+    if estricto && abs(mLen - syncT) > 0.3 * syncT { return SIN }
+    // flanco de bajada: en la primera línea el bit de parada del VIS, también a 1200 Hz, queda pegado al inicio del sync
+    return mFin + 0.5 * ws - syncT
+}
+
+fn dec_empieza(int m, float t0, float tol) {
+    dec_modo = m  dec_esperado = t0  dec_fila = 0  dec_fallos = 0  dec_tol = tol  dec_r36y = sin_floats()  dec_r36cr = sin_floats()
+    dec_pulsos = sin_pulsos()  dec_rIni = -1.0  dec_estado = "imagen"
+    evento("modo", m, modos[m].nombre)
+}
+
+// ── Sin VIS: cadena de cuatro pulsos de 1200 Hz a la distancia de línea de algún modo ──
+fn rastrea_pulsos() {
+    let now = fm_now()
+    if dec_pulsoT < now - 6.0 { dec_pulsoT = now - 6.0 }
+    var a = dec_pulsoT
+    while a + WP <= now - 0.03 {
+        if rho(a, a + WP) > 0.25 {
+            if dec_rIni < 0.0 { dec_rIni = a }
+            dec_rFin = a
+        } else if dec_rIni >= 0.0 {
+            let ancho = dec_rFin - dec_rIni
+            if ancho >= 0.0035 && ancho <= 0.03 { push(dec_pulsos, Pulso { t: dec_rFin + 0.5 * WP, ancho: ancho }) }
+            dec_rIni = -1.0
+        }
+        a += 0.0005
+    }
+    dec_pulsoT = a
+    if len(dec_pulsos) > 80 {
+        var [Pulso] r = []
+        for i in len(dec_pulsos) - 80..len(dec_pulsos) { push(r, dec_pulsos[i]) }
+        dec_pulsos = r
+    }
+}
+
+fn busca_pulso(float t, float sT) -> int {
+    var i = len(dec_pulsos) - 1
+    while i >= 0 {
+        if dec_pulsos[i].t < t - TOLP { break }
+        if abs(dec_pulsos[i].t - t) <= TOLP && abs(dec_pulsos[i].ancho - sT) <= 0.35 * sT + 0.0006 { return i }
+        i -= 1
+    }
+    return -1
+}
+
+fn cadencia_pulsos() -> bool {
+    let n = len(dec_pulsos)
+    var i = n - 1
+    while i >= 3 && i >= n - 12 {
+        let t3 = dec_pulsos[i].t
+        let a3 = dec_pulsos[i].ancho
+        for k in 0..len(orden) {
+            let m = orden[k]
+            let sync = modos[m].sync
+            let linea = modos[m].linea
+            if abs(a3 - sync) > 0.35 * sync + 0.0006 { continue }
+            let p2 = busca_pulso(t3 - linea, sync)
+            if p2 < 0 { continue }
+            let p1 = busca_pulso(dec_pulsos[p2].t - linea, sync)
+            if p1 < 0 { continue }
+            let p0 = busca_pulso(dec_pulsos[p1].t - linea, sync)
+            if p0 < 0 { continue }
+            let t0 = dec_pulsos[p0].t - sync
+            anota("modo " + modos[m].nombre + " reconocido por la cadencia de sync (sin VIS)")
+            dec_scanT = t0 + 0.01
+            dec_empieza(m, t0, 0.004)
+            return true
+        }
+        i -= 1
+    }
+    return false
+}
+
+fn mediana([float] v) -> float {
+    var [float] b = []
+    for x in v {
+        push(b, x)
+        var j = len(b) - 1
+        while j > 0 && b[j - 1] > x { b[j] = b[j - 1]  j -= 1 }
+        b[j] = x
+    }
+    return b[len(b) / 2]
+}
+
+fn diagnostico() {
+    let now = fm_now()
+    if now - dec_ultDiag < 3.0 { return }
+    dec_ultDiag = now
+    var [float] tiempos = []
+    var [float] anchos = []
+    for p in dec_pulsos { if p.t > now - 8.0 { push(tiempos, p.t)  push(anchos, p.ancho) } }
+    var txt = str(len(tiempos)) + " pulsos de 1200 Hz en 8 s"
+    if len(tiempos) >= 2 {
+        var [float] iv = []
+        for i in 1..len(tiempos) { push(iv, tiempos[i] - tiempos[i - 1]) }
+        let mi = mediana(iv)
+        var cerca = ""
+        for k in 0..len(orden) { if abs(modos[orden[k]].linea - mi) / modos[orden[k]].linea < 0.05 { cerca = modos[orden[k]].nombre } }
+        txt = str(len(tiempos)) + " pulsos de sync · cada " + str(int(round(mi * 1000.0))) + " ms · ancho " + str(round(mediana(anchos) * 10000.0) / 10.0) + " ms"
+        if cerca != "" { txt += " → parece " + cerca }
+    }
+    st_diag = txt
+    if txt != dec_ultTexto { dec_ultTexto = txt  anota("sync: " + txt) }
+}
+
+fn paso_buscar() -> bool {
+    rastrea_pulsos()
+    while dec_scanT + 0.32 <= fm_now() {
+        let p = dec_scanT
+        dec_scanT += 0.004
+        if !(rho(p + 0.010, p + 0.020) > 0.35) { continue }
+        let fl = frec(p - 0.15, p - 0.012)
+        if !(fl > 1830.0 && fl < 1970.0) { continue }
+        var s = p
+        var a = p - 0.02
+        while a <= p + 0.03 {
+            if rho(a, a + 0.004) > 0.25 { s = a + 0.002  break }
+            a += 0.0005
+        }
+        var bits = 0
+        var peso = 1
+        var unos = 0
+        var ok = true
+        for k in 0..8 {
+            let fb = frec(s + 0.03 * float(k + 1) + 0.006, s + 0.03 * float(k + 2) - 0.006)
+            if fb < 1020.0 || fb > 1380.0 { ok = false  break }
+            var bit = 0
+            if fb < 1200.0 { bit = 1 }
+            if k < 7 { bits += bit * peso  peso *= 2 }
+            unos += bit
+        }
+        if !ok || unos % 2 != 0 {
+            if s - dec_ultAviso > 1.0 { dec_ultAviso = s  anota("posible VIS descartado (bits o paridad no válidos): señal con ruido o distorsionada") }
+            continue
+        }
+        if !(rho(s + 0.276, s + 0.294) > 0.35) { continue }
+        let m = modo_por_vis(bits)
+        if m < 0 {
+            anota("VIS " + str(bits) + ": modo no soportado")
+            dec_scanT = s + 0.3
+            continue
+        }
+        anota("VIS " + str(bits) + " → " + modos[m].nombre)
+        dec_scanT = s + 0.3
+        dec_empieza(m, s + 0.3 + modos[m].first, 0.03)
+        return true
+    }
+    if cadencia_pulsos() { return true }
+    diagnostico()
+    fm_drop_before((min(dec_scanT, fm_now()) - 4.0) * fm_fsd)
+    return false
+}
+
+// Sin VIS y con el modo elegido a mano: cadena de pulsos de sync a distancia de una línea
+fn paso_bloqueo() -> bool {
+    let m = dec_forzado
+    let sync = modos[m].sync
+    let linea = modos[m].linea
+    while dec_scanT + 2.0 * linea + 0.03 <= fm_now() {
+        let p = dec_scanT
+        dec_scanT += 0.003
+        let t0 = busca_sync(p, 0.0015, sync, true)
+        if t0 == SIN { continue }
+        let t1 = busca_sync(t0 + linea, 0.004, sync, true)
+        if t1 == SIN { continue }
+        let t2 = busca_sync(t1 + linea, 0.004, sync, true)
+        if t2 == SIN { continue }
+        dec_scanT = t0 + 0.01
+        anota("sync encontrado sin VIS")
+        dec_empieza(m, t0, 0.004)
+        return true
+    }
+    fm_drop_before((dec_scanT - 1.0) * fm_fsd)
+    return false
+}
+
+fn termina_imagen(bool completa) {
+    dec_estado = "buscar"
+    if dec_forzado >= 0 { dec_estado = "bloqueo" }
+    dec_scanT = max(dec_scanT, dec_esperado)
+    dec_pulsoT = max(dec_pulsoT, dec_esperado)
+    dec_rIni = -1.0
+    if completa { evento("fin", dec_fila, "") } else { evento("aborta", dec_fila, "") }
+}
+
+fn decodifica(float ts) {
+    let m = dec_modo
+    let w = modos[m].w
+    let scan = modos[m].scan
+    let tipo = modos[m].tipo
+    if tipo == 0 {
+        let r = canal(ts + modos[m].off0, scan, w)
+        let g = canal(ts + modos[m].off1, scan, w)
+        let b = canal(ts + modos[m].off2, scan, w)
+        var [int] px = []
+        for x in 0..w { push(px, byte(r[x]))  push(px, byte(g[x]))  push(px, byte(b[x])) }
+        emite(dec_fila, px)
+        dec_fila += 1
+    } else if tipo == 1 {
+        let ye = canal(ts + modos[m].off0, scan, w)
+        let ry = canal(ts + modos[m].off1, scan, w)
+        let by = canal(ts + modos[m].off2, scan, w)
+        let yo = canal(ts + modos[m].off3, scan, w)
+        emite(dec_fila, ycc(ye, ry, by, w))
+        emite(dec_fila + 1, ycc(yo, ry, by, w))
+        dec_fila += 2
+    } else {
+        let y = canal(ts + 0.012, 0.088, 320)
+        let fsep = frec(ts + 0.1007, ts + 0.1038)
+        let c = canal(ts + 0.106, 0.044, 160)
+        var par = dec_fila % 2 == 0
+        if fsep != SIN { par = fsep < 1900.0 }
+        var [float] nada = []
+        if par {
+            dec_r36y = y
+            dec_r36cr = c
+            emite(dec_fila, ycc(y, c, nada, 320))
+        } else {
+            if len(dec_r36y) > 0 { emite(dec_fila - 1, ycc(dec_r36y, dec_r36cr, c, 320)) }
+            emite(dec_fila, ycc(y, dec_r36cr, c, 320))
+        }
+        dec_fila += 1
+    }
+}
+
+fn paso_imagen() -> bool {
+    let m = dec_modo
+    if fm_now() < dec_esperado + dec_tol + modos[m].fin + 0.003 { return false }
+    var ts = busca_sync(dec_esperado, dec_tol, modos[m].sync, false)
+    if ts == SIN { dec_fallos += 1  ts = dec_esperado } else { dec_fallos = 0 }
+    // un corte breve de audio no debe partir la imagen: se sigue al ritmo esperado y se ensancha
+    // la ventana para volver a engancharse; solo se aborta si hay silencio o el corte es muy largo
+    if (dec_fallos > 12 && st_level < 0.003) || dec_fallos > 60 {
+        anota("se perdió la señal en la línea " + str(dec_fila))
+        termina_imagen(false)
+        return true
+    }
+    decodifica(ts)
+    dec_esperado = ts + modos[m].linea
+    dec_tol = 0.006
+    if dec_fallos > 0 { dec_tol = min(0.05, 0.006 + 0.002 * float(dec_fallos)) }
+    if dec_fila >= modos[m].h { termina_imagen(true)  return true }
+    fm_drop_before((dec_esperado + modos[m].ini - 0.03) * fm_fsd)
+    return true
+}
+
+fn dec_avanza() {
+    for guardia in 0..100000 {
+        var seguir = false
+        if dec_estado == "imagen" { seguir = paso_imagen() }
+        else if dec_estado == "bloqueo" { seguir = paso_bloqueo() }
+        else { seguir = paso_buscar() }
+        if !seguir { break }
+    }
+}
+
+// procesa x[desde..hasta)
+fn dec_tramo([float] x, int desde, int hasta) {
+    // en trozos, para que nunca quede sin decodificar más de lo que cabe en el búfer circular
+    var i = desde
+    while hasta - i > 65536 { dec_bloque(x, i, i + 65536)  i += 65536 }
+    dec_bloque(x, i, hasta)
+}
+fn dec_bloque([float] x, int desde, int hasta) {
+    var s2 = 0.0
+    for i in desde..hasta { s2 += x[i] * x[i] }
+    st_level = sqrt(s2 / float(max(1, hasta - desde)))
+    fm_push(x, desde, hasta)
+    dec_avanza()
+    st_f = SIN
+    if st_level > 0.003 {
+        let now = fm_now()
+        st_f = frec(now - 0.03, now)
+    }
+}
+fn dec_process([float] x) { dec_tramo(x, 0, len(x)) }
+
+fn dec_forzar(int m) {
+    dec_forzado = m
+    if dec_estado == "imagen" { return }
+    dec_estado = "buscar"
+    if m >= 0 { dec_estado = "bloqueo" }
+    dec_scanT = max(0.0, fm_now() - 1.0)
+}
+
+// ── Codificador (para pruebas y para emitir por el altavoz) ─────────────
+global var [float] enc_out = []
+global var float enc_fs = 48000.0
+global var float enc_t = 0.0
+global var float enc_ph = 0.0
+
+fn enc_tono(float f, float d) {
+    enc_t += d
+    let fin = int(round(enc_t * enc_fs))
+    let wd = DOS_PI * f / enc_fs
+    var n = len(enc_out)
+    while n < fin {
+        enc_ph += wd
+        if enc_ph > DOS_PI { enc_ph -= DOS_PI }
+        push(enc_out, 0.8 * sin(enc_ph))
+        n += 1
+    }
+}
+
+fn enc_barrido([float] vals, float T) {
+    let d = T / float(len(vals))
+    for i in 0..len(vals) { enc_tono(1500.0 + 800.0 * max(0.0, min(255.0, vals[i])) / 255.0, d) }
+}
+
+// img: RGB seguidos, w*h*3
+fn enc_plano([int] img, int w, int y, int c) -> [float] {
+    var [float] a = []
+    for x in 0..w { push(a, float(img[(y * w + x) * 3 + c])) }
+    return a
+}
+
+// una componente de una fila: 0 = Y, 1 = Cb, 2 = Cr
+fn enc_ycc([int] img, int w, int y, int comp) -> [float] {
+    var [float] v = []
+    for x in 0..w {
+        let i = (y * w + x) * 3
+        let r = float(img[i])
+        let g = float(img[i + 1])
+        let b = float(img[i + 2])
+        if comp == 0 { push(v, 0.299 * r + 0.587 * g + 0.114 * b) }
+        else if comp == 1 { push(v, 128.0 - 0.168736 * r - 0.331264 * g + 0.5 * b) }
+        else { push(v, 128.0 + 0.5 * r - 0.418688 * g - 0.081312 * b) }
+    }
+    return v
+}
+
+fn media2([float] a, [float] b) -> [float] {
+    var [float] r = []
+    for i in 0..len(a) { push(r, (a[i] + b[i]) / 2.0) }
+    return r
+}
+
+fn sstv_codifica(int mi, [int] img, float fs) -> [float] {
+    let m = modos[mi]
+    let w = m.w
+    let h = m.h
+    enc_out = sin_floats()  enc_fs = fs  enc_t = 0.0  enc_ph = 0.0
+    // cabecera: líder, ruptura, líder, bit de inicio, 7 bits de dato (LSB primero), paridad par, bit de parada
+    enc_tono(1900.0, 0.3)  enc_tono(1200.0, 0.01)  enc_tono(1900.0, 0.3)  enc_tono(1200.0, 0.03)
+    var par = 0
+    var resto = m.vis
+    for k in 0..7 {
+        let b = resto % 2
+        resto = resto / 2
+        par = (par + b) % 2
+        if b == 1 { enc_tono(1100.0, 0.03) } else { enc_tono(1300.0, 0.03) }
+    }
+    if par == 1 { enc_tono(1100.0, 0.03) } else { enc_tono(1300.0, 0.03) }
+    enc_tono(1200.0, 0.03)
+
+    if m.tipo == 0 {
+        for y in 0..h {
+            if m.scott {
+                enc_tono(1500.0, m.sep)  enc_barrido(enc_plano(img, w, y, 1), m.scan)  enc_tono(1500.0, m.sep)  enc_barrido(enc_plano(img, w, y, 2), m.scan)
+                enc_tono(1200.0, m.sync)  enc_tono(1500.0, m.pre)  enc_barrido(enc_plano(img, w, y, 0), m.scan)
+            } else {
+                enc_tono(1200.0, m.sync)  enc_tono(1500.0, m.pre)
+                for c in [1, 2, 0] { enc_barrido(enc_plano(img, w, y, c), m.scan)  enc_tono(1500.0, m.sep) }
+            }
+        }
+    } else if m.tipo == 1 {
+        var y = 0
+        while y < h {
+            enc_tono(1200.0, m.sync)  enc_tono(1500.0, m.pre)
+            enc_barrido(enc_ycc(img, w, y, 0), m.scan)
+            enc_barrido(media2(enc_ycc(img, w, y, 2), enc_ycc(img, w, y + 1, 2)), m.scan)
+            enc_barrido(media2(enc_ycc(img, w, y, 1), enc_ycc(img, w, y + 1, 1)), m.scan)
+            enc_barrido(enc_ycc(img, w, y + 1, 0), m.scan)
+            y += 2
+        }
+    } else {
+        for y in 0..h {
+            let y0 = y - y % 2
+            var comp = 2
+            if y % 2 == 1 { comp = 1 }
+            let dos = media2(enc_ycc(img, w, y0, comp), enc_ycc(img, w, y0 + 1, comp))
+            var [float] ch = []
+            for i in 0..160 { push(ch, (dos[2 * i] + dos[2 * i + 1]) / 2.0) }
+            enc_tono(1200.0, 0.009)  enc_tono(1500.0, 0.003)  enc_barrido(enc_ycc(img, w, y, 0), 0.088)
+            if y % 2 == 0 { enc_tono(1500.0, 0.0045) } else { enc_tono(2300.0, 0.0045) }
+            enc_tono(1900.0, 0.0015)  enc_barrido(ch, 0.044)
+        }
+    }
+    // medio segundo de cola para que el decodificador cierre la última línea
+    enc_tono(1500.0, 0.5)
+    return enc_out
+}
+
+// Imagen sintética (barras de color, degradado y círculo) en RGB
+fn imagen_sintetica(int w, int h) -> [int] {
+    let barras = [255, 255, 255, 255, 255, 0, 0, 255, 255, 0, 255, 0, 255, 0, 255, 255, 0, 0, 0, 0, 255, 0, 0, 0]
+    var [int] px = []
+    let fw = float(w)
+    let fh = float(h)
+    for y in 0..h {
+        for x in 0..w {
+            var r = 30
+            var g = 58
+            var b = 138
+            if float(y) < fh * 0.25 {
+                let k = (x * 8 / w) * 3
+                r = barras[k]  g = barras[k + 1]  b = barras[k + 2]
+            } else if float(y) < fh * 0.37 {
+                let v = x * 255 / (w - 1)
+                r = v  g = v  b = v
+            } else {
+                let dx = float(x) - fw * 0.78
+                let dy = float(y) - fh * 0.68
+                if dx * dx + dy * dy < (fh * 0.17) * (fh * 0.17) { r = 245  g = 158  b = 11 }
+            }
+            push(px, r)  push(px, g)  push(px, b)
+        }
+    }
+    return px
+}
+
+// FFT radix-2 con ventana de Hann: magnitud de n/2 bins
+fn fft_mag([float] x, int desde, int n) -> [float] {
+    var re = ceros(n)
+    var im = ceros(n)
+    let nx = min(n, len(x) - desde)
+    for i in 0..nx { re[i] = x[desde + i] * (0.5 - 0.5 * cos(DOS_PI * float(i) / float(n - 1))) }
+    var j = 0
+    for i in 1..n {
+        var bit = n / 2
+        while bit > 0 && j >= bit { j -= bit  bit = bit / 2 }
+        j += bit
+        if i < j {
+            let tr = re[i]
+            re[i] = re[j]
+            re[j] = tr
+        }
+    }
+    var l = 2
+    while l <= n {
+        let ang = 0.0 - DOS_PI / float(l)
+        let wr = cos(ang)
+        let wi = sin(ang)
+        let mitad = l / 2
+        var i = 0
+        while i < n {
+            var cr = 1.0
+            var ci = 0.0
+            for k in 0..mitad {
+                let a = i + k
+                let b = a + mitad
+                let tr = re[b] * cr - im[b] * ci
+                let ti = re[b] * ci + im[b] * cr
+                re[b] = re[a] - tr
+                im[b] = im[a] - ti
+                re[a] += tr
+                im[a] += ti
+                let nr = cr * wr - ci * wi
+                ci = cr * wi + ci * wr
+                cr = nr
+            }
+            i += l
+        }
+        l *= 2
+    }
+    var [float] out = []
+    for i in 0..n / 2 { push(out, sqrt(re[i] * re[i] + im[i] * im[i]) / float(n)) }
+    return out
+}

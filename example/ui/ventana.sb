@@ -1,0 +1,17 @@
+// Ventana con widgets usando el módulo ui (se abre una ventana; ciérrala para terminar)
+import ui
+
+fn main() {
+    ui.window("Hola ui", 500, 320)
+    ui.theme("light")
+    let b = ui.button(20, 20, 100, 30, "Pulsa")
+    let t = ui.textbox(20, 70, 250, 30)
+    let l = ui.label(20, 120, 400, 28, "")
+    let s = ui.slider(20, 170, 250, 28, 0, 100, 40)
+    var n = 0
+    while true {
+        if ui.clicked(b) { n += 1 }
+        ui.set_text(l, "clics: " + str(n) + " | texto: " + ui.get_text(t) + " | slider: " + str(ui.value(s)))
+        ui.wait(50)
+    }
+}

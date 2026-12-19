@@ -1,0 +1,28 @@
+import text re
+
+func main() {
+    print(text.pad_left("42", 6, "0"), text.pad_right("ab", 5, ".") + "|", text.center("hi", 7, "*"))
+    print(text.fixed(3.14159, 2), text.fixed(2.0, 0), text.fixed(-0.5, 3))
+    print(text.format("{} tiene {} años {{ok}}", ["Ana", str(31)]))
+    print(text.count("banana", "an"), text.index_of("banana", "an", 2), text.last_index_of("banana", "an"), text.index_of("año ñu", "ñ", 0))
+    print(text.left("hola", 2), text.right("hola", 2), text.reverse("abc"))
+    print(text.capitalize("hOLA mUNDO"), text.title("hola mundo cruel"))
+    print(text.words("  a  b   c "), text.lines("x\ny\nz"))
+    print(text.is_int("42"), text.is_int("4x"), text.is_float("3.5"), text.is_blank("  "), text.is_alpha("abc"), text.is_digit("123"))
+    print(text.hex(255), text.bin(5), text.from_hex("ff"), text.from_hex("0x10"), text.from_bin("101"))
+    print(text.base64("hola"), text.base64("ab"), text.base64("a"), text.from_base64("aG9sYQ=="))
+    print(text.strip_prefix("prefijo-x", "prefijo-"), text.strip_suffix("a.txt", ".txt"), text.replace_first("a-b-c", "-", "+"))
+
+    print(re.is_match("^[0-9]+$", "12345"), re.is_match("^[0-9]+$", "12a45"))
+    print(re.pos("b+", "aabbbcc"), re.find("[a-z]+@[a-z]+", "mail: ana@correo.com ok"), re.find("zzz", "abc") == "")
+    let g = re.groups("(\\w+)@(\\w+)\\.com", "ana@correo.com")
+    print(g, len(g), len(re.groups("x", "abc")))
+    print(re.find_all("\\d+", "a1 b22 c333"))
+    print(re.replace("\\s+", "a   b    c", " "), re.replace("(\\d+)-(\\d+)", "10-20", "$2-$1"), re.replace_first("a", "aaa", "b"))
+    print(re.split("[,;]\\s*", "a, b;c,  d"))
+    print(re.escape("1+1=2?"), re.is_match(re.escape("1+1"), "1+1=2"))
+    print(re.is_match("(?i)HOLA", "hola"))
+    try { print(re.is_match("(", "x")) } catch e { print("error: " + e) }
+    try { print(text.from_hex("zz")) } catch e { print("error: " + e) }
+    try { print(text.format("{} {}", ["solo uno"])) } catch e { print("error: " + e) }
+}

@@ -1,0 +1,77 @@
+import time
+global var [int] rev = []
+global var [float] cs = []
+global var [float] sn = []
+
+func prepara(int n) {
+    var int bits = 0
+    var int t = n
+    while t > 1 { t = t / 2; bits += 1 }
+    for i in 0..n {
+        var int r = 0
+        var int x = i
+        for b in 0..bits { r = r * 2 + x % 2; x = x / 2 }
+        push(rev, r)
+        push(cs, cos(2.0 * PI * float(i) / float(n)))
+        push(sn, -sin(2.0 * PI * float(i) / float(n)))
+    }
+}
+
+func fft(ref [float] re, ref [float] im, [int] rv, [float] c, [float] s, int n) {
+    for i in 0..n {
+        var int j = rv[i]
+        if j > i {
+            var float tr = re[i]
+            var float ti = im[i]
+            re[i] = re[j]
+            im[i] = im[j]
+            re[j] = tr
+            im[j] = ti
+        }
+    }
+    var int len = 2
+    while len <= n {
+        var int half = len / 2
+        var int step = n / len
+        var int i = 0
+        while i < n {
+            for k in 0..half {
+                var int w = k * step
+                var int a = i + k
+                var int b = a + half
+                var float tr = re[b] * c[w] - im[b] * s[w]
+                var float ti = re[b] * s[w] + im[b] * c[w]
+                re[b] = re[a] - tr
+                im[b] = im[a] - ti
+                re[a] += tr
+                im[a] += ti
+            }
+            i += len
+        }
+        len = len * 2
+    }
+}
+
+func main() {
+    var int n = 4096
+    prepara(n)
+    var [float] re = []
+    var [float] im = []
+    for i in 0..n { push(re, 0.0); push(im, 0.0) }
+    var float t0 = time.millis()
+    var float chk = 0.0
+    for r in 0..2000 {
+        for i in 0..n {
+            re[i] = sin(2.0 * PI * 100.0 * float(i) / float(n)) + 0.001 * float(r)
+            im[i] = 0.0
+        }
+        fft(re, im, rev, cs, sn, n)
+        chk += re[100] * re[100] + im[100] * im[100]
+    }
+    print("spk bin100 chk", chk)
+    print("spk ms (2000 FFT de 4096)", time.millis() - t0)
+    // sin la generación de la señal
+    t0 = time.millis()
+    for r in 0..2000 { fft(re, im, rev, cs, sn, n) }
+    print("spk ms solo FFT", time.millis() - t0)
+}

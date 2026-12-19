@@ -1,0 +1,3 @@
+import calc
+var x = 3.0
+print(calc.slope(x, 1.0))

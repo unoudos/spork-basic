@@ -1,0 +1,48 @@
+struct Vec2 {
+    float x
+    float y
+}
+
+struct Particula {
+    Vec2 pos
+    Vec2 vel
+    int id
+}
+
+func suma(Vec2 a, Vec2 b) -> Vec2 {
+    return Vec2 { x: a.x + b.x, y: a.y + b.y }
+}
+
+func mover(Particula p, float dt) -> Particula {
+    return Particula {
+        pos: Vec2 { x: p.pos.x + p.vel.x * dt, y: p.pos.y + p.vel.y * dt },
+        vel: p.vel,
+        id: p.id
+    }
+}
+
+func main() {
+    // copia por valor
+    var Vec2 a = Vec2 { x: 1.0, y: 2.0 }
+    let b = a
+    a.x = 9.0
+    print("a =", a, "b =", b)
+
+    print("suma =", suma(a, b))
+
+    // campos anidados
+    var Particula p = Particula {
+        pos: Vec2 { x: 0.0, y: 0.0 },
+        vel: Vec2 { x: 1.0, y: 2.0 },
+        id: 7
+    }
+    p.vel.x = 3.0
+    p.id += 1
+    print(p)
+
+    // rendimiento
+    for i in 0..50000000 {
+        p = mover(p, 0.001)
+    }
+    print(p)
+}

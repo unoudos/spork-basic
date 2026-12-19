@@ -1,0 +1,9 @@
+global let string nombre = "jugador"
+
+func saludar() {
+    print("Hola, " + nombre)
+}
+
+func main() {
+    saludar()
+}

@@ -1,0 +1,45 @@
+#@htv
+// Semillas (phyllotaxis) animadas: 9 líneas de Python con numpy, aquí en spk.
+// Cada semilla es un anillo pequeño; t = tiempo, k = la "patada" que respira.
+
+
+import draw
+import game
+
+window "Semilla", 800, 800
+
+let SEEDS = 1200
+let GOLD = 2.39996          // ángulo áureo en radianes
+let CX = 400.0
+let CY = 400.0
+let ESC = 380.0
+
+var t = 0.0
+draw.no_fill()
+draw.stroke_weight(1)
+
+loop {
+    let dt = game.frame(60)
+    t = t + game.secs(dt)
+    let k = 0.5 + 0.5 * sin(t * 0.4)
+
+    draw.clear("black")
+    for i in 0..SEEDS {
+        let fi = i * 1.0
+        let r = sqrt(fi / 1200.0) * (1.0 + 0.04 * k)
+        let e = clamp(5.0 * t - fi / 60.0, 0.0, 1.0)      // las semillas "entran" una a una
+        let R = r + (1.6 - r) * pow(1.0 - e, 2.0)
+        let a = fi * GOLD + 3.0 * (1.0 - e)
+
+        // color: arcoíris según el radio y el tiempo (tres cosenos desfasados)
+        let h = r + 0.05 * t
+        let rojo  = int(127.0 + 127.0 * cos(6.28318 * h))
+        let verde = int(127.0 + 127.0 * cos(6.28318 * (h - 0.33333)))
+        let azul  = int(127.0 + 127.0 * cos(6.28318 * (h - 0.66667)))
+        draw.stroke(rojo, verde, azul)
+
+        let x = CX + ESC * R * cos(a)
+        let y = CY + ESC * R * sin(a)
+        draw.circle(int(x), int(y), 12)
+    }
+}

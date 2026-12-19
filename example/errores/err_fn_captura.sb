@@ -1,0 +1,9 @@
+fn contador() -> fn() -> int {
+    var n = 0
+    return fn() -> int {
+        n = n + 1
+        return n
+    }
+}
+let c = contador()
+print(c(), c())

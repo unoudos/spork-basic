@@ -1,0 +1,25 @@
+1: división por cero
+2.0
+2: raíz de negativo
+ok1
+3: n=5
+2 4
+4: punto vacío
+true
+5: tres
+20
+6: índice 7 fuera de rango (len 3)
+7: división por cero
+ok1 buscar falló: n=9
+995
+?
+8: 'abc' no es un int
+9: 'x' no es un float
+10: chr: -5 no es un carácter Unicode válido
+11: ord: el string está vacío
+12: índice 10 fuera de rango (len 4)
+13: no puedo leer 'no_existe_xyz.txt': no existe
+14: relanzado: división por cero
+62
+ok0;ok1;ok2;[n=3]
+Error de ejecución: línea 6: división por cero

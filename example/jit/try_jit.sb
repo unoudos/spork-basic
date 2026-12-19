@@ -1,0 +1,89 @@
+// try/catch en el JIT: errores en llamadas anidadas, de distintos tipos de retorno, natives y strings
+import fs
+
+struct P { int x, int y }
+
+func dividir(int a, int b) -> int { return a / b }
+func raiz(float x) -> float {
+    if x < 0.0 { fail("raíz de negativo") }
+    return sqrt(x)
+}
+func texto(int n) -> string {
+    if n > 2 { fail("n=" + str(n)) }
+    return "ok" + str(n)
+}
+func punto(int n) -> P {
+    if n == 0 { fail("punto vacío") }
+    return P { x: n, y: n * 2 }
+}
+func esta(int n) -> bool {
+    if n == 3 { fail("tres") }
+    return n % 2 == 0
+}
+func indice(int k) -> int {
+    let [int] v = [10, 20, 30]
+    return v[k]
+}
+func profundo(int n) -> int {
+    if n == 0 { return dividir(1, 0) }
+    return profundo(n - 1) + 1
+}
+func buscar(int n) -> string {
+    try {
+        return texto(n)
+    } catch e {
+        return "buscar falló: " + e
+    }
+}
+func suma_segura(int n) -> int {
+    var s = 0
+    for i in 0..n {
+        try {
+            if i == 3 { continue }
+            s += dividir(12, 4 - i)
+            if i == 6 { break }
+        } catch e {
+            s += 1000
+        }
+    }
+    return s
+}
+func leer(string r) -> string {
+    try { return fs.read(r) } catch e { return "?" }
+}
+
+func main() {
+    try { print(dividir(5, 0)) } catch e { print("1: " + e) }
+    try { print(raiz(4.0)); print(raiz(-1.0)) } catch e { print("2: " + e) }
+    try { print(texto(1)); print(texto(5)) } catch e { print("3: " + e) }
+    try { let p = punto(2); print(p.x, p.y); let q = punto(0); print(q.x) } catch e { print("4: " + e) }
+    try { print(esta(2)); print(esta(3)) } catch e { print("5: " + e) }
+    try { print(indice(1)); print(indice(7)) } catch e { print("6: " + e) }
+    try { print(profundo(50)) } catch e { print("7: " + e) }
+    print(buscar(1), buscar(9))
+    print(suma_segura(10))
+    print(leer("no_existe_xyz.txt"))
+    try { print(int("abc")) } catch e { print("8: " + e) }
+    try { print(float("x")) } catch e { print("9: " + e) }
+    try { print(chr(-5)) } catch e { print("10: " + e) }
+    try { print(ord("")) } catch e { print("11: " + e) }
+    try { let s = "hola"; print(s[10]) } catch e { print("12: " + e) }
+    try { print(fs.size("no_existe_xyz.txt")) } catch e { print("13: " + e) }
+
+    // errores sin capturar dentro de un try interior no capturado por el exterior
+    try {
+        try { print(dividir(1, 0)) } catch e { fail("relanzado: " + e) }
+    } catch e { print("14: " + e) }
+
+    // el estado es normal después de capturar
+    var total = 0
+    for i in 0..5 {
+        try { total += indice(i) } catch e { total += 1 }
+    }
+    print(total)
+    var t = ""
+    for i in 0..4 { try { t = t + texto(i) + ";" } catch e { t = t + "[" + e + "]" } }
+    print(t)
+    print(dividir(7, 0))
+    print("no llega")
+}

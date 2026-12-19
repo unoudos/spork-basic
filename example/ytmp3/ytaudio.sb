@@ -1,0 +1,75 @@
+// ytaudio — descarga el audio de un vídeo de YouTube y lo convierte a MP3 (pytubefix por PyO3 + ffmpeg).
+//
+//   import "ytaudio"
+//   print(ytaudio.descargar_audio("https://www.youtube.com/watch?v=...", ""))   // espera hasta terminar
+//
+//   // sin bloquear la ventana: se lanza en otro hilo y se pregunta el estado cada vuelta del bucle
+//   ytaudio.iniciar(url, "")
+//   while ytaudio.estado() == "trabajando" { ui.wait(50) }
+//   print(ytaudio.estado())
+//
+// Devuelve la ruta del .mp3, o un texto que empieza por "error:" si algo falla.
+// estado(): "" (nada lanzado), "trabajando", o el resultado (ruta o "error: ...").
+// carpeta "" = la carpeta Descargas de tu usuario.
+//
+// Necesita Python con:  pip install pytubefix     y ffmpeg en el PATH (convierte el audio a MP3).
+// La librería (ytaudio.dll en Windows, ytaudio.so en Linux) queda junto a este archivo y solo se
+// recompila si cambia el bloque rs. Depende de la versión de Python con la que se compiló.
+#@crate pyo3 = { version = "0.27", features = ["auto-initialize"] }
+
+rs {
+    use pyo3::prelude::*;
+    use pyo3::types::PyModule;
+
+    // El código Python de la app original, sin pydub: el MP3 lo hace ffmpeg directamente (pydub falla en Python 3.13+).
+    const PYTHON: &[&str] = &[
+        "def descargar_audio(url, carpeta):",
+        "    from pytubefix import YouTube",
+        "    import os, shutil, subprocess",
+        "",
+        "    ffmpeg = shutil.which('ffmpeg')",
+        "    if not ffmpeg:",
+        "        raise RuntimeError('no encuentro ffmpeg en el PATH (hace falta para pasar a MP3)')",
+        "",
+        "    directorio = carpeta.strip() if carpeta.strip() else os.path.join(os.path.expanduser('~'), 'Downloads')",
+        "    os.makedirs(directorio, exist_ok=True)",
+        "",
+        "    yt = YouTube(url)",
+        "    stream = yt.streams.get_audio_only()",
+        "    descargado = stream.download(output_path=directorio)",
+        "    mp3 = os.path.splitext(descargado)[0] + '.mp3'",
+        "    sin_ventana = 0x08000000 if os.name == 'nt' else 0",
+        "    subprocess.run([ffmpeg, '-y', '-loglevel', 'error', '-i', descargado, '-codec:a', 'libmp3lame', '-q:a', '2', mp3], check=True, creationflags=sin_ventana)",
+        "    os.remove(descargado)",
+        "    return mp3",
+    ];
+
+    static ESTADO: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+    fn trabajo(url: &str, carpeta: &str) -> String {
+        Python::attach(|py| -> PyResult<String> {
+            let codigo = std::ffi::CString::new(PYTHON.join("\n")).unwrap();
+            let m = PyModule::from_code(py, codigo.as_c_str(), c"ytaudio.py", c"ytaudio")?;
+            m.getattr("descargar_audio")?.call1((url, carpeta))?.extract()
+        }).unwrap_or_else(|e| format!("error: {}", e))
+    }
+
+    pub fn descargar_audio(url: &str, carpeta: &str) -> String { trabajo(url, carpeta) }
+
+    // lanza la descarga en otro hilo y vuelve enseguida; devuelve false si ya hay una en marcha
+    pub fn iniciar(url: &str, carpeta: &str) -> bool {
+        {
+            let mut e = ESTADO.lock().unwrap();
+            if *e == "trabajando" { return false; }
+            *e = "trabajando".to_string();
+        }
+        let (u, c) = (url.to_string(), carpeta.to_string());
+        std::thread::spawn(move || {
+            let r = trabajo(&u, &c);
+            *ESTADO.lock().unwrap() = r;
+        });
+        true
+    }
+
+    pub fn estado() -> String { ESTADO.lock().unwrap().clone() }
+}

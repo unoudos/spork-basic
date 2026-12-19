@@ -1,0 +1,2 @@
+Error de tipos: línea 3: argumento 1 de 'calc.slope': se esperaba fn(float) -> float y llegó float
+1 error(es). No se ejecuta.

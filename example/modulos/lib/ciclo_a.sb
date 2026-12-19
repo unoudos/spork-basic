@@ -1,0 +1,2 @@
+import ciclo_b
+fn a() -> int { return ciclo_b.b() }

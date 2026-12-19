@@ -1,0 +1,28 @@
+// Matemáticas sin import: trigonometría, exponenciales, redondeo, PI y E.
+
+print(sin(PI / 2))
+print(cos(0))
+print(tan(0.0))
+print(asin(1) + acos(1) + atan(1) + atan2(1, 1))
+print(exp(1) - E)
+print(ln(E))
+print(log2(8))
+print(log10(1000))
+print(pow(2, 10))
+print(floor(2.7))
+print(ceil(2.1))
+print(round(-2.5))
+print(trunc(-2.7))
+print(min(3, 5))
+print(max(3, 5.5))
+print(clamp(15, 0, 10))
+print(clamp(1.7, 0, 1))
+print(sign(-4))
+print(sign(2.5))
+print(lerp(10, 20, 0.25))
+let int n = min(7, 2) + max(1, 0)
+print(n)
+fn f(float x) -> float { return max(0, min(1, x)) * PI }
+var s = 0.0
+for i in 0..1000 { s = s + f(sin(float(i))) + clamp(float(i), 2.0, 3.0) }
+print(s)

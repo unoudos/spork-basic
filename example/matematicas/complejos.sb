@@ -1,0 +1,12 @@
+import complex
+
+var z = complex.make(3.0, 4.0)
+var w = complex.make(1.0, -2.0)
+print(complex.show(complex.add(z, w)), "|", complex.show(complex.sub(z, w)))
+print(complex.show(complex.mul(z, w)), "|", complex.show(complex.div(z, w)))
+print(complex.magnitude(z), complex.show(complex.conj(z)))
+print(complex.show(complex.root(complex.make(-4.0, 0.0))))
+print(complex.show(complex.powi(complex.make(0.0, 1.0), 2)), "|", complex.show(complex.powi(z, -1)))
+print(int(complex.arg(complex.make(0.0, 1.0)) * 1000.0))
+var e = complex.exp(complex.make(0.0, 3.141592653589793))
+print(int(e.re * 1000.0), int(e.im * 1000000.0))

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YouTube a MP3</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0 }
+  :root { --primary: #1565c0; --on-primary: #fff; --bg: #f6f8fa; --surface: #fff; --text: #1c1b1f; --error: #b3261e; --ok: #2e7d32 }
+  @media (prefers-color-scheme: dark) {
+    :root { --primary: #90caf9; --on-primary: #0d2b4d; --bg: #121212; --surface: #1e1e1e; --text: #e3e3e3; --error: #f2b8b5; --ok: #66bb6a }
+  }
+  body { font-family: system-ui, -apple-system, sans-serif; font-size: 16px; background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased }
+  .page { max-width: 800px; margin: 0 auto; padding: 28px 24px; display: flex; flex-direction: column; gap: 16px; align-items: center }
+  h1 { font-size: clamp(1.4rem, 5vw, 2.5rem); font-weight: 700; letter-spacing: -.02em; text-align: center }
+  .card { width: 100%; background: var(--surface); border-radius: 24px; padding: 24px; display: flex; flex-direction: column; gap: 16px;
+          box-shadow: 0 4px 20px rgba(0,0,0,.08); border: 1px solid color-mix(in srgb, var(--primary) 12%, transparent) }
+  label { display: flex; flex-direction: column; gap: 6px; font-size: .875rem; font-weight: 500; text-align: center }
+  input { width: 100%; padding: 11px 16px; font: inherit; font-size: 1rem; color: var(--text); background: var(--surface);
+          border: 2px solid color-mix(in srgb, var(--text) 13%, transparent); border-radius: 14px; outline: none; transition: border-color .15s, box-shadow .15s }
+  input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 13%, transparent) }
+  input::placeholder { opacity: .4 }
+  button { align-self: center; padding: 12px 28px; border: 0; border-radius: 99px; font: inherit; font-size: .9rem; font-weight: 600; cursor: pointer;
+           background: var(--primary); color: var(--on-primary); box-shadow: 0 4px 12px color-mix(in srgb, var(--primary) 35%, transparent); transition: opacity .15s, transform .1s }
+  button:hover:not(:disabled) { opacity: .9 }
+  button:active { transform: scale(.97) }
+  button:disabled { opacity: .4; cursor: progress; transform: none }
+  #msg { text-align: center; min-height: 1.4em; word-break: break-all }
+  #msg.error { color: var(--error) }
+  #msg.ok { color: var(--ok) }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>YouTube a MP3 ⬇</h1>
+  <div class="card">
+    <label>URL de YouTube
+      <input id="url" placeholder="https://www.youtube.com/watch?v=..." autofocus>
+    </label>
+    <label>Carpeta destino (vacío = Descargas)
+      <input id="carpeta">
+    </label>
+    <button id="btn">Descargar</button>
+    <div id="msg"></div>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+function mostrar(texto, clase) { $('msg').textContent = texto; $('msg').className = clase || '' }
+
+// Spork llama a estas tres funciones con ui.js(...)
+function trabajando() { $('btn').disabled = true; mostrar('Descargando...') }
+function fallo(texto) { $('btn').disabled = false; mostrar(texto, 'error') }
+function listo(ruta)  { $('btn').disabled = false; mostrar('✔ Guardado en: ' + ruta, 'ok') }
+
+function enviar() {
+  if (window.spork) spork.send('descargar', { url: $('url').value.trim(), carpeta: $('carpeta').value.trim() });
+}
+$('btn').addEventListener('click', enviar);
+$('url').addEventListener('keydown', e => { if (e.key === 'Enter') enviar() });
+</script>
+</body>
+</html>

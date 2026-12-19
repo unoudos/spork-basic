@@ -1,0 +1,40 @@
+// xml: leer, consultar, construir y escribir
+import xml json
+
+func main() {
+    let txt = "<?xml version=\"1.0\"?>\n<!-- catálogo -->\n<libros año=\"2026\">\n  <libro id=\"1\" tipo='novela'>\n    <titulo>Dune &amp; más</titulo>\n    <autor>Frank Herbert</autor>\n  </libro>\n  <libro id=\"2\"><titulo><![CDATA[Ubik <3]]></titulo><autor>P. K. Dick</autor></libro>\n  <vacio/>\n</libros>"
+    let doc = xml.parse(txt)
+    print(xml.name(doc), xml.attr(doc, "año"), len(xml.children(doc)))
+    for l in xml.find_all(doc, "libro") {
+        print(xml.attr(l, "id"), xml.text(xml.child(l, "titulo")), "-", xml.text(xml.child(l, "autor")))
+    }
+    let primero = xml.find_all(doc, "libro")[0]
+    print(xml.attr(primero, "tipo"), xml.has_attr(primero, "nada"), xml.attr(primero, "nada") == "")
+    print(json.is_null(xml.child(doc, "no_existe")), xml.name(xml.child(doc, "vacio")))
+    print(xml.text(primero))
+    print(json.kind(doc["children"]), doc["children"][1]["attrs"])
+
+    // construir
+    var raiz = xml.element("lista", "")
+    raiz = xml.set_attr(raiz, "n", "2")
+    var a = xml.element("item", "a < b & c")
+    a = xml.set_attr(a, "k", "di \"hola\"")
+    raiz = xml.add(raiz, a)
+    raiz = xml.add(raiz, xml.element("item", "dos"))
+    raiz = xml.add(raiz, xml.element("vacio", ""))
+    print(xml.encode(raiz))
+    print(xml.pretty(raiz))
+    let vuelta = xml.parse(xml.encode(raiz))
+    print(xml.text(xml.find_all(vuelta, "item")[0]), xml.attr(xml.find_all(vuelta, "item")[0], "k"))
+
+    // archivos
+    xml.write("/tmp/sb_xml_test.xml", raiz)
+    print(xml.name(xml.read("/tmp/sb_xml_test.xml")))
+
+    // errores recuperables
+    try { xml.parse("<a><b></a>") } catch e { print("error: " + e) }
+    try { xml.parse("<a x=1/>") } catch e { print("error: " + e) }
+    try { xml.parse("<a>&foo;</a>") } catch e { print("error: " + e) }
+    try { xml.parse("<a>") } catch e { print("error: " + e) }
+    try { xml.parse("hola") } catch e { print("error: " + e) }
+}

@@ -1,0 +1,52 @@
+#@html
+// Sprites, tilemap y sonido al estilo SmallBasic (sin imports).
+// hoja.png: 3 columnas × 2 filas de casillas de 32×32 (arriba: 0 1 2, abajo: 3 4 5). Va junto al programa.
+//   · flechas izquierda/derecha: mueve el personaje (se voltea según la dirección)
+//   · espacio o pulsar la pantalla: salto con pitido
+//   · el personaje no atraviesa las casillas sólidas (tile_at)
+func main() {
+    window("Sprites y tilemap", 640, 360)
+    // 20 × 11 casillas de 32 px; 0, 1, 2 = suelo/decoración, 5 = bloque sólido, -1 = vacío
+    var [int] mapa = []
+    for r in 0..11 {
+        for c in 0..20 {
+            var int t = -1
+            if r == 10 { t = 5 }
+            if r == 7 && c >= 6 && c <= 9 { t = 5 }
+            if r == 9 && (c == 2 || c == 13) { t = 2 }
+            mapa = push(mapa, t)
+        }
+    }
+    var float x = 40.0
+    var float y = 200.0
+    var float vy = 0.0
+    var int dir = 0
+    var int monedas = 0
+    loop {
+        var int dt = frame(60)
+        var float s = secs(dt)
+        var float vx = 0.0
+        if key_down("left") { vx = -160.0  dir = 1 }
+        if key_down("right") { vx = 160.0  dir = 0 }
+        x += vx * s
+        vy += 900.0 * s
+        y += vy * s
+        // suelo: casilla sólida (5) bajo los pies
+        var int pies = tile_at(mapa, 20, 32, 32, int(x) + 16, int(y) + 32)
+        if pies == 5 && vy >= 0.0 {
+            y = float((int(y) + 32) / 32 * 32 - 32)
+            vy = 0.0
+            if key_down("space") || pressed() { vy = -380.0  beep() }
+        }
+        if x < 0.0 { x = 0.0 }
+        if x > 608.0 { x = 608.0 }
+        if y > 400.0 { x = 40.0  y = 100.0  vy = 0.0  boom() }
+        draw_clear("#1b1d2b")
+        tilemap_draw("hoja.png", mapa, 20, 3, 32, 32, 0, 0)
+        // personaje: casilla 3 (amarilla) con volteo según la dirección; arriba, animación con las casillas 0-2 y la 5 girando
+        draw_sprite_ex("hoja.png", 0, 32, 32, 32, int(x), int(y), 32, 32, 0, dir)
+        sprite_frame("hoja.png", anim_frame(6, 3), 32, 32, 300, 40, 48, 48)
+        draw_sprite_ex("hoja.png", 64, 32, 32, 32, 400, 40, 48, 48, anim_frame(90, 360), 0)
+        draw_text(10, 20, "izq/der: mover   espacio o pulsar: saltar", "white")
+    }
+}

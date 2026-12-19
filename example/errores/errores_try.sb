@@ -1,0 +1,73 @@
+// try / catch: recuperarse de errores de ejecución
+import fs
+
+func dividir(int a, int b) -> int {
+    return a / b
+}
+
+func leer(string ruta) -> string {
+    try {
+        return fs.read(ruta)
+    } catch e {
+        return "(sin datos: " + e + ")"
+    }
+}
+
+func main() {
+    // error en una operación
+    try {
+        print(dividir(10, 2))
+        print(dividir(1, 0))
+        print("no llega aquí")
+    } catch e {
+        print("capturado: " + e)
+    }
+
+    // índice fuera de rango
+    let [int] v = [1, 2, 3]
+    try {
+        print(v[7])
+    } catch e {
+        print("capturado: " + e)
+    }
+
+    // archivo que no existe
+    print(leer("no_existe_xyz.txt"))
+
+    // fail propio y relanzado
+    try {
+        try {
+            fail("fallo interno")
+        } catch e {
+            print("nivel 1: " + e)
+            fail("reenviado: " + e)
+        }
+    } catch e {
+        print("nivel 2: " + e)
+    }
+
+    // sin variable, dentro de un bucle con break/continue
+    var n = 0
+    for i in 0..6 {
+        try {
+            if i == 2 { continue }
+            if i == 4 { break }
+            if i == 3 { fail("tres") }
+            n = n + 1
+        } catch {
+            n = n + 100
+        }
+    }
+    print(n)
+
+    // la pila queda sana tras un error dentro de llamadas anidadas
+    var total = 0
+    for i in 0..5 {
+        try {
+            total = total + dividir(100, 2 - i)
+        } catch e {
+            total = total + 1000
+        }
+    }
+    print(total)
+}

@@ -1,0 +1,206 @@
+// calc — cálculo numérico sobre muestras (arrays) y polinomios.
+//
+// Los polinomios son arrays de coeficientes de menor a mayor grado:
+//   [1.0, 2.0, 3.0]  es  1 + 2x + 3x²
+//
+//   import calc
+//   var xs = calc.linspace(0.0, 1.0, 101)
+//   print(calc.poly_eval([0.0, 0.0, 1.0], 3.0))      // x² en x = 3  →  9.0
+
+@native("err.fail") fn fail(string msg)
+
+// n puntos equiespaciados de a a b (ambos incluidos).
+fn linspace(float a, float b, int n) -> [float] {
+    if n < 2 { fail("calc.linspace: hacen falta al menos 2 puntos") }
+    var [float] r = []
+    var h = (b - a) / float(n - 1)
+    for i in 0..n { r = push(r, a + h * float(i)) }
+    return r
+}
+
+fn cumsum([float] xs) -> [float] {
+    var [float] r = []
+    var s = 0.0
+    for x in xs { s = s + x  r = push(r, s) }
+    return r
+}
+
+// Integral por trapecios de muestras ys separadas h.
+fn trapz([float] ys, float h) -> float {
+    var n = len(ys)
+    if n < 2 { fail("calc.trapz: hacen falta al menos 2 muestras") }
+    var s = (ys[0] + ys[n - 1]) / 2.0
+    for i in 1..n - 1 { s = s + ys[i] }
+    return s * h
+}
+
+// Integral de Simpson (número impar de muestras).
+fn simpson([float] ys, float h) -> float {
+    var n = len(ys)
+    if n < 3 || n % 2 == 0 { fail("calc.simpson: hace falta un número impar de muestras (3 o más)") }
+    var s = ys[0] + ys[n - 1]
+    for i in 1..n - 1 {
+        if i % 2 == 1 { s = s + 4.0 * ys[i] } else { s = s + 2.0 * ys[i] }
+    }
+    return s * h / 3.0
+}
+
+// Derivada numérica de muestras: diferencias centrales dentro y laterales en los extremos.
+fn derivative([float] ys, float h) -> [float] {
+    var n = len(ys)
+    if n < 2 { fail("calc.derivative: hacen falta al menos 2 muestras") }
+    var [float] r = []
+    r = push(r, (ys[1] - ys[0]) / h)
+    for i in 1..n - 1 { r = push(r, (ys[i + 1] - ys[i - 1]) / (2.0 * h)) }
+    r = push(r, (ys[n - 1] - ys[n - 2]) / h)
+    return r
+}
+
+// Interpolación lineal en (xs, ys) con xs creciente; fuera del rango da el valor del extremo.
+fn interp([float] xs, [float] ys, float x) -> float {
+    var n = len(xs)
+    if n != len(ys) || n < 2 { fail("calc.interp: xs e ys deben tener el mismo tamaño (2 o más)") }
+    if x <= xs[0] { return ys[0] }
+    if x >= xs[n - 1] { return ys[n - 1] }
+    var i = 1
+    while xs[i] < x { i = i + 1 }
+    var t = (x - xs[i - 1]) / (xs[i] - xs[i - 1])
+    return ys[i - 1] + t * (ys[i] - ys[i - 1])
+}
+
+// ---- polinomios ----
+fn poly_eval([float] c, float x) -> float {
+    var r = 0.0
+    var i = len(c) - 1
+    while i >= 0 {
+        r = r * x + c[i]
+        i = i - 1
+    }
+    return r
+}
+
+fn poly_deriv([float] c) -> [float] {
+    var [float] r = []
+    for i in 1..len(c) { r = push(r, c[i] * float(i)) }
+    if len(r) == 0 { r = push(r, 0.0) }
+    return r
+}
+
+// Primitiva con constante de integración k.
+fn poly_integ([float] c, float k) -> [float] {
+    var [float] r = []
+    r = push(r, k)
+    for i in 0..len(c) { r = push(r, c[i] / float(i + 1)) }
+    return r
+}
+
+// Raíz por Newton partiendo de x0.
+fn newton_poly([float] c, float x0) -> float {
+    var d = poly_deriv(c)
+    var x = x0
+    for it in 0..100 {
+        var f = poly_eval(c, x)
+        var df = poly_eval(d, x)
+        if df == 0.0 { fail("calc.newton_poly: derivada cero, prueba otro punto de partida") }
+        var nx = x - f / df
+        var diff = nx - x
+        if diff < 0.0 { diff = 0.0 - diff }
+        x = nx
+        if diff < 0.000000000001 { return x }
+    }
+    fail("calc.newton_poly: no converge")
+    return x
+}
+
+// Raíz por bisección en [a, b]; f(a) y f(b) deben tener distinto signo.
+fn bisect_poly([float] c, float a, float b) -> float {
+    var lo = a
+    var hi = b
+    var flo = poly_eval(c, lo)
+    var fhi = poly_eval(c, hi)
+    if flo * fhi > 0.0 { fail("calc.bisect_poly: f(a) y f(b) tienen el mismo signo") }
+    for it in 0..200 {
+        var mid = (lo + hi) / 2.0
+        var fm = poly_eval(c, mid)
+        if fm == 0.0 { return mid }
+        if flo * fm < 0.0 { hi = mid } else { lo = mid  flo = fm }
+    }
+    return (lo + hi) / 2.0
+}
+
+// ---- funciones como argumento ----
+// Se pasa el nombre de una función con la firma indicada:
+//   fn cuadrado(float x) -> float { return x * x }
+//   print(calc.integrate(cuadrado, 0.0, 1.0, 100))   // 0.3333...
+//   print(calc.integrate(math.sin, 0.0, math.PI, 100))
+
+// Valores de f en n puntos equiespaciados de a a b.
+fn sample(fn(float) -> float f, float a, float b, int n) -> [float] {
+    var xs = linspace(a, b, n)
+    var [float] r = []
+    for x in xs { r = push(r, f(x)) }
+    return r
+}
+
+// Integral de f en [a, b] por Simpson con n tramos (n par).
+fn integrate(fn(float) -> float f, float a, float b, int n) -> float {
+    if n < 2 || n % 2 == 1 { fail("calc.integrate: n debe ser par y al menos 2") }
+    var h = (b - a) / float(n)
+    var s = f(a) + f(b)
+    for i in 1..n {
+        if i % 2 == 1 { s = s + 4.0 * f(a + h * float(i)) } else { s = s + 2.0 * f(a + h * float(i)) }
+    }
+    return s * h / 3.0
+}
+
+// Derivada de f en x (diferencia centrada).
+fn slope(fn(float) -> float f, float x) -> float {
+    var h = 0.00001
+    return (f(x + h) - f(x - h)) / (2.0 * h)
+}
+
+// Raíz de f por bisección en [a, b]; f(a) y f(b) deben tener distinto signo.
+fn root_bisect(fn(float) -> float f, float a, float b) -> float {
+    var lo = a
+    var hi = b
+    var flo = f(lo)
+    if flo * f(hi) > 0.0 { fail("calc.root_bisect: f(a) y f(b) tienen el mismo signo") }
+    for it in 0..200 {
+        var mid = (lo + hi) / 2.0
+        var fm = f(mid)
+        if fm == 0.0 { return mid }
+        if flo * fm < 0.0 { hi = mid } else { lo = mid  flo = fm }
+    }
+    return (lo + hi) / 2.0
+}
+
+// Raíz de f por Newton (derivada numérica) partiendo de x0.
+fn root_newton(fn(float) -> float f, float x0) -> float {
+    var x = x0
+    for it in 0..100 {
+        var d = slope(f, x)
+        if d == 0.0 { fail("calc.root_newton: derivada cero, prueba otro punto de partida") }
+        var nx = x - f(x) / d
+        var diff = nx - x
+        if diff < 0.0 { diff = 0.0 - diff }
+        x = nx
+        if diff < 0.0000000001 { return x }
+    }
+    fail("calc.root_newton: no converge")
+    return x
+}
+
+// Mínimo de f en [a, b] por sección áurea (f con un solo valle); devuelve la x del mínimo.
+fn minimize(fn(float) -> float f, float a, float b) -> float {
+    var g = 0.6180339887498949
+    var lo = a
+    var hi = b
+    var c = hi - g * (hi - lo)
+    var d = lo + g * (hi - lo)
+    for it in 0..200 {
+        if f(c) < f(d) { hi = d } else { lo = c }
+        c = hi - g * (hi - lo)
+        d = lo + g * (hi - lo)
+    }
+    return (lo + hi) / 2.0
+}

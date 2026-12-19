@@ -1,0 +1,91 @@
+#@html
+// Esquiva — flechas del teclado, o mantén pulsada la mitad izquierda o derecha.
+#@int53
+html{ <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script> }
+import "b3d"
+import ui
+
+struct Bloque { int id, float x, float z }
+
+// Lejos, en un carril al azar y a distinta distancia cada uno.
+fn nuevo_x() -> float { return float(random(7) - 3) * 1.2 }
+
+b3d.inicia()
+
+let suelo = b3d.caja("#141c33")
+b3d.escala(suelo, 9.6, 0.1, 60.0)
+b3d.pon(suelo, 0.0, -0.7, -24.0)
+
+let nave = b3d.esfera("#3fd0ff")
+
+let [string] colores = ["#ff4d5a", "#ffb02e", "#b46bff"]
+var [Bloque] bloques = []
+for i in 0..8 {
+  let b = Bloque { id: b3d.caja(colores[i % 3]), x: nuevo_x(), z: -12.0 - float(i) * 4.0 }
+  push(bloques, b)
+}
+
+var x = 0.0
+var velocidad = 0.14
+var puntos = 0
+var record = 0
+var vidas = 3
+var inmune = 0
+
+fn reinicia() {
+  x = 0.0
+  velocidad = 0.14
+  puntos = 0
+  vidas = 3
+  inmune = 0
+  for i in 0..8 {
+    bloques[i].x = nuevo_x()
+    bloques[i].z = -12.0 - float(i) * 4.0
+  }
+}
+
+loop {
+  let pulsado = b3d.toque()
+
+  if vidas > 0 {
+    var dir = b3d.lado()
+    if ui.key_down("left") { dir = -1 }
+    if ui.key_down("right") { dir = 1 }
+    x += float(dir) * 0.12
+    if x < -4.0 { x = -4.0 }
+    if x > 4.0 { x = 4.0 }
+    if inmune > 0 { inmune -= 1 }
+
+    for i in 0..8 {
+      bloques[i].z += velocidad
+      // ¿choca?
+      if inmune == 0 && abs(bloques[i].x - x) < 0.9 && abs(bloques[i].z) < 0.8 {
+        vidas -= 1
+        inmune = 60
+        ui.tone(160, 200)
+      }
+      // Ha pasado: vuelve al fondo y suma un punto.
+      if bloques[i].z > 6.0 {
+        bloques[i].z -= 32.0
+        bloques[i].x = nuevo_x()
+        puntos += 1
+        velocidad += 0.002
+      }
+      b3d.pon(bloques[i].id, bloques[i].x, 0.0, bloques[i].z)
+      b3d.gira(bloques[i].id, 0.02, 0.03)
+    }
+    if puntos > record { record = puntos }
+  } else if pulsado || ui.key_down("space") {
+    reinicia()
+  }
+
+  // La nave parpadea mientras es inmune.
+  if inmune % 10 < 5 { b3d.pon(nave, x, 0.0, 0.0) } else { b3d.pon(nave, x, -50.0, 0.0) }
+
+  b3d.borra()
+  ui.text(16, 28, "Puntos " + str(puntos) + "   Vidas " + str(vidas) + "   Récord " + str(record), "white")
+  if vidas <= 0 {
+    ui.text_size(16, 70, "Fin. Toca o pulsa espacio", 22, "#ffb02e")
+  }
+  frame(60)
+}

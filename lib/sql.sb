@@ -1,0 +1,26 @@
+// sql — bases de datos SQLite (un archivo por base, o ":memory:" para una temporal).
+//
+//   import sql
+//   import json
+//   let db = sql.open("datos.db")
+//   sql.run(db, "CREATE TABLE IF NOT EXISTS notas (id INTEGER PRIMARY KEY, texto TEXT, hecha INTEGER)")
+//   sql.exec_with(db, "INSERT INTO notas (texto, hecha) VALUES (?, ?)", ["comprar pan", "0"])
+//   print(sql.last_id(db))                                   // id de la fila nueva
+//   let filas = json.parse(sql.query(db, "SELECT id, texto FROM notas"))
+//   for i in 0..json.len(filas) {
+//       print(json.to_int(filas[i]["id"]), json.to_str(filas[i]["texto"]))
+//   }
+//   sql.close(db)
+//
+// - Los valores van con `?` y una lista de textos (`exec_with`, `query_with`): nunca pegues datos del usuario dentro de la sentencia.
+// - `query` devuelve las filas como JSON (un array de objetos, uno por fila); léelo con el módulo json.
+// - Disponible en spk (consola y ventana). No existe en los destinos TypeScript, JavaScript, HTML ni Kotlin.
+
+@native("sql.open") fn open(string ruta) -> int                          // abre o crea el archivo; devuelve la base
+@native("sql.close") fn close(int db)
+@native("sql.run") fn run(int db, string sentencias)                    // una o varias sentencias sin parámetros (CREATE TABLE…)
+@native("sql.exec") fn exec(int db, string sentencia) -> int           // INSERT/UPDATE/DELETE: filas afectadas
+@native("sql.exec_with") fn exec_with(int db, string sentencia, [string] valores) -> int
+@native("sql.last_id") fn last_id(int db) -> int                        // id de la última fila insertada
+@native("sql.query") fn query(int db, string sentencia) -> string      // SELECT: filas en JSON
+@native("sql.query_with") fn query_with(int db, string sentencia, [string] valores) -> string

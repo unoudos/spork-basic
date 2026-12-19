@@ -1,0 +1,14 @@
+#@kt-and compose
+window "Japan walking" 360 480
+
+h1       T       "Japan walking"      16 16 320 44
+label    Estado  "Ritmo minimo: 5"    16 72 320 24
+slider   Minimo  4..8 = 5             16 104 320 32
+button   Empezar "Empezar"            16 148
+checkbox Vibrar  "Vibrar"             16 196
+switch   Mapa    "Mapa"               16 232
+textbox  Nombre                       16 270
+combo    Modo    "5x3|3x3"            16 310
+
+func Minimo_Change() { Estado.Caption = "Ritmo minimo: " + str(Minimo) }
+func Empezar_Click() { Estado.Caption = "En marcha " + Modo }

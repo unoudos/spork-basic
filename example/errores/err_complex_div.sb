@@ -1,0 +1,2 @@
+import complex
+print(complex.show(complex.div(complex.make(1.0, 1.0), complex.make(0.0, 0.0))))

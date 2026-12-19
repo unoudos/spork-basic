@@ -1,0 +1,4 @@
+fn main() {
+    print("antes")
+    print(chr(1114112))
+}

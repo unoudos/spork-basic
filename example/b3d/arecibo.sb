@@ -1,0 +1,127 @@
+#@html
+#@int53
+// Mensaje de Arecibo (1974) en 3D. Bits: OEIS A248747. 73 filas de 23.
+// Clic o toque: formar / dispersar. Arrastrar: girar.
+html{
+  <style>body{margin:0;background:#04060c;overflow:hidden}#spk-canvas,#spk-ui-layer,#spork-console{display:none!important}#c3d{position:fixed;inset:0;touch-action:none;cursor:grab}
+  #nombre{position:fixed;left:0;right:0;bottom:14px;text-align:center;color:#fff;font:18px sans-serif;text-shadow:0 0 8px #000;pointer-events:none}</style>
+  <canvas id="c3d"></canvas><div id="nombre"></div>
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+}
+js{
+  const lienzo = document.getElementById('c3d')
+  const r = new THREE.WebGLRenderer({ canvas: lienzo, antialias: true })
+  const escena = new THREE.Scene(), cam = new THREE.PerspectiveCamera(45, 1, 0.1, 500), grupo = new THREE.Group()
+  escena.add(grupo)
+  const sol = new THREE.DirectionalLight(0xffffff, 1.6); sol.position.set(3, 4, 8)
+  escena.add(sol, new THREE.AmbientLight(0xffffff, 0.9))
+  const colores = [0xffffff, 0xb46bff, 0x3ddc6a, 0x3b9dff, 0xff4d4d, 0xffd23f, 0x8f7bff, 0x4fe3e3]
+  let cubos, datos = []
+  const aux = new THREE.Object3D(), col = new THREE.Color()
+  const ajusta = () => { r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix()
+    const t = Math.tan(cam.fov * Math.PI / 360); cam.position.z = Math.max(80 / (2 * t), 28 / (2 * t * cam.aspect)) }
+  addEventListener('resize', ajusta); ajusta()
+  let x0 = null, movido = 0
+  window.pulsado = false
+  lienzo.onpointerdown = e => { x0 = e.clientX; movido = 0 }
+  addEventListener('pointermove', e => { if (x0 === null) return; grupo.rotation.y += (e.clientX - x0) * 0.01; movido += Math.abs(e.clientX - x0); x0 = e.clientX })
+  addEventListener('pointerup', () => { if (x0 !== null && movido < 6) window.pulsado = true; x0 = null })
+  window.arecibo = {
+    crear(bits, zonas) {
+      cubos = new THREE.InstancedMesh(new THREE.BoxGeometry(0.85, 0.85, 0.85), new THREE.MeshStandardMaterial(), bits.length)
+      for (let i = 0; i < bits.length; i++) {
+        const u = Math.random() * 6.283, v = Math.acos(2 * Math.random() - 1), d = 20 + Math.random() * 40
+        datos.push({ uno: bits[i] === '1', zona: +zonas[i], fin: [i % 23 - 11, 36 - Math.floor(i / 23), 0],
+          ini: [d * Math.sin(v) * Math.cos(u), d * Math.sin(v) * Math.sin(u), d * Math.cos(v)], giro: Math.random() * 6 })
+      }
+      grupo.add(cubos)
+    },
+    pinta(t, luz, reloj) {
+      const s = t * t * (3 - 2 * t)
+      datos.forEach((c, i) => {
+        aux.position.set(...c.ini.map((a, k) => a + (c.fin[k] - a) * s))
+        aux.rotation.set((1 - s) * (c.giro + reloj), (1 - s) * (c.giro + reloj * 0.7), 0)
+        const e = c.uno ? 1 : 0.18 * (1 - s) + 0.1
+        aux.scale.setScalar(e); aux.updateMatrix(); cubos.setMatrixAt(i, aux.matrix)
+        col.set(c.uno ? colores[c.zona] : 0x334466)
+        if (luz >= 0 && c.zona !== luz) col.multiplyScalar(0.12)
+        cubos.setColorAt(i, col)
+      })
+      cubos.instanceMatrix.needsUpdate = true; cubos.instanceColor.needsUpdate = true
+      r.render(escena, cam)
+    },
+    texto(s) { document.getElementById('nombre').textContent = s }
+  }
+}
+
+// a qué parte del mensaje pertenece cada casilla
+fn zona(int fila, int col) -> int {
+  if fila < 5 { return 0 }
+  if fila < 10 { return 1 }
+  if fila >= 27 && fila < 44 && (col == 10 || col == 11) { return 0 }
+  if fila < 31 { return 2 }
+  if fila < 45 { return 3 }
+  if fila < 55 {
+    if col < 6 { return 7 }
+    if col > 15 { return 0 }
+    return 4
+  }
+  if fila < 60 { return 5 }
+  if fila < 69 { return 6 }
+  return 7
+}
+
+fn nombre(int z) -> string {
+  if z == 0 { return "Números: del 1 al 10, nucleótidos del ADN y población" }
+  if z == 1 { return "Hidrógeno, carbono, nitrógeno, oxígeno y fósforo" }
+  if z == 2 { return "Fórmulas de los azúcares y bases del ADN" }
+  if z == 3 { return "La doble hélice del ADN" }
+  if z == 4 { return "Una persona" }
+  if z == 5 { return "El sistema solar, con la Tierra destacada" }
+  if z == 6 { return "El radiotelescopio de Arecibo" }
+  return "Medidas: altura de la persona y tamaño de la antena"
+}
+
+fn crear(string bits, string zonas) { js{ arecibo.crear(bits, zonas) } }
+fn pinta(float t, int luz, float reloj) { js{ arecibo.pinta(t, luz, reloj) } }
+fn texto(string s) { js{ arecibo.texto(s) } }
+
+var bits = "00000010101010000000000001010000010100000001001000100010001001011001010101010101010100100100000000000000000000000000000000000001100000000000000000001101000000000000000000011010000000000000000001010100000000000000000011111000000000" +
+  "00000000000000000000000110000111000110000110001000000000000011001000011010001100011000011010111110111110111110111110000000000000000000000000010000000000000000010000000000000000000000000000100000000000000000111111000000000000011111" +
+  "00000000000000000000000110000110000111000110001000000010000000001000011010000110001110011010111110111110111110111110000000000000000000000000010000001100000000010000000000011000000000000000100000110000000000111111000001100000011111" +
+  "00000000001100000000000001000000001000000001000001000000110000000100000001100001100000010000000000110001000011000000000000000110011000000000000011000100001100000000011000011000000100000001000000100000000100000100000001100000000100" +
+  "01000000001100000000100010000000001000000010000010000000100000001000000010000000000001100000000011000000001100000000010001110101100000000000100000001000000000000001000001111100000000000010000101110100101101100000010011100100111111" +
+  "10111000011100000110111000000000101000001110110010000001010000011111100100000010100000110000001000001101100000000000000000000000000000000000111000001000000000000001110101000101010101010011100000000010101010000000000000000101000000" +
+  "00000000111110000000000000000111111111000000000000111000000011100000000011000000000001100000001101000000000101100000110011000000011001100001000101000001010001000010001001000100100010000000010001010001000000000000100001000010000000" +
+  "000001000000000100000000000000100101000000000001111001111101001111000"
+
+var zonas = ""
+for i in 0..1679 {
+  zonas += str(zona(i / 23, i % 23))
+}
+crear(bits, zonas)
+
+var t = 0.0
+var reloj = 0.0
+var formar = 0
+var quieto = 0
+var luz = -1
+loop {
+  var clic = 0
+  js{ if (window.pulsado) { clic = 1; window.pulsado = false } }
+  reloj += 0.01
+  if clic == 1 || (formar == 0 && reloj > 2.0 && reloj < 2.01) { formar = 1 - formar }
+
+  if formar == 1 { t += 0.008 } else { t -= 0.012 }
+  if t > 1.0 { t = 1.0 }
+  if t < 0.0 { t = 0.0 }
+
+  // ya formado: va iluminando cada parte con su nombre
+  if t == 1.0 { quieto++ } else { quieto = 0 }
+  luz = -1
+  if quieto > 180 { luz = ((quieto - 180) / 150) % 8 }
+  if luz >= 0 { texto(nombre(luz)) } else if formar == 0 { texto("Toca para formar el mensaje") } else { texto("Mensaje de Arecibo, 1974") }
+
+  pinta(t, luz, reloj)
+  frame(60)
+}

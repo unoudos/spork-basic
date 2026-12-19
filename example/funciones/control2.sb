@@ -1,0 +1,17 @@
+func main() {
+    window("Controles 2", 500, 320)
+    var int chk = ui_checkbox(30, 20, 250, 28, "Modo claro")
+    var int sel = ui_select(30, 60, 250, 36, "Fácil|Normal|Difícil")
+    var int sld = ui_slider(30, 110, 250, 28, 0, 100, 30)
+    var int lbl = ui_label(30, 160, 440, 28, "")
+    var bool claro = false
+
+    while true {
+        if ui_checked(chk) != claro {
+            claro = ui_checked(chk)
+            if claro { ui_theme("light") } else { ui_theme("dark") }
+        }
+        ui_set_text(lbl, "Nivel: " + ui_get_text(sel) + " | Volumen: " + str(ui_value(sld)))
+        wait(50)
+    }
+}

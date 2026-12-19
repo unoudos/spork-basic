@@ -1,0 +1,8 @@
+3 9.42477 true
+a;bc; [1, 2, 3, 3, 3] ["uno", "dos", "A", "BC"]
+150 130 Cuenta { titular: "Ana**", saldo: 130 }
+70 7 1001 7
+Spork 3.14159 42 5 5
+[99, 2, 3, 3, 3] ["uno", "Spork!", "A", "BC"] Cuenta { titular: "Luis", saldo: 7 } Cuenta { titular: "Luis", saldo: 8 }
+117
+100005 50009.42477

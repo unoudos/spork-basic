@@ -1,0 +1,11 @@
+// Cada línea marcada debe dar un error de tipos (usa: spork-basic check strings_errores.sb)
+let a = upper(5)
+let b = substr("hola", "1", 2)
+let c = find("hola")
+var s = "hola"
+s[0] = "X"
+let d = split("a,b", 1)
+for x in 5 { print(x) }
+let e = join(["a"], 1)
+let f = chr("a")
+fn upper() { }

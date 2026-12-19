@@ -1,0 +1,17 @@
+// import: módulos, alias y `from`
+import "mimodulo"
+import "mimodulo" as mm
+from "mimodulo" import suma doble as dbl Punto
+
+fn main() {
+    print(mimodulo.suma(1, 2), mm.doble(4), dbl(5), suma(10, 20))
+    let mm.Punto p = mimodulo.nuevo(3, 4)
+    print(mm.describir(p))
+    let Punto q = Punto { x: 1, y: 2 }
+    print(mm.describir(q), mm.VERSION)
+    mm.sube()
+    mm.sube()
+    print(mm.sube(), mm.contador)
+    let r = mm.Punto { x: 7, y: 8 }
+    print(r)
+}

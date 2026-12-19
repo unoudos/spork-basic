@@ -1,0 +1,73 @@
+#@html min
+func clamp(int v, int lo, int hi) -> int {
+    if v < lo { return lo }
+    if v > hi { return hi }
+    return v
+}
+
+func main() {
+    window("Pong Small Basic", 800, 500)
+    var int py = 220
+    var int ay = 220
+    var int bx = 400
+    var int by = 250
+    var int bdx = 5
+    var int bdy = 3
+    var int p1 = 0
+    var int p2 = 0
+
+    loop {
+        if key_down("up") { py -= 7 }
+        if key_down("down") { py += 7 }
+        py = clamp(py, 0, 440)
+
+        if by < ay + 20 { ay -= 4 }
+        if by > ay + 40 { ay += 4 }
+        ay = clamp(ay, 0, 440)
+
+        bx += bdx
+        by += bdy
+
+        if by <= 10 || by >= 490 {
+            bdy = -bdy
+        }
+
+        // Colisión pala izquierda
+        if bdx < 0 && bx <= 25 && bx >= 10 {
+            if by >= py - 8 && by <= py + 68 {
+                bdx = -bdx
+                bdy = (by - (py + 30)) / 6
+            }
+        }
+
+        // Colisión pala derecha
+        if bdx > 0 && bx >= 770 && bx <= 788 {
+            if by >= ay - 8 && by <= ay + 68 {
+                bdx = -bdx
+                bdy = (by - (ay + 30)) / 6
+            }
+        }
+
+        if bx < 0 {
+            p2 += 1
+            bx = 400
+            by = 250
+            bdx = 5
+            bdy = 2
+        }
+        if bx > 800 {
+            p1 += 1
+            bx = 400
+            by = 250
+            bdx = -5
+            bdy = 2
+        }
+
+        draw_clear("black")
+        draw_text(330, 35, "P1: " + str(p1) + "    P2: " + str(p2), "white")
+        draw_rect(10, py, 10, 60, "white")
+        draw_rect(780, ay, 10, 60, "white")
+        draw_circle(bx, by, 8, "white")
+        wait(16)
+    }
+}

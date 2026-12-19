@@ -1,0 +1,33 @@
+// estilo — estado de dibujo compartido por `draw` y `ui`: relleno, borde, grosor y la pila de push/pop.
+// Es interno: se usa a través de `import draw` o `import ui`.
+
+global var relleno = "rgb(255,255,255)"   // "" = sin relleno
+global var borde = "rgb(0,0,0)"           // "" = sin borde
+global var grosor = 1
+global var pila = ""                      // un estado "relleno|borde|grosor" por línea de push, acabado en ";"
+
+fn color(int r, int g, int b) -> string { return "rgb(" + str(r) + "," + str(g) + "," + str(b) + ")" }
+fn color_a(int r, int g, int b, int a) -> string {
+    return "rgba(" + str(r) + "," + str(g) + "," + str(b) + "," + str(float(a) / 255.0) + ")"
+}
+
+fn fill(string c) { relleno = c }
+fn stroke(string c) { borde = c }
+fn weight(int w) { grosor = w }
+fn guardar() { pila = pila + relleno + "|" + borde + "|" + str(grosor) + ";" }
+fn recuperar() {
+    let partes = split(pila, ";")
+    if len(partes) < 2 { return }
+    let ultimo = partes[len(partes) - 2]
+    let p = split(ultimo, "|")
+    relleno = p[0]
+    borde = p[1]
+    grosor = int(p[2])
+    pila = substr(pila, 0, len(pila) - len(ultimo) - 1)
+}
+
+@native("draw_shape") fn shape(int tipo, int x, int y, int w, int h, string relleno, string borde, int grosor)
+
+fn rect(int x, int y, int w, int h) { shape(0, x, y, w, h, relleno, borde, grosor) }
+fn ellipse(int x, int y, int w, int h) { shape(1, x, y, w, h, relleno, borde, grosor) }
+fn line(int x1, int y1, int x2, int y2) { shape(2, x1, y1, x2, y2, relleno, borde, grosor) }

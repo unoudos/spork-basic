@@ -1,0 +1,36 @@
+// json — leer, consultar y escribir JSON.
+//
+//   import json
+//   let j = json.parse("{\"nombre\": \"Ana\", \"edad\": 31, \"hijos\": [\"Leo\", \"Eva\"]}")
+//   print(json.to_str(j["nombre"]), json.to_int(j["edad"]))
+//   for h in j["hijos"] { print(json.to_str(h)) }
+//   print(json.encode({"a": 1, "b": [1, 2]}))       // {"a":1,"b":[1,2]}
+//
+// Un `json` es un valor de solo lectura de cualquier forma (object, array, string, number, bool, null).
+// Se recorre con j["clave"] y j[0]; para convertirlo a un tipo del lenguaje se usa to_str/to_int/...
+// Si falta una clave o el texto no es JSON válido, es un error de ejecución (se puede capturar con try).
+
+@native("json.parse") fn parse(string texto) -> json
+@native("json.read") fn read(string ruta) -> json                // lee y analiza un archivo
+@native("json.write") fn write(string ruta, x valor)             // guarda cualquier valor, con sangría
+
+@native("json.encode") fn encode(x valor) -> string             // diccionarios, arrays, structs, números, textos, json...
+@native("json.pretty") fn pretty(x valor) -> string             // igual, con saltos de línea y sangría
+@native("json.of") fn of(x valor) -> json                       // convierte un valor del lenguaje a json
+
+@native("json.kind") fn kind(json j) -> string                  // "object" "array" "string" "number" "bool" "null"
+@native("json.len") fn len(json j) -> int
+@native("json.keys") fn keys(json j) -> [string]                // claves de un object
+@native("json.items") fn items(json j) -> [json]                // elementos de un array o valores de un object
+@native("json.has") fn has(json j, string clave) -> bool
+@native("json.get") fn get(json j, string clave) -> json        // como j[clave], pero devuelve null si falta
+
+@native("json.to_str") fn to_str(json j) -> string              // un string; el resto, su texto JSON
+@native("json.to_int") fn to_int(json j) -> int
+@native("json.to_float") fn to_float(json j) -> float
+@native("json.to_bool") fn to_bool(json j) -> bool
+
+@native("json.set") fn set(json j, string clave, json valor) -> json   // copia con la clave cambiada o añadida
+@native("json.push") fn push(json j, json valor) -> json               // copia con el elemento añadido
+
+fn is_null(json j) -> bool { return kind(j) == "null" }

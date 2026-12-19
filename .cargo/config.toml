@@ -1,0 +1,3 @@
+# Windows: el runtime de C (vcruntime) va dentro del .exe, así los `spk pack --exe` no dependen de que el otro PC lo tenga
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

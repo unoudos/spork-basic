@@ -1,0 +1,24 @@
+// redes WiFi visibles y red actual (netsh en Windows, nmcli en Linux)
+import wifi
+
+func main() {
+    let actual = wifi.current()
+    if actual == "" { print("Sin conexión WiFi") } else { print("Conectado a:", actual) }
+    print("")
+    let redes = wifi.scan()
+    if len(redes) == 0 {
+        print("No se ven redes (¿WiFi apagado o sin permiso de ubicación en Windows?)")
+        return
+    }
+    for r in redes {
+        var marca = " "
+        if r.ssid == actual { marca = "*" }
+        print(marca, text_pad(r.ssid), r.signal, "%", r.security)
+    }
+}
+
+func text_pad(string s) -> string {
+    var t = s
+    while len(t) < 28 { t = t + " " }
+    return t
+}

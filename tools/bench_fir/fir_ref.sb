@@ -1,0 +1,62 @@
+import time
+global var [float] taps = []
+global var [float] xi = []
+global var [float] xq = []
+
+func fir_into([float] t, [float] x, int d, ref [float] out) -> int {
+    var int n = len(x)
+    var int nt = len(t)
+    var int i = nt
+    var int j = 0
+    while i < n {
+        var float acc = 0.0
+        for k in 0..nt { acc += t[k] * x[i - k] }
+        out[j] = acc
+        j += 1
+        i += d
+    }
+    return j
+}
+
+func fm([float] i, [float] q, int n) -> float {
+    var float s = 0.0
+    var float pi = i[0]
+    var float pq = q[0]
+    for k in 1..n {
+        var float re = i[k] * pi + q[k] * pq
+        var float im = q[k] * pi - i[k] * pq
+        s += atan2(im, re)
+        pi = i[k]
+        pq = q[k]
+    }
+    return s
+}
+
+func main() {
+    for k in 0..64 { push(taps, 1.0 / 64.0) }
+    var [float] fi = []
+    var [float] fq = []
+    for k in 0..240000 {
+        push(xi, sin(float(k) * 0.01))
+        push(xq, cos(float(k) * 0.01))
+        push(fi, 0.0)
+        push(fq, 0.0)
+    }
+    var float t0 = time.millis()
+    var float tot = 0.0
+    for b in 0..10 {
+        var n = fir_into(taps, xi, 10, fi)
+        var m = fir_into(taps, xq, 10, fq)
+        tot += fm(fi, fq, n)
+    }
+    print("spk resultado", tot)
+    print("spk ms", time.millis() - t0)
+    t0 = time.millis()
+    var s = 0.0
+    for b in 0..10 {
+        var n = fir_into(taps, xi, 1, fi)
+        var m = fir_into(taps, xq, 1, fq)
+        s += fi[100] + fq[100]
+    }
+    print("FIR sin decimar ms", time.millis() - t0, s)
+}

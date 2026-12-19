@@ -1,0 +1,7 @@
+import "pidll"
+import fs
+
+var n = int(input("Decimales: "))
+var p = pidll.pi(n)
+fs.write("pi.txt", p)
+print("Listo: " + str(len(p)) + " caracteres")

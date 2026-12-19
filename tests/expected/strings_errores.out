@@ -1,0 +1,10 @@
+Error de tipos: línea 11: función 'upper' duplicada o reservada
+Error de tipos: línea 2: argumento 1 de 'upper': se esperaba string y llegó int
+Error de tipos: línea 3: argumento 2 de 'substr': se esperaba int y llegó string
+Error de tipos: línea 4: 'find' espera 2 argumento(s), recibió 1
+Error de tipos: línea 6: los strings son inmutables: no se puede asignar a s[i]
+Error de tipos: línea 7: argumento 2 de 'split': se esperaba string y llegó int
+Error de tipos: línea 8: no se puede recorrer int
+Error de tipos: línea 9: argumento 2 de 'join': se esperaba string y llegó int
+Error de tipos: línea 10: argumento 1 de 'chr': se esperaba int y llegó string
+9 error(es). No se ejecuta.

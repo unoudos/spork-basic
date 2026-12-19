@@ -1,0 +1,8 @@
+5
+capturado: división por cero
+capturado: índice 7 fuera de rango (len 3)
+(sin datos: no puedo leer 'no_existe_xyz.txt': no existe)
+nivel 1: fallo interno
+nivel 2: reenviado: fallo interno
+102
+1000

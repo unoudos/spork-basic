@@ -1,0 +1,11 @@
+// loop { ... } es lo mismo que while true { ... }; se sale con break
+func main() {
+    var n = 0
+    loop {
+        n += 1
+        if n % 2 == 0 { continue }
+        if n > 7 { break }
+        print(n)
+    }
+    print("fin", n)
+}

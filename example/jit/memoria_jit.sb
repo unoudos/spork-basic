@@ -1,0 +1,61 @@
+// estrés de propiedad en el JIT: strings, arrays y diccionarios con try/catch, break, continue y return temprano
+struct P { int x, string n }
+
+func busca([string] xs, string q) -> int {
+    var {string: int} idx = {}
+    for i in 0..len(xs) { idx[xs[i]] = i }
+    if !has(idx, q) { return -1 }
+    return idx[q]
+}
+
+func temprano(int n) -> string {
+    var s = "a"
+    var [int] a = [1, 2, 3]
+    var {int: string} d = {1: "x"}
+    for i in 0..n {
+        s += "b"
+        a = push(a, i)
+        d[i] = s
+        if i == 3 { return s + str(len(a)) + d[i] }
+    }
+    return "fin" + s
+}
+
+func falla(int i) -> int {
+    var s = "x" + str(i)
+    var {string: int} d = {"a": 1}
+    if i % 3 == 0 { fail("falla " + s) }
+    return d["a"] + len(s)
+}
+
+func bucle(int n) -> int {
+    var total = 0
+    for i in 0..n {
+        var s = "k" + str(i)
+        var [string] xs = [s, s + "1", s + "2"]
+        var {string: int} d = {}
+        d[s] = i
+        if i % 7 == 0 { continue }
+        try {
+            total += falla(i)
+            total += busca(xs, s + "1")
+        } catch e {
+            total += len(e)
+            if i > n - 5 { break }
+        }
+        if i % 11 == 0 { total += d[s] }
+    }
+    return total
+}
+
+func main() {
+    print(temprano(10), temprano(2))
+    print(bucle(3000))
+    var t = 0
+    for r in 0..200 { t += bucle(500) % 1000 }
+    print(t)
+    let ps = [P { x: 1, n: "a" }, P { x: 2, n: "b" }]
+    var {string: int} m = {}
+    for p in ps { m[p.n] = p.x }
+    print(m)
+}

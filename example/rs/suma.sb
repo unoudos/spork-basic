@@ -1,0 +1,17 @@
+# rs{}: Rust nativo. Las `pub fn` quedan como rs.nombre(...)
+#@crate rand = "0.8"
+import rs
+
+rs {
+    use rand::Rng;
+    pub fn suma(a: i64, b: i64) -> i64 { a + b }
+    pub fn media(a: f64, b: f64) -> f64 { (a + b) / 2.0 }
+    pub fn saluda(n: &str) -> String { format!("hola {} desde Rust", n) }
+    pub fn dado() -> i64 { rand::thread_rng().gen_range(1..=6) }
+}
+
+print(rs.suma(2, 40))
+print(rs.media(3.0, 4.0))
+print(rs.saluda("Victor"))
+let d = rs.dado()
+print(d >= 1 && d <= 6)

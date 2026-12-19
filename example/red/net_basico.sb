@@ -1,0 +1,7 @@
+// net sin salir a internet: codificación de URL y construcción de peticiones
+import net
+print(net.encode("hola mundo"))
+print(net.encode("a&b=c/ñ"))
+print(net.encode("AZaz09-_.~"))
+net.timeout(5)
+print("ok")

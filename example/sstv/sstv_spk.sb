@@ -1,0 +1,300 @@
+// SSTV en spk puro: sin HTML ni WebView propio. El DSP es dsp.sb, el micrófono es `audio` y la imagen
+// y el espectrograma se pintan con ui.pixels.
+// Desde esta carpeta:  spk sstv_spk.sb
+import ui
+import audio
+import fs
+import "dsp"
+
+global var int mic = -1
+global var float fm = 48000.0
+global var string estado = ""
+global var bool probando = false
+global var [float] prueba_sig = []
+global var int prueba_i = 0
+global var [float] reciente = []        // últimas muestras, para el espectrograma
+global var int ultimo_esp = 0
+global var int fila_esp = 0
+global var float banda = -1.0
+global var int sel = 0
+global var int b_escuchar = 0
+global var int b_parar = 0
+global var int b_prueba = 0
+global var int l_estado = 0
+global var int l_medidas = 0
+global var int l_banda = 0
+global var int imagen_w = 320
+global var int imagen_h = 240
+global var int imagen_k = 1
+global var [int] rgbimg = []
+global var int n_png = 1
+global var int n_wav = 1
+global var string wav_ant = ""
+global var int b_guardar = 0
+global var int b_emitir = 0
+
+// Disposición (ventana de 980×700): imagen a la izquierda, panel de medidas a la derecha
+global let int PAN_X = 10
+global let int PAN_Y = 140
+global let int PAN_W = 640
+global let int PAN_H = 520
+global let int ESP_X = 670
+global let int ESP_Y = 182
+global let int ESP_F = 150        // puntos de frecuencia (0 a 3 kHz)
+global let int ESP_T = 80         // filas de tiempo
+global let int ESP_K = 2
+global let int NIV_X = 670
+global let int NIV_Y = 376
+
+dsp.init_modos()
+var opciones = "Automático (detecta el código VIS)"
+for m in dsp.modos { opciones = opciones + "|" + m.nombre + " · " + str(m.w) + "×" + str(m.h) }
+
+ui.window("SSTV (spk)", 980, 700)
+ui.clear("#16171c")
+ui.text_size(14, 34, "SSTV", 28, "#ffffff")
+ui.text_size(14, 56, "Televisión de barrido lento: imágenes en sonido · acerca el micro al altavoz", 13, "#8b8f9c")
+// paneles
+ui.rect(PAN_X, PAN_Y, PAN_W, PAN_H, "#0d0e11")
+ui.text_size(PAN_X + PAN_W / 2 - 52, PAN_Y + PAN_H / 2, "Sin imagen", 20, "#3a3d48")
+ui.rect(ESP_X - 2, ESP_Y - 2, ESP_F * ESP_K + 4, ESP_T * ESP_K + 4, "#2a2c35")
+ui.rect(ESP_X, ESP_Y, ESP_F * ESP_K, ESP_T * ESP_K, "#0d0e11")
+ui.text_size(ESP_X, ESP_Y - 10, "ESPECTROGRAMA · 0–3 kHz", 12, "#8b8f9c")
+ui.text_size(NIV_X, NIV_Y - 8, "NIVEL", 12, "#8b8f9c")
+sel = ui.select(10, 66, 640, 32, opciones)
+b_escuchar = ui.button(10, 102, 150, 34, "Escuchar")
+b_parar = ui.button(168, 102, 110, 34, "Parar")
+b_prueba = ui.button(286, 102, 364, 34, "Probar sin micro")
+l_estado = ui.label(10, PAN_Y + PAN_H + 8, 640, 26, "Listo")
+l_medidas = ui.label(ESP_X, NIV_Y + 20, 300, 24, "")
+l_banda = ui.label(ESP_X, NIV_Y + 48, 300, 24, "")
+b_guardar = ui.button(ESP_X, NIV_Y + 92, 300, 36, "Guardar imagen (PNG)")
+b_emitir = ui.button(ESP_X, NIV_Y + 136, 300, 36, "Emitir por el altavoz")
+
+fn img_x() -> int { return PAN_X + (PAN_W - imagen_w * imagen_k) / 2 }
+fn img_y() -> int { return PAN_Y + (PAN_H - imagen_h * imagen_k) / 2 }
+
+fn modo_elegido() -> int {
+    let t = ui.get_text(sel)
+    var i = 0
+    for m in dsp.modos {
+        if t == m.nombre + " · " + str(m.w) + "×" + str(m.h) { return i }
+        i += 1
+    }
+    return -1
+}
+
+fn pon_estado(string t) {
+    if t != estado { estado = t  ui.set_text(l_estado, t) }
+}
+
+fn para() {
+    if mic >= 0 { audio.mic_close(mic)  mic = -1 }
+    probando = false
+    prueba_sig = dsp.sin_floats()
+    pon_estado("Parado")
+}
+
+fn empieza(float f) {
+    fm = f
+    banda = -1.0
+    reciente = dsp.sin_floats()
+    ultimo_esp = 0
+    dsp.dec_init(fm)
+    dsp.dec_forzar(modo_elegido())
+}
+
+fn escuchar() {
+    para()
+    mic = audio.mic_open()
+    empieza(float(audio.mic_rate(mic)))
+    pon_estado("Escuchando… acerca el micro al altavoz (" + str(int(fm)) + " Hz)")
+}
+
+fn prueba() {
+    para()
+    var m = modo_elegido()
+    if m < 0 { m = 5 }       // Robot 36
+    prueba_sig = dsp.sstv_codifica(m, dsp.imagen_sintetica(dsp.modos[m].w, dsp.modos[m].h), 48000.0)
+    prueba_i = 0
+    probando = true
+    empieza(48000.0)
+    pon_estado("Prueba sin micro: " + dsp.modos[m].nombre)
+}
+
+fn guardar() {
+    if len(rgbimg) == 0 || len(rgbimg) != imagen_w * imagen_h * 3 { pon_estado("No hay ninguna imagen que guardar")  return }
+    var nombre = "sstv_" + str(n_png) + ".png"
+    while fs.exists(nombre) { n_png += 1  nombre = "sstv_" + str(n_png) + ".png" }
+    fs.write_png(nombre, imagen_w, imagen_h, rgbimg)
+    pon_estado("💾 Guardada: " + nombre)
+}
+
+fn le(int v, int n) -> [int] {
+    var [int] b = []
+    var r = v
+    for i in 0..n { push(b, r % 256)  r = r / 256 }
+    return b
+}
+
+// codifica la imagen recibida (o la de prueba) y la reproduce por el altavoz
+fn emitir() {
+    var m = modo_elegido()
+    if m < 0 { m = 5 }
+    let w = dsp.modos[m].w
+    let h = dsp.modos[m].h
+    var [int] img = []
+    if len(rgbimg) == w * h * 3 && imagen_w == w && imagen_h == h { img = rgbimg } else { img = dsp.imagen_sintetica(w, h) }
+    let fr = 24000
+    let x = dsp.sstv_codifica(m, img, float(fr))
+    var [int] wav = []
+    for b in [82, 73, 70, 70] { push(wav, b) }
+    for b in le(36 + len(x) * 2, 4) { push(wav, b) }
+    for b in [87, 65, 86, 69, 102, 109, 116, 32] { push(wav, b) }
+    for b in le(16, 4) { push(wav, b) }
+    for b in le(1, 2) { push(wav, b) }
+    for b in le(1, 2) { push(wav, b) }
+    for b in le(fr, 4) { push(wav, b) }
+    for b in le(fr * 2, 4) { push(wav, b) }
+    for b in le(2, 2) { push(wav, b) }
+    for b in le(16, 2) { push(wav, b) }
+    for b in [100, 97, 116, 97] { push(wav, b) }
+    for b in le(len(x) * 2, 4) { push(wav, b) }
+    for v in x {
+        var q = int(round(v * 32767.0))
+        if q < 0 { q = q + 65536 }
+        push(wav, q % 256)
+        push(wav, q / 256)
+    }
+    let nombre = "sstv_emision_" + str(n_wav) + ".wav"
+    n_wav += 1
+    fs.write_bytes("assets/" + nombre, wav)
+    if wav_ant != "" && fs.exists("assets/" + wav_ant) { fs.remove("assets/" + wav_ant) }
+    wav_ant = nombre
+    ui.play_sound(nombre)
+    pon_estado("🔊 Emitiendo " + dsp.modos[m].nombre + " (" + str(len(x) / fr) + " s)")
+}
+
+// eventos del decodificador → pantalla
+fn recoge() {
+    for e in dsp.eventos {
+        if e.tipo == "modo" {
+            let m = dsp.modos[e.n]
+            imagen_w = m.w
+            imagen_h = m.h
+            imagen_k = max(1, min(PAN_W / m.w, PAN_H / m.h))
+            rgbimg = dsp.sin_ints()
+            for z in 0..m.w * m.h * 3 { push(rgbimg, 0) }
+            ui.rect(PAN_X, PAN_Y, PAN_W, PAN_H, "#0d0e11")
+            ui.pixels(1, img_x(), img_y(), imagen_w, imagen_h, imagen_k, 0, rgbimg)
+            pon_estado("📡 " + m.nombre + " (" + str(m.w) + "×" + str(m.h) + ")")
+        } else if e.tipo == "fila" {
+            var [int] px = []
+            for k in 0..e.largo { push(px, dsp.pixeles[e.ini + k]) }
+            if len(rgbimg) == imagen_w * imagen_h * 3 {
+                for k in 0..e.largo { rgbimg[e.n * imagen_w * 3 + k] = px[k] }
+            }
+            ui.pixels(1, img_x(), img_y(), imagen_w, imagen_h, imagen_k, e.n, px)
+            if e.n % 8 == 0 { pon_estado("Recibiendo · línea " + str(e.n + 1) + " de " + str(imagen_h)) }
+        } else if e.tipo == "fin" {
+            pon_estado("✔ Imagen completa")
+        } else if e.tipo == "aborta" {
+            pon_estado("⚠ Señal perdida en la línea " + str(e.n))
+        }
+    }
+    dsp.limpia_eventos()
+}
+
+// nivel, frecuencia, % en banda SSTV y una fila del espectrograma (cada ~0,1 s)
+fn medidas([float] x) {
+    for s in x { push(reciente, s) }
+    if len(reciente) > 4096 {
+        var [float] cola = []
+        for i in (len(reciente) - 4096)..len(reciente) { push(cola, reciente[i]) }
+        reciente = cola
+    }
+    var f = "—"
+    if dsp.st_f > 0.0 { f = str(int(round(dsp.st_f))) + " Hz" }
+    let niv = int(round(min(100.0, dsp.st_level * 300.0)))
+    ui.set_text(l_medidas, "Nivel " + str(niv) + " %  ·  Frecuencia " + f)
+    var [int] barra = []
+    for fila3 in 0..3 {
+        for x3 in 0..100 {
+            if x3 < niv {
+                var r = 60
+                var g = 200
+                if x3 > 70 { r = 240  g = 190 }
+                if x3 > 90 { r = 240  g = 70 }
+                push(barra, r)  push(barra, g)  push(barra, 90)
+            } else { push(barra, 38)  push(barra, 40)  push(barra, 48) }
+        }
+    }
+    ui.pixels(3, NIV_X, NIV_Y, 100, 3, 3, 0, barra)
+    if len(reciente) < 4096 { return }
+    let n = 4096
+    var [float] corto = []
+    for i in 0..n / 4 {
+        let j = i * 4
+        push(corto, (reciente[j] + reciente[j + 1] + reciente[j + 2] + reciente[j + 3]) * 0.25)
+    }
+    let mag = dsp.fft_mag(corto, 0, n / 4)
+    var eb = 0.0
+    var et = 0.0
+    for k in 1..len(mag) {
+        let fr = float(k) * fm / float(n)
+        if fr > 4000.0 { break }
+        let e = mag[k] * mag[k]
+        if fr >= 100.0 { et += e }
+        if fr >= 1100.0 && fr <= 2400.0 { eb += e }
+    }
+    if et > 0.000000000001 {
+        let r = eb / et
+        if banda < 0.0 { banda = r } else { banda = 0.7 * banda + 0.3 * r }
+    }
+    if dsp.st_level >= 0.003 && banda >= 0.0 { ui.set_text(l_banda, "En banda SSTV: " + str(int(round(banda * 100.0))) + " %") }
+    else { ui.set_text(l_banda, "En banda SSTV: —") }
+    var [int] fila = []
+    for x2 in 0..ESP_F {
+        let k = min(len(mag) - 1, int(round(float(x2) / float(ESP_F - 1) * 3000.0 * float(n) / fm)))
+        let db = 20.0 * log10(mag[k] + 0.000000001)
+        let v = int(round(max(0.0, min(1.0, (db + 85.0) / 70.0)) * 255.0))
+        // azul oscuro → azul → blanco
+        push(fila, v / 2)
+        push(fila, v * 3 / 4)
+        push(fila, 40 + v * 215 / 255)
+    }
+    ui.pixels(2, ESP_X, ESP_Y, ESP_F, ESP_T, ESP_K, fila_esp, fila)
+    fila_esp = (fila_esp + 1) % ESP_T
+}
+
+loop {
+    if ui.clicked(b_escuchar) { escuchar() }
+    if ui.clicked(b_parar) { para() }
+    if ui.clicked(b_prueba) { prueba() }
+    if ui.clicked(b_guardar) { guardar() }
+    if ui.clicked(b_emitir) { emitir() }
+    if mic >= 0 {
+        let v = audio.mic_read(mic, 24000)
+        if len(v) > 0 {
+            var [float] x = []
+            for s in v { push(x, float(s) / 32767.0) }
+            dsp.dec_process(x)
+            recoge()
+            medidas(x)
+        }
+    }
+    if probando {
+        for k in 0..4 {
+            if prueba_i >= len(prueba_sig) { break }
+            let hasta = min(len(prueba_sig), prueba_i + 4096)
+            var [float] x = []
+            for i in prueba_i..hasta { push(x, prueba_sig[i]) }
+            dsp.dec_tramo(x, 0, len(x))
+            prueba_i = hasta
+            recoge()
+            medidas(x)
+        }
+        if prueba_i >= len(prueba_sig) { probando = false  prueba_sig = dsp.sin_floats() }
+    }
+    ui.wait(15)
+}

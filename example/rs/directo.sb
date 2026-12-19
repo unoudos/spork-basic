@@ -1,0 +1,6 @@
+rs {
+    pub fn suma(a: i64, b: i64) -> i64 { a + b }
+}
+fn doble(int x) -> int { return suma(x, x) }
+print(doble(21))
+print(suma(2, 3))

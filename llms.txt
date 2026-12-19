@@ -1,0 +1,188 @@
+# spk (spork-basic)
+
+> Lenguaje pequeño y con tipos para programas `.sb`: llaves `{}`, intérprete con JIT, ventanas y generación de TypeScript, JavaScript, HTML y Kotlin. No es Visual Basic, ni Python, ni Rust: usa solo lo que aparece aquí o en el manual.
+
+Referencia completa: [MANUAL.md](MANUAL.md). Ejemplos: carpeta `example/`. Instrucciones para trabajar en el compilador: [AGENTS.md](AGENTS.md).
+
+## Cómo ejecutar
+
+- `spk programa.sb`: comprueba tipos y ejecuta
+- `spk check programa.sb`: solo comprueba errores; **pásalo siempre antes de dar un programa por bueno**
+- `spk js | ts | html | kt | cs programa.sb`: genera ese destino
+- `spk pack programa.sb [-o salida.wsk] [--exe]`: empaqueta el programa con su carpeta `assets/` en un `.wsk` (ZIP) o en un `.exe` de ventana sin consola; `spk programa.wsk` lo abre y `spk unpack` lo extrae. Sin directiva `#@html`/`#@htv`/`#@htx` se empaqueta el `.sb` tal cual (los demás `.sb` que importe no entran)
+
+## Reglas que más se olvidan
+
+- Condiciones sin paréntesis y llaves obligatorias: `if x > 0 { }`.
+- `let` no cambia, `var` sí. Tipo opcional: `var int n = 0` o `var n: int = 0`. No existe `int n = 0` como declaración.
+- Parámetros y campos con el tipo delante: `fn suma(int a, int b) -> int`.
+- Textos solo con comillas dobles. Comentarios: `//` o `#`; `'` ya no vale. Varias líneas: `<# ... #>`.
+- No se une texto y número con `+`: usa `str(n)` o `"total: #{n}"`.
+- `int` pasa solo a `float`; al revés hay que usar `int(x)`.
+- Decoradores (`@memo`, `@fast`, `@native`): ver MANUAL «Decoradores». `@fast` antes de un `fn` quita en el JIT las comprobaciones de índice y desbordamiento (solo para kernels numéricos ya probados).
+- Los parámetros no se pueden modificar, salvo los marcados `ref [T] x` (arrays/diccionarios): `fn rellena(ref [float] out)`; el argumento debe ser una variable `var`.
+- `x++` es una sentencia, no una expresión.
+- Una función anónima que devuelve algo necesita `-> tipo`.
+- Todo bucle de ventana necesita `ui.wait(ms)` o `game.frame(fps)`.
+- No hay clases: usa `struct` y funciones.
+
+## Lo básico
+
+```sb
+struct Punto { int x, int y }
+
+fn distancia2(Punto p) -> int {
+    return p.x * p.x + p.y * p.y
+}
+
+var total = 0
+var [int] v = []
+push(v, 3)
+push(v, 4)
+for x in v { total += x }
+for i in 0..3 { total += i }          // 0, 1, 2
+
+var {string: int} edades = {"Ana": 31}
+edades["Leo"] = 8
+for nombre, edad in edades { print("#{nombre}: #{edad}") }
+
+let doble = fn(int x) -> int => x * 2
+print(total, doble(total), distancia2(Punto { x: 3, y: 4 }))
+print(v | filter -> { _ > 3 } | map -> { _ * 10 })
+
+try { fail("algo va mal") } catch e { print("error: " + e) }
+```
+
+Tipos: `int`, `float`, `string`, `bool`, `json`, `[T]`, `{string: T}`, `{int: T}` y `struct`.
+
+Textos: `len upper lower trim contains starts_with ends_with replace substr find split join repeat chr ord`.
+Otros: `print input int float str abs sqrt random(n) push has get keys values remove`.
+Matemáticas sin import: `sin cos tan asin acos atan atan2 exp ln log2 log10 pow floor ceil round trunc` (devuelven float), `min max clamp` (int si todo es int), `sign`, `lerp(a,b,t)`, `PI`, `E`.
+Vectores: con `[float]` valen `a+b`, `a-b`, `-a`, `a*k`, `k*a`, `a/k` y `+= -= *= /=` (no `a*b`: usa `dot`). `dot(a,b)`, `cross(a,b)`, `matmul(m,n)`, `transpose(m)` sin import (matrices en el formato de `mat`: `[filas, columnas, datos...]`).
+
+## Módulos
+
+Se importan con `import nombre`, `import nombre as n` o `from math import sqrt pow`. Sin comillas es una librería (las de abajo o las de `lib/`); un archivo propio va entre comillas: `import "geometria"`, `import "util/geometria.sb" as geo`, `from "geometria" import area`. Un archivo propio NO puede llamarse como una librería (`mat`, `math`, `ui`, `game`, `json`...).
+
+| Módulo | Contenido |
+|---|---|
+| `math` | trigonometría, `pow min max hypot`, `PI` |
+| `text` | `pad_left fixed format lines words is_int base64` |
+| `fs` | `read write append exists list lines mkdir remove read_bytes` (read_bytes ruta inicio cuantos → [int] 0..255) |
+| `os` | `args env platform cwd run output exit` |
+| `sql` | SQLite: `open close run exec exec_with last_id query query_with` (`query` devuelve JSON; los `?` van con una lista de textos) |
+| `local_storage`, `session_storage` | `get has set remove clear keys` (texto; en página son los del navegador, en spk `local_storage` va a `spork_local_storage.json`) |
+| `time` | `now millis clock sleep format local` |
+| `json` | `parse encode pretty read write`; leer con `json.to_str(j["k"])` |
+| `net` | `get post download status`, sockets TCP, WebSocket (`ws_connect ws_send ws_recv ws_ready ws_open ws_close`; servidor: `ws_listen ws_accept ws_port`) |
+| `re` | `is_match find find_all replace split` (el patrón va primero) |
+| `csv`, `xml` | `parse encode read write` |
+| `stats`, `mat`, `calc`, `complex` | cálculo |
+| `evt` | `after every run` |
+| `serial`, `wifi` | hardware |
+| `ui`, `game` | ventana, controles y juegos |
+
+## Ventana con bucle
+
+```sb
+import ui
+
+ui.window("Saludo", 320, 200)
+let caja = ui.textbox(16, 16, 200, 30)
+let boton = ui.button(16, 56, 100, 36, "Saludar")
+let msg = ui.label(16, 104, 280, 24, "")
+while true {
+    if ui.clicked(boton) { ui.set_text(msg, "Hola " + ui.get_text(caja)) }
+    ui.wait(20)
+}
+```
+
+## Dibujo al estilo p5.js
+
+```
+import draw
+import ui
+ui.window("p5", 320, 200)
+ui.clear("white")
+draw.fill(230, 60, 60)          // gris, r g b, o r g b a
+draw.stroke_weight(3)
+draw.rect(20, 20, 80, 60)       // esquina, ancho, alto
+draw.no_fill()
+draw.circle(180, 60, 70)        // centro y DIÁMETRO (ui.circle usa el radio)
+draw.push()  draw.no_stroke()  draw.pop()
+while true { ui.wait(50) }
+```
+
+`ui.fill`, `ui.stroke`, `ui.push`... comparten estilo con `draw`; en `ui`, una figura sin color usa ese estilo.
+
+## Fotos, música y vídeos
+
+`ui.open("video.mp4")` (ocupa la ventana), `ui.media("foto.jpg", x, y, ancho, alto)`, `ui.close_media()`. Desde consola: `spk foto.jpg`. En `ispk`: `.abrir ruta`.
+
+## Modo formulario (sin `main` ni bucle)
+
+```sb
+window "Contador" 320 200
+
+label  Label1  "Pulsa el botón" 16 16 280 24
+button Button1 "Contar"         16 52
+
+var n = 0
+
+fn Button1.click {
+    n += 1
+    Label1.Caption = "Van #{n}"
+}
+```
+
+## Rust y WebAssembly
+
+Un bloque `rs{}` añade funciones en Rust, que se llaman como `rs.nombre(...)`:
+
+```sb
+import rs
+
+rs {
+    pub fn suma(a: i64, b: i64) -> i64 { a + b }
+}
+
+print(rs.suma(2, 40))
+```
+
+Con `#@wasm` en la primera línea, `spk run` compila **solo los bloques `rs{}`** a WebAssembly y genera `nombre.rs.wasm` y `nombre.rs.js`. El código `.sb` de fuera no entra.
+
+## `html{}`, `js{}` y 3D en la web
+
+Solo en salidas de página (`#@html`, `#@htv`, `#@htx`, `spk html`). En `spk run` (intérprete) `html{}` se ignora y `js{}` no ve las variables.
+
+- `js{}` lee y cambia las variables del programa. Para llamar a JavaScript desde `.sb`, envuélvelo en una `fn` con un `js{}` dentro.
+- Los `<script>` solo se ejecutan si el `html{}` está en el nivel superior (no dentro de `fn`, `if` o bucles) y en el programa principal (un módulo no puede tener `html{}` suelto).
+- 3D: el módulo `example/b3d/b3d.sb` no es parte de spk; cópialo junto al programa. Funciones: `inicia`, `caja(color)`, `esfera(color)` (devuelven `id`), `pon(id,x,y,z)`, `gira(id,x,y)`, `escala(id,x,y,z)`, `toque()`, `lado()`, `borra()`.
+- Con `b3d` borra cada fotograma con `b3d.borra()`, no con `draw.clear`.
+
+```
+#@htv
+#@int53
+html{ <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script> }
+import "b3d"
+
+b3d.inicia()
+let cubo = b3d.caja("red")
+loop {
+    b3d.gira(cubo, 0.01, 0.02)
+    frame(60)
+}
+```
+
+Física 2D: `example/fisica/fisica.sb` (cópialo junto al programa; `<script>` de `matter-js@0.20.0/build/matter.min.js`): `inicia`, `suelo`/`caja(x,y,ancho,alto)`, `bola(x,y,radio)` (devuelven `id`; `x,y` = centro), `lanza(id,vx,vy)`, `paso()`, `pos_x`, `pos_y`, `angulo`, `pinta(id,color)`, `limpia()`.
+
+Física 3D: `example/b3d/fisica3d.sb` con `b3d`: `inicia` (esperar a `listo()`), `caja(x,y,z,ancho,alto,fondo,masa)`, `bola(x,y,z,radio,masa)`, `une(cuerpo,figura)`, `lanza`, `pon`, `duerme`, `paso`, `pos_y`.
+
+## Destinos por directiva (primera línea)
+
+`#@kt`, `#@kt-and`, `#@ts`, `#@js`, `#@html`, `#@htv`, `#@htx`, `#@wasm`, `#@spk3d`. `#@kt compose` (PC) y `#@kt-and compose` (Android) pintan la ventana con Jetpack Compose (solo formularios, controles y dibujo básico). No todas las funciones existen en todos: mira la tabla del apartado 14 del manual.
+
+Una línea `#@int53` (debajo de la directiva de destino) hace que las salidas JavaScript generen `int` como `number` en vez de `BigInt`: mucho más rápido en cálculo, exacto solo hasta 2^53-1 (error si se pasa). Úsala en programas web con bucles de cálculo.
+`ui.web/js/web_next` funcionan en `#@kt-and` (WebView) con páginas `.html` dentro de `assets/`; no en `#@kt` ni en `compose`. `ui.web_serve("assets/carpeta", 8080)` (solo `#@kt-and`) hace del móvil el servidor para la wifi y devuelve "IP:puerto" o "".
+- `import sdr`: señal digital/SDR (FIR, CIC, mezclador, demoduladores FM/AM/SSB, FFT) con buffers `ref` y estados; ver MANUAL «sdr». Un archivo propio no puede llamarse `sdr` ni `dsp` si la librería está en uso.
+- Radio en vivo: `rtl_tcp` sirve I/Q por TCP; léelo con `net.connect` + `net.recv_bytes` y pásalo a `sdr.u8_to_iq`. Grabaciones: `fs.read_bytes`. Ver MANUAL «De dónde salen los datos».

@@ -1,0 +1,16 @@
+#@kt-and
+// Una página propia dentro de una app Android: la página está en assets/
+import ui
+import time
+
+ui.web("assets/juego/index.html", "Prueba", 800, 450)
+ui.js("document.title = 'hola desde spk'")
+
+while true {
+    let m = ui.web_next()
+    if m != "" {
+        print(m)
+        ui.js("saludo()")
+    }
+    ui.wait(100)
+}

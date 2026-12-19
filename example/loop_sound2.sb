@@ -1,0 +1,12 @@
+window("Sonido controlado", 800, 500)
+draw_clear("#101018")
+
+play_sound_loop_volume("assets/musica.wav", 40)
+draw_text_size(100, 150, "Música al 40%", 28, "#ffffff")
+
+wait(3000)
+
+stop_sound()
+draw_text_size(100, 250, "Silencio", 28, "#ffffff")
+
+wait(3000)

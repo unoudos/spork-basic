@@ -1,0 +1,136 @@
+// game — ayudas para juegos 2D: colisiones, tiempo por fotograma y puntero (ratón o dedo).
+// Es código spk normal, así que funciona igual en ventana nativa, HTML, Android y wasm.
+//
+//   import ui
+//   import game
+//   ui.window("Mi juego", 800, 500)
+//   var x = 100
+//   while true {
+//       let dt = game.frame(60)                    // espera hasta el siguiente fotograma; dt = milisegundos desde el anterior
+//       if ui.key_down("right") { x = x + 300 * dt / 1000 }      // 300 píxeles por segundo, en cualquier equipo
+//       if game.pressed() && game.hit_point_rect(ui.mouse_x(), ui.mouse_y(), x, 100, 50, 50) { print("tocado") }
+//       ui.clear("black")
+//       ui.rect(x, 100, 50, 50, "white")
+//   }
+import time
+import ui
+
+global var int last_ms = 0
+
+// Ritmo del bucle: pinta lo dibujado, espera al siguiente fotograma (`fps` por segundo) y devuelve los milisegundos
+// reales que pasaron desde el fotograma anterior (como mucho 100, para que una pausa larga no dispare el movimiento).
+// Hay que llamarla una vez por vuelta del bucle: es la que muestra en pantalla lo dibujado (como `wait`).
+fn frame(int fps) -> int {
+    var f = fps
+    if f < 1 { f = 1 }
+    let target = 1000 / f
+    ui.wait(target)
+    let now = time.millis()
+    var dt = target
+    if last_ms > 0 { dt = now - last_ms }
+    if dt > 100 { dt = 100 }
+    if dt < 1 { dt = 1 }
+    last_ms = now
+    return dt
+}
+
+// dt en segundos (para movimiento con float).
+fn secs(int dt) -> float { return float(dt) / 1000.0 }
+
+// ¿Hay un dedo o un botón del ratón apretado?
+fn pressed() -> bool { return ui.key_down("mouse") }
+
+// ---- colisiones ----
+fn hit_point_rect(int px, int py, int rx, int ry, int rw, int rh) -> bool {
+    return px >= rx && px < rx + rw && py >= ry && py < ry + rh
+}
+
+// Dos rectángulos (x, y, ancho, alto) se solapan.
+fn hit_rect(int ax, int ay, int aw, int ah, int bx, int by, int bw, int bh) -> bool {
+    return ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah
+}
+
+// Dos círculos (centro y radio) se tocan.
+fn hit_circle(int ax, int ay, int ar, int bx, int by, int br) -> bool {
+    let dx = ax - bx
+    let dy = ay - by
+    let r = ar + br
+    return dx * dx + dy * dy <= r * r
+}
+
+// Un círculo (centro y radio) toca un rectángulo (x, y, ancho, alto).
+fn hit_circle_rect(int cx, int cy, int r, int rx, int ry, int rw, int rh) -> bool {
+    var nx = cx
+    if nx < rx { nx = rx }
+    if nx > rx + rw { nx = rx + rw }
+    var ny = cy
+    if ny < ry { ny = ry }
+    if ny > ry + rh { ny = ry + rh }
+    let dx = cx - nx
+    let dy = cy - ny
+    return dx * dx + dy * dy <= r * r
+}
+
+// ---- números ----
+fn clamp(int v, int lo, int hi) -> int {
+    if v < lo { return lo }
+    if v > hi { return hi }
+    return v
+}
+
+fn sign(int v) -> int {
+    if v < 0 { return -1 }
+    if v > 0 { return 1 }
+    return 0
+}
+
+// ---- sprites ----
+// Dibuja el fotograma `n` de una hoja de sprites con los fotogramas en una fila (cada uno de fw × fh píxeles)
+// en (x, y) con tamaño w × h.
+fn sprite_frame(string ruta, int n, int fw, int fh, int x, int y, int w, int h) {
+    ui.sprite(ruta, n * fw, 0, fw, fh, x, y, w, h)
+}
+
+// Número de fotograma de una animación de `n` fotogramas a `fps` fotogramas por segundo, según el reloj:
+//   game.sprite_frame("heroe.png", game.anim_frame(8, 4), 32, 32, x, y, 64, 64)
+fn anim_frame(int fps, int n) -> int {
+    if fps < 1 || n < 1 { return 0 }
+    return (time.millis() * fps / 1000) % n
+}
+
+// Hojas de sprites con varias filas: la casilla (col, fila) de una cuadrícula de fw × fh píxeles.
+fn sprite_cell(string ruta, int col, int fila, int fw, int fh, int x, int y, int w, int h) {
+    ui.sprite(ruta, col * fw, fila * fh, fw, fh, x, y, w, h)
+}
+
+// Pitidos para efectos de sonido (sin archivos).
+fn beep() { ui.tone(880, 90) }
+fn boom() { ui.tone(110, 220) }
+fn coin() { ui.tone(988, 60)  ui.tone(1319, 140) }
+
+// ---- tilemaps ----
+// Un mapa es un array de números de casilla por filas (`cols` casillas por fila); -1 = vacío.
+// El tileset es una hoja con `tcols` casillas por fila, cada una de tw × th píxeles.
+// (x, y) es la posición del mapa en pantalla: úsala como cámara (por ejemplo x = -camara_x).
+fn tilemap_draw(string ruta, [int] mapa, int cols, int tcols, int tw, int th, int x, int y) {
+    var c = 0
+    var py = y
+    for t in mapa {
+        if t >= 0 {
+            ui.sprite(ruta, (t % tcols) * tw, (t / tcols) * th, tw, th, x + c * tw, py, tw, th)
+        }
+        c = c + 1
+        if c >= cols { c = 0  py = py + th }
+    }
+}
+
+// Número de casilla bajo el punto (px, py) del mapa (en coordenadas del mapa, sin la cámara); -1 fuera del mapa.
+fn tile_at([int] mapa, int cols, int tw, int th, int px, int py) -> int {
+    if px < 0 || py < 0 { return -1 }
+    let c = px / tw
+    let r = py / th
+    if c >= cols { return -1 }
+    let i = r * cols + c
+    if i >= len(mapa) { return -1 }
+    return mapa[i]
+}

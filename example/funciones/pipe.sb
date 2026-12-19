@@ -1,0 +1,14 @@
+import math
+import text
+fn doble(int x) -> int { return x * 2 }
+fn suma(int a, int b) -> int { return a + b }
+fn aplica(int x, fn(int) -> int f) -> int { return f(x) }
+print(3 | doble | doble)
+print(4
+  | doble
+  | suma(10)
+  | aplica(fn(int v) -> int { return v * 3 }))
+print(2.0 | math.sqrt)
+print("hola" |> text.pad_left(6, "."))
+let r = 5 | doble
+print(r + 1)

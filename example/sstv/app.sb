@@ -1,0 +1,176 @@
+// La aplicación, sin DOM: recibe órdenes de la interfaz y deja la respuesta en una lista JSON.
+// La usan igual web.sb (todo en la página) y nativo.sb (DSP en spk, la ventana solo dibuja).
+import "dsp"
+
+global var [string] salida = []
+global var float banda = -1.0
+global var [float] prueba_sig = []
+global var int prueba_i = 0
+global var bool probando = false
+global var [float] emite_sig = []
+global var int emite_i = 0
+global var bool emitiendo = false
+global var float fs_actual = 48000.0
+
+fn esc(string s) -> string { return replace(replace(s, "\\", "\\\\"), "\"", "\\\"") }
+fn manda(string s) { push(salida, s) }
+fn anota(string s) { manda("{\"t\":\"log\",\"s\":\"" + esc(s) + "\"}") }
+
+fn enteros([int] v) -> string {
+    var [string] t = []
+    for x in v { push(t, str(x)) }
+    return join(t, ",")
+}
+
+fn sin_textos() -> [string] { var [string] v = []  return v }
+
+// devuelve lo pendiente como un array JSON y vacía la lista
+fn toma() -> string {
+    let r = "[" + join(salida, ",") + "]"
+    salida = sin_textos()
+    return r
+}
+
+fn ocupado() -> bool { return probando || emitiendo }
+
+fn trozo(int ini, int largo) -> string {
+    var [string] t = []
+    for i in ini..ini + largo { push(t, str(dsp.pixeles[i])) }
+    return join(t, ",")
+}
+
+fn recoge() {
+    for e in dsp.eventos {
+        if e.tipo == "log" { anota(e.texto) }
+        else if e.tipo == "modo" { manda("{\"t\":\"modo\",\"n\":\"" + e.texto + "\",\"w\":" + str(dsp.modos[e.n].w) + ",\"h\":" + str(dsp.modos[e.n].h) + "}") }
+        else if e.tipo == "fila" { manda("{\"t\":\"fila\",\"y\":" + str(e.n) + ",\"px\":[" + trozo(e.ini, e.largo) + "]}") }
+        else { manda("{\"t\":\"" + e.tipo + "\",\"lineas\":" + str(e.n) + "}") }
+    }
+    dsp.limpia_eventos()
+}
+
+// medidores y una columna del espectrograma (120 puntos de 0 a 3 kHz, 0..255)
+fn medidores([float] x, int desde) {
+    let n = 4096
+    var col = ""
+    if len(x) - desde >= n {
+        // basta llegar a 4 kHz: se promedia de 4 en 4 (misma resolución en Hz, FFT cuatro veces más corta)
+        var [float] corto = []
+        for i in 0..n / 4 {
+            let j = desde + i * 4
+            push(corto, (x[j] + x[j + 1] + x[j + 2] + x[j + 3]) * 0.25)
+        }
+        let mag = dsp.fft_mag(corto, 0, n / 4)
+        var eb = 0.0
+        var et = 0.0
+        for k in 1..len(mag) {
+            let f = float(k) * fs_actual / float(n)
+            if f > 4000.0 { break }
+            let e = mag[k] * mag[k]
+            if f >= 100.0 { et += e }
+            if f >= 1100.0 && f <= 2400.0 { eb += e }
+        }
+        if et > 0.000000000001 {
+            let r = eb / et
+            if banda < 0.0 { banda = r } else { banda = 0.7 * banda + 0.3 * r }
+        }
+        var [int] c = []
+        for y in 0..120 {
+            let k = min(len(mag) - 1, int(round((1.0 - float(y) / 119.0) * 3000.0 * float(n) / fs_actual)))
+            let db = 20.0 * log10(mag[k] + 0.000000001)
+            push(c, int(round(max(0.0, min(1.0, (db + 85.0) / 70.0)) * 255.0)))
+        }
+        col = enteros(c)
+    }
+    var f = -1
+    if dsp.st_f > 0.0 { f = int(round(dsp.st_f)) }
+    var pc = -1
+    if dsp.st_level >= 0.003 && banda >= 0.0 { pc = int(round(banda * 100.0)) }
+    manda("{\"t\":\"medidores\",\"nivel\":" + str(int(round(min(100.0, dsp.st_level * 300.0)))) + ",\"f\":" + str(f) + ",\"banda\":" + str(pc) + ",\"diag\":\"" + esc(dsp.st_diag) + "\",\"col\":[" + col + "]}")
+}
+
+// imagen de prueba que dibuja la interfaz ("r,g,b,r,g,b…"); sin ella, la sintética
+fn imagen(int m, string pixeles) -> [int] {
+    if len(pixeles) == 0 { return dsp.imagen_sintetica(dsp.modos[m].w, dsp.modos[m].h) }
+    var [int] img = []
+    for s in split(pixeles, ",") { push(img, int(s)) }
+    return img
+}
+
+fn modo_de_prueba(int m) -> int {
+    if m >= 0 { return m }
+    return 5          // Robot 36
+}
+
+// nombre: listo | iniciar "fs,modo" | audio "muestras de 16 bits" | forzar "modo" | prueba "modo" | parar | emitir "modo"   (prueba y emitir admiten "modo;pixeles")
+fn orden(string nombre, string datos) {
+    dsp.init_modos()
+    if nombre == "listo" {
+        var [string] l = []
+        for m in dsp.modos { push(l, "{\"n\":\"" + m.nombre + "\",\"w\":" + str(m.w) + ",\"h\":" + str(m.h) + "}") }
+        manda("{\"t\":\"modos\",\"lista\":[" + join(l, ",") + "]}")
+    } else if nombre == "iniciar" {
+        let p = split(datos, ",")
+        probando = false
+        fs_actual = float(p[0])
+        banda = -1.0
+        dsp.dec_init(fs_actual)
+        dsp.dec_forzar(int(p[1]))
+    } else if nombre == "audio" {
+        var [float] x = []
+        for s in split(datos, ",") { push(x, float(s) / 32767.0) }
+        dsp.dec_process(x)
+        recoge()
+        medidores(x, 0)
+    } else if nombre == "forzar" {
+        dsp.dec_forzar(int(datos))
+    } else if nombre == "parar" {
+        probando = false
+    } else if nombre == "prueba" {
+        let p = split(datos, ";")
+        let m = modo_de_prueba(int(p[0]))
+        var pixeles = ""
+        if len(p) > 1 { pixeles = p[1] }
+        fs_actual = 48000.0
+        banda = -1.0
+        prueba_sig = dsp.sstv_codifica(m, imagen(m, pixeles), fs_actual)
+        prueba_i = 0
+        probando = true
+        dsp.dec_init(fs_actual)
+        anota("prueba sin micro: " + dsp.modos[m].nombre + ", " + str(len(prueba_sig) / 48000) + " s de audio a 48000 Hz")
+    } else if nombre == "emitir" {
+        let p = split(datos, ";")
+        let m = modo_de_prueba(int(p[0]))
+        var pixeles = ""
+        if len(p) > 1 { pixeles = p[1] }
+        emite_sig = dsp.sstv_codifica(m, imagen(m, pixeles), 24000.0)
+        emite_i = 0
+        emitiendo = true
+        anota("preparando " + dsp.modos[m].nombre + " para el altavoz (" + str(len(emite_sig) / 24000) + " s)")
+    }
+}
+
+// un trozo del trabajo pendiente (prueba o emisión)
+fn paso() {
+    if probando {
+        var ultimo = prueba_i
+        for k in 0..4 {
+            if prueba_i >= len(prueba_sig) { break }
+            ultimo = prueba_i
+            dsp.dec_tramo(prueba_sig, prueba_i, min(len(prueba_sig), prueba_i + 4096))
+            prueba_i += 4096
+            recoge()
+            medidores(prueba_sig, ultimo)
+        }
+        if prueba_i >= len(prueba_sig) { probando = false  prueba_sig = dsp.sin_floats()  manda("{\"t\":\"prueba_fin\"}") }
+    }
+    if emitiendo {
+        let fin = min(len(emite_sig), emite_i + 24000)
+        var [int] v = []
+        for i in emite_i..fin { push(v, int(round(emite_sig[i] * 32767.0))) }
+        emite_i = fin
+        var ultimo = "false"
+        if fin >= len(emite_sig) { emitiendo = false  emite_sig = dsp.sin_floats()  ultimo = "true" }
+        manda("{\"t\":\"audio\",\"fs\":24000,\"fin\":" + ultimo + ",\"v\":[" + enteros(v) + "]}")
+    }
+}
