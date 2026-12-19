@@ -7,7 +7,7 @@ struct Persona {
     [string] hijos
 }
 
-func main() {
+fn main() {
     let txt = "{\"nombre\": \"Ana\", \"edad\": 31, \"altura\": 1.68, \"activa\": true, \"hijos\": [\"Leo\", \"Eva\"], \"direccion\": {\"calle\": \"Mayor\", \"num\": 7}, \"nota\": null}"
     let j = json.parse(txt)
     print(json.kind(j), json.len(j))

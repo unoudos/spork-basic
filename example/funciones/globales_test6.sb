@@ -5,11 +5,11 @@ struct Jugador {
 
 global var Jugador estado = Jugador { x: 0, y: 0 }
 
-func mover(int dx) {
+fn mover(int dx) {
     estado.x = estado.x + dx
 }
 
-func main() {
+fn main() {
     mover(5)
     print(estado.x)
 }

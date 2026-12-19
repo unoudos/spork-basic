@@ -1,11 +1,11 @@
 // try / catch: recuperarse de errores de ejecución
 import fs
 
-func dividir(int a, int b) -> int {
+fn dividir(int a, int b) -> int {
     return a / b
 }
 
-func leer(string ruta) -> string {
+fn leer(string ruta) -> string {
     try {
         return fs.read(ruta)
     } catch e {
@@ -13,7 +13,7 @@ func leer(string ruta) -> string {
     }
 }
 
-func main() {
+fn main() {
     // error en una operación
     try {
         print(dividir(10, 2))

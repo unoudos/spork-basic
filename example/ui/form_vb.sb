@@ -13,8 +13,8 @@ timer    Timer1  500 off
 
 global var int n = 0
 
-func Button1_Click() { n += 1  Label1.Caption = "Van #{n}" }
-func Edit1_Change() { Label1.Caption = "Hola, " + Edit1.Text }
-func Slider1_Change() { Label1.Caption = "Slider: #{Slider1.Value}" }
-func Check1_Click() { Timer1.Enabled = Check1.Checked }
-func Timer1_Timer() { Button1_Click() }
+fn Button1_Click() { n += 1  Label1.Caption = "Van #{n}" }
+fn Edit1_Change() { Label1.Caption = "Hola, " + Edit1.Text }
+fn Slider1_Change() { Label1.Caption = "Slider: #{Slider1.Value}" }
+fn Check1_Click() { Timer1.Enabled = Check1.Checked }
+fn Timer1_Timer() { Button1_Click() }

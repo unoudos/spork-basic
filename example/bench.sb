@@ -1,9 +1,9 @@
-func fib(int n) -> int {
+fn fib(int n) -> int {
     if n < 2 { return n }
     return fib(n - 1) + fib(n - 2)
 }
 
-func main() {
+fn main() {
     print(fib(35))
 
     var int suma = 0

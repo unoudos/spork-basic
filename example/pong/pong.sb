@@ -1,11 +1,11 @@
 #@html min
-func clamp(int v, int lo, int hi) -> int {
+fn clamp(int v, int lo, int hi) -> int {
     if v < lo { return lo }
     if v > hi { return hi }
     return v
 }
 
-func main() {
+fn main() {
     window("Pong Small Basic", 800, 500)
     var int py = 220
     var int ay = 220

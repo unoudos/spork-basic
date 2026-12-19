@@ -10,5 +10,5 @@ switch   Mapa    "Mapa"               16 232
 textbox  Nombre                       16 270
 combo    Modo    "5x3|3x3"            16 310
 
-func Minimo_Change() { Estado.Caption = "Ritmo minimo: " + str(Minimo) }
-func Empezar_Click() { Estado.Caption = "En marcha " + Modo }
+fn Minimo_Change() { Estado.Caption = "Ritmo minimo: " + str(Minimo) }
+fn Empezar_Click() { Estado.Caption = "En marcha " + Modo }

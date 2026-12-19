@@ -1,4 +1,4 @@
-func main() {
+fn main() {
     window("Controles 2", 500, 320)
     var int chk = ui_checkbox(30, 20, 250, 28, "Modo claro")
     var int sel = ui_select(30, 60, 250, 36, "Fácil|Normal|Difícil")

@@ -9,11 +9,11 @@ struct Particula {
     int id
 }
 
-func suma(Vec2 a, Vec2 b) -> Vec2 {
+fn suma(Vec2 a, Vec2 b) -> Vec2 {
     return Vec2 { x: a.x + b.x, y: a.y + b.y }
 }
 
-func mover(Particula p, float dt) -> Particula {
+fn mover(Particula p, float dt) -> Particula {
     return Particula {
         pos: Vec2 { x: p.pos.x + p.vel.x * dt, y: p.pos.y + p.vel.y * dt },
         vel: p.vel,
@@ -21,7 +21,7 @@ func mover(Particula p, float dt) -> Particula {
     }
 }
 
-func main() {
+fn main() {
     // copia por valor
     var Vec2 a = Vec2 { x: 1.0, y: 2.0 }
     let b = a

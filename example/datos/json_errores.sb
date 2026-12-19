@@ -1,6 +1,6 @@
 // errores de tipos con json (se prueba con `check`)
 import json
-func main() {
+fn main() {
     let j = json.parse("{}")
     j["a"] = json.of(1)
     let int n = j["a"]

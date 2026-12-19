@@ -35,7 +35,7 @@ pub struct Control {
     pub line: usize,
     /// hueco extra (`space N`) que se deja debajo de este control al apilar
     pub gap_after: i64,
-    /// variante del tipo base: "h1" | "h2" (etiqueta grande), "radio" | "switch" (casilla), "number" (cuadro de texto numérico); "" = normal
+    /// variante del tipo base: "h1" | "h2" (etiqueta grande), "radio" | "switch" (casilla), "number" (cuadro de texto numérico), "password" (contraseña con asteriscos); "" = normal
     pub variant: &'static str,
     /// grupo del radio (`radio R1 "A" group 2`); "" = grupo único del formulario
     pub group: String,
@@ -67,7 +67,7 @@ pub fn word_kind(word: &str) -> Option<(Kind, &'static str)> {
     Some(match word {
         "h1" => (Kind::Label, "h1"), "h2" => (Kind::Label, "h2"),
         "radio" => (Kind::Checkbox, "radio"), "switch" => (Kind::Checkbox, "switch"),
-        "number" => (Kind::Textbox, "number"),
+        "number" => (Kind::Textbox, "number"), "password" | "pass" => (Kind::Textbox, "password"),
         w => (kind_of(w)?, ""),
     })
 }
@@ -117,7 +117,7 @@ pub fn from_json(text: &str) -> Result<Form, String> {
         let kind = match t {
             "button" => Kind::Button,
             "label" | "h1" | "h2" | "h3" | "p" | "link" | "badge" | "chip" | "alert" | "frame" => Kind::Label,
-            "input" | "number" | "date" | "color" => Kind::Textbox,
+            "input" | "number" | "password" | "date" | "color" => Kind::Textbox,
             "textarea" => Kind::Textarea,
             "check" | "switch" | "radio" => Kind::Checkbox,
             "select" | "list" => Kind::Combo,
@@ -130,7 +130,7 @@ pub fn from_json(text: &str) -> Result<Form, String> {
         if name.is_empty() || name.starts_with(|c: char| c.is_ascii_digit()) { name = format!("_{}", name); }
         while form.controls.iter().any(|c| c.name == name) { name.push('_'); }
         let mut c = Control::new(kind, name, 0);
-        c.variant = match t { "h1" => "h1", "h2" => "h2", "radio" => "radio", "switch" => "switch", "number" => "number", _ => "" };
+        c.variant = match t { "h1" => "h1", "h2" => "h2", "radio" => "radio", "switch" => "switch", "number" => "number", "password" => "password", _ => "" };
         c.text = txt(&p["text"]);
         if kind == Kind::Combo {
             c.text = match &p["options"] { J::Array(a) => a.iter().map(txt).collect::<Vec<_>>().join("|"), o => txt(o).split(',').map(|s| s.trim()).filter(|s| !s.is_empty()).collect::<Vec<_>>().join("|") };
@@ -168,7 +168,11 @@ fn layout(form: &Form) -> (Vec<(i64, i64, i64, i64)>, i64, i64) {
     let (mut next_y, mut bottom) = (16, 0);
     let mut at: Vec<(i64, i64, i64, i64)> = form.controls.iter().map(|c| {
         if c.kind == Kind::Timer { return (0, 0, 0, 0); }
-        let (w, h) = c.size.unwrap_or_else(|| default_size_v(c.kind, c.variant));
+        let (w, h) = c.size.unwrap_or_else(|| {
+            let (dw, dh) = default_size_v(c.kind, c.variant);
+            // casillas, radios e interruptores: el ancho se ajusta al texto para que no se parta en dos líneas
+            if c.kind == Kind::Checkbox { (dw.max(44 + 8 * c.text.chars().count() as i64), dh) } else { (dw, dh) }
+        });
         let (x, y) = c.pos.unwrap_or((16, next_y));
         next_y = y + h + 8 + c.gap_after;
         bottom = bottom.max(y + h);
@@ -246,7 +250,7 @@ fn generate(p: &Program, form: &Form) -> Result<String, String> {
         match c.variant {
             "h1" => build += &format!("    ui_set({n}, \"fontsize\", \"32\")\n    ui_set({n}, \"bold\", \"true\")\n"),
             "h2" => build += &format!("    ui_set({n}, \"fontsize\", \"24\")\n    ui_set({n}, \"bold\", \"true\")\n"),
-            "radio" | "switch" | "number" => {
+            "radio" | "switch" | "number" | "password" => {
                 build += &format!("    ui_set({n}, \"kind\", \"{}\")\n", c.variant);
                 if c.variant == "radio" && !c.group.is_empty() { build += &format!("    ui_set({n}, \"group\", \"{}\")\n", c.group.replace('"', "")); }
             }

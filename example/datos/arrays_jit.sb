@@ -3,7 +3,7 @@ struct Punto {
     float y
 }
 
-func suma([int] xs) -> int {
+fn suma([int] xs) -> int {
     var int t = 0
     for x in xs {
         t += x
@@ -11,7 +11,7 @@ func suma([int] xs) -> int {
     return t
 }
 
-func cuadrados(int n) -> [int] {
+fn cuadrados(int n) -> [int] {
     var [int] r = []
     for i in 0..n {
         r = push(r, i * i)
@@ -19,7 +19,7 @@ func cuadrados(int n) -> [int] {
     return r
 }
 
-func main() {
+fn main() {
     var [int] a = [1, 2, 3]
     let b = a
     a[0] = 100

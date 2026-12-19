@@ -1,5 +1,5 @@
 // diccionarios: {clave: valor}, conservan el orden de inserción
-func contar(string texto) -> {string: int} {
+fn contar(string texto) -> {string: int} {
     var {string: int} n = {}
     for w in split(texto, " ") {
         n[w] = get(n, w, 0) + 1
@@ -7,7 +7,7 @@ func contar(string texto) -> {string: int} {
     return n
 }
 
-func main() {
+fn main() {
     var ages = {"ana": 31, "luis": 27}
     ages["marta"] = 45
     ages["ana"] = 32

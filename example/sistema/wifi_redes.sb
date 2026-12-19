@@ -1,7 +1,7 @@
 // redes WiFi visibles y red actual (netsh en Windows, nmcli en Linux)
 import wifi
 
-func main() {
+fn main() {
     let actual = wifi.current()
     if actual == "" { print("Sin conexión WiFi") } else { print("Conectado a:", actual) }
     print("")
@@ -17,7 +17,7 @@ func main() {
     }
 }
 
-func text_pad(string s) -> string {
+fn text_pad(string s) -> string {
     var t = s
     while len(t) < 28 { t = t + " " }
     return t

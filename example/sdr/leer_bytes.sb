@@ -1,7 +1,7 @@
 // fs.read_bytes(ruta, inicio, cuantos): bytes de un archivo como [int] (0..255), por trozos
 import fs
 
-func main() {
+fn main() {
     fs.write("leer_bytes_tmp.txt", "ABCDEFGHIJ")
     print(fs.read_bytes("leer_bytes_tmp.txt", 0, 4))
     print(fs.read_bytes("leer_bytes_tmp.txt", 8, 10))      // menos si se acaba el archivo

@@ -1,7 +1,7 @@
 // módulo wifi: se prueban los analizadores con salida de ejemplo de netsh y de nmcli (no toca la red)
 import wifi
 
-func main() {
+fn main() {
     let netsh = "\nInterface name : Wi-Fi \nThere are 2 networks currently visible. \n\nSSID 1 : Casa\n    Network type            : Infrastructure\n    Authentication          : WPA2-Personal\n    Encryption              : CCMP \n    BSSID 1                 : aa:bb:cc:dd:ee:01\n         Signal             : 62%  \n         Radio type         : 802.11n\n    BSSID 2                 : aa:bb:cc:dd:ee:02\n         Signal             : 88%  \n\nSSID 2 : Cafe Abierto\n    Network type            : Infrastructure\n    Authentication          : Open\n    Encryption              : None\n    BSSID 1                 : 11:22:33:44:55:66\n         Signal             : 40%  \n"
     for r in wifi.sort_redes(wifi.parse_netsh(netsh)) { print(r.ssid, r.signal, r.security) }
 

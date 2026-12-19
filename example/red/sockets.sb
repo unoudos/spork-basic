@@ -1,7 +1,7 @@
 // sockets TCP: servidor y cliente en el mismo programa (la conexión espera en la cola hasta el accept)
 import net
 
-func main() {
+fn main() {
     let srv = net.listen(0)
     let port = net.port(srv)
     print(port > 0)

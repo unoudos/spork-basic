@@ -1,10 +1,10 @@
 global var int puntos = 0
 
-func sumar(int n) {
+fn sumar(int n) {
     puntos = puntos + n
 }
 
-func main() {
+fn main() {
     sumar(10)
     sumar(5)
     print(puntos)

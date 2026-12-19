@@ -1,6 +1,6 @@
 // `fn` y `func` son exactamente lo mismo; se pueden mezclar
 fn suma(int a, int b) -> int { return a + b }
-func resta(int a, int b) -> int { return a - b }
+fn resta(int a, int b) -> int { return a - b }
 
 @memo
 fn fib(int n) -> int {
@@ -9,7 +9,7 @@ fn fib(int n) -> int {
 }
 
 @memo
-func fib2(int n) -> int {
+fn fib2(int n) -> int {
     if n < 2 { return n }
     return fib2(n - 1) + fib2(n - 2)
 }

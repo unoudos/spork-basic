@@ -1,5 +1,5 @@
 // loop { ... } es lo mismo que while true { ... }; se sale con break
-func main() {
+fn main() {
     var n = 0
     loop {
         n += 1

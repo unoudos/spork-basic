@@ -1,5 +1,5 @@
 // errores de tipos con diccionarios (se prueba con `check`)
-func main() {
+fn main() {
     var {string: int} d = {"a": 1}
     d[1] = 2
     d["b"] = "x"

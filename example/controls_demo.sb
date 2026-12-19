@@ -1,4 +1,4 @@
-func main() {
+fn main() {
     window("Small Basic Controls Demo", 600, 450)
     var int chk = ui_checkbox(500, 20, 250, 28, "Modo claro")
     var bool claro = false

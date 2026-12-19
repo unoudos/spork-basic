@@ -4,7 +4,7 @@
 //   · flechas izquierda/derecha: mueve el personaje (se voltea según la dirección)
 //   · espacio o pulsar la pantalla: salto con pitido
 //   · el personaje no atraviesa las casillas sólidas (tile_at)
-func main() {
+fn main() {
     window("Sprites y tilemap", 640, 360)
     // 20 × 11 casillas de 32 px; 0, 1, 2 = suelo/decoración, 5 = bloque sólido, -1 = vacío
     var [int] mapa = []

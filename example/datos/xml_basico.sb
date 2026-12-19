@@ -1,7 +1,7 @@
 // xml: leer, consultar, construir y escribir
 import xml json
 
-func main() {
+fn main() {
     let txt = "<?xml version=\"1.0\"?>\n<!-- catálogo -->\n<libros año=\"2026\">\n  <libro id=\"1\" tipo='novela'>\n    <titulo>Dune &amp; más</titulo>\n    <autor>Frank Herbert</autor>\n  </libro>\n  <libro id=\"2\"><titulo><![CDATA[Ubik <3]]></titulo><autor>P. K. Dick</autor></libro>\n  <vacio/>\n</libros>"
     let doc = xml.parse(txt)
     print(xml.name(doc), xml.attr(doc, "año"), len(xml.children(doc)))

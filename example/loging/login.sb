@@ -1,0 +1,35 @@
+window "Login" 360 340 center
+
+h1       Titulo   "Iniciar sesión"
+label    LblUser  "Usuario"
+textbox  TxtUser
+label    LblPass  "Contraseña"
+password  TxtPass
+checkbox ChkVer   "Mostrar aviso al entrar"
+button   BtnEntrar "Entrar"
+label    LblMsg   ""
+
+let USUARIO = "admin"
+let CLAVE = "1234"
+var int intentos = 0
+
+fn BtnEntrar.click {
+    if TxtUser.Text == "" || TxtPass.Text == "" {
+        LblMsg.ForeColor = "orange"
+        LblMsg.Caption = "Rellena usuario y contraseña"
+    } else if TxtUser.Text == USUARIO && TxtPass.Text == CLAVE {
+        LblMsg.ForeColor = "green"
+        LblMsg.Caption = "Bienvenido, " + TxtUser.Text
+        if ChkVer.Checked { print("Login correcto: " + TxtUser.Text) }
+        BtnEntrar.Enabled = false
+    } else {
+        intentos += 1
+        LblMsg.ForeColor = "red"
+        LblMsg.Caption = "Datos incorrectos (intento #{intentos} de 3)"
+        TxtPass.Text = ""
+        if intentos >= 3 {
+            LblMsg.Caption = "Acceso bloqueado"
+            BtnEntrar.Enabled = false
+        }
+    }
+}

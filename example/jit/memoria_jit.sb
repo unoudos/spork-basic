@@ -1,14 +1,14 @@
 // estrés de propiedad en el JIT: strings, arrays y diccionarios con try/catch, break, continue y return temprano
 struct P { int x, string n }
 
-func busca([string] xs, string q) -> int {
+fn busca([string] xs, string q) -> int {
     var {string: int} idx = {}
     for i in 0..len(xs) { idx[xs[i]] = i }
     if !has(idx, q) { return -1 }
     return idx[q]
 }
 
-func temprano(int n) -> string {
+fn temprano(int n) -> string {
     var s = "a"
     var [int] a = [1, 2, 3]
     var {int: string} d = {1: "x"}
@@ -21,14 +21,14 @@ func temprano(int n) -> string {
     return "fin" + s
 }
 
-func falla(int i) -> int {
+fn falla(int i) -> int {
     var s = "x" + str(i)
     var {string: int} d = {"a": 1}
     if i % 3 == 0 { fail("falla " + s) }
     return d["a"] + len(s)
 }
 
-func bucle(int n) -> int {
+fn bucle(int n) -> int {
     var total = 0
     for i in 0..n {
         var s = "k" + str(i)
@@ -48,7 +48,7 @@ func bucle(int n) -> int {
     return total
 }
 
-func main() {
+fn main() {
     print(temprano(10), temprano(2))
     print(bucle(3000))
     var t = 0

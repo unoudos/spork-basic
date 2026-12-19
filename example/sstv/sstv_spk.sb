@@ -6,45 +6,45 @@ import audio
 import fs
 import "dsp"
 
-global var int mic = -1
-global var float fm = 48000.0
-global var string estado = ""
-global var bool probando = false
-global var [float] prueba_sig = []
-global var int prueba_i = 0
-global var [float] reciente = []        // últimas muestras, para el espectrograma
-global var int ultimo_esp = 0
-global var int fila_esp = 0
-global var float banda = -1.0
-global var int sel = 0
-global var int b_escuchar = 0
-global var int b_parar = 0
-global var int b_prueba = 0
-global var int l_estado = 0
-global var int l_medidas = 0
-global var int l_banda = 0
-global var int imagen_w = 320
-global var int imagen_h = 240
-global var int imagen_k = 1
-global var [int] rgbimg = []
-global var int n_png = 1
-global var int n_wav = 1
-global var string wav_ant = ""
-global var int b_guardar = 0
-global var int b_emitir = 0
+var int mic = -1
+var float fm = 48000.0
+var string estado = ""
+var bool probando = false
+var [float] prueba_sig = []
+var int prueba_i = 0
+var [float] reciente = []        // últimas muestras, para el espectrograma
+var int ultimo_esp = 0
+var int fila_esp = 0
+var float banda = -1.0
+var int sel = 0
+var int b_escuchar = 0
+var int b_parar = 0
+var int b_prueba = 0
+var int l_estado = 0
+var int l_medidas = 0
+var int l_banda = 0
+var int imagen_w = 320
+var int imagen_h = 240
+var int imagen_k = 1
+var [int] rgbimg = []
+var int n_png = 1
+var int n_wav = 1
+var string wav_ant = ""
+var int b_guardar = 0
+var int b_emitir = 0
 
 // Disposición (ventana de 980×700): imagen a la izquierda, panel de medidas a la derecha
-global let int PAN_X = 10
-global let int PAN_Y = 140
-global let int PAN_W = 640
-global let int PAN_H = 520
-global let int ESP_X = 670
-global let int ESP_Y = 182
-global let int ESP_F = 150        // puntos de frecuencia (0 a 3 kHz)
-global let int ESP_T = 80         // filas de tiempo
-global let int ESP_K = 2
-global let int NIV_X = 670
-global let int NIV_Y = 376
+let int PAN_X = 10
+let int PAN_Y = 140
+let int PAN_W = 640
+let int PAN_H = 520
+let int ESP_X = 670
+let int ESP_Y = 182
+let int ESP_F = 150        // puntos de frecuencia (0 a 3 kHz)
+let int ESP_T = 80         // filas de tiempo
+let int ESP_K = 2
+let int NIV_X = 670
+let int NIV_Y = 376
 
 dsp.init_modos()
 var opciones = "Automático (detecta el código VIS)"

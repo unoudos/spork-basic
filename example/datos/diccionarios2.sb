@@ -4,14 +4,14 @@ struct Agenda {
     int n
 }
 
-func get(int a) -> int { return a + 1 }
-func has(string s) -> bool { return len(s) > 2 }
+fn get(int a) -> int { return a + 1 }
+fn has(string s) -> bool { return len(s) > 2 }
 
-func mostrar({string: int} d) {
+fn mostrar({string: int} d) {
     for k, v in d { print("  " + k + ": " + str(v)) }
 }
 
-func main() {
+fn main() {
     print(get(41), has("abc"))
     var a = Agenda { tel: {"ana": "111"}, n: 1 }
     a.tel["luis"] = "222"

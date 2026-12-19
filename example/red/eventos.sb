@@ -7,7 +7,7 @@ global var cuenta = 0
 global var recibido = 0
 global var [int] lectores = []
 
-func main() {
+fn main() {
     evt.after(30, fn() => print("after 30"))
     var id = evt.every(20, fn() { cuenta += 1 })
     evt.after(125, fn() {

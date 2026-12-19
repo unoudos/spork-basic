@@ -1,9 +1,9 @@
 struct Persona { string nombre, int edad }
 
-func doble(int x) -> int { return x * 2 }
-func par(int x) -> bool { return x % 2 == 0 }
+fn doble(int x) -> int { return x * 2 }
+fn par(int x) -> bool { return x % 2 == 0 }
 
-func main() {
+fn main() {
     let limite = 3
     let xs = [3, 1, 4, 1, 5, 9, 2, 6]
     print([3, 1, 4, 1, 5, 9, 2, 6] | uniq | filter(_ > limite) | sort | map(_ * 2) | join(", "))

@@ -1,5 +1,5 @@
 import game
-func main() {
+fn main() {
     print(game.hit_rect(0,0,10,10,5,5,10,10), game.hit_rect(0,0,10,10,20,0,5,5))
     print(game.hit_circle(0,0,5,8,0,5), game.hit_circle(0,0,5,11,0,5))
     print(game.hit_circle_rect(0,0,5,4,0,10,10), game.hit_circle_rect(0,0,5,6,0,10,10))

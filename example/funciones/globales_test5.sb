@@ -1,6 +1,6 @@
 global var [int] mejores = []
 
-func main() {
+fn main() {
     mejores = push(mejores, 10)
     mejores = push(mejores, 25)
     print(len(mejores))

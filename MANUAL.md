@@ -44,7 +44,7 @@ print("Hola, mundo")
 spk run hola.sb
 ```
 
-No hace falta `main`: las instrucciones sueltas se ejecutan de arriba abajo. También puedes escribir `func main() { }`.
+No hace falta `main`: las instrucciones sueltas se ejecutan de arriba abajo. También puedes escribir `fn main() { }`, pero entonces las variables declaradas dentro dejan de ser globales (§4).
 
 ## 3. La línea de órdenes
 
@@ -102,7 +102,7 @@ sumar(5)
 print(total)           // 5
 ```
 
-No hace falta escribir `global` (sigue valiendo). Una variable declarada dentro de `fn main()` o de un bloque no es global.
+En un programa no hace falta escribir `global` (sigue valiendo). **En un módulo sí es obligatorio**: solo puede declarar funciones, structs y `global let`/`global var`. Una variable declarada dentro de `fn main()` o de un bloque no es global.
 
 (En los programas de formulario, §12, las variables sueltas ya valen para todos los eventos.)
 
@@ -623,7 +623,7 @@ print(json.encode({"a": 1}))
 - TCP: `connect(host, puerto)`, `listen(puerto)`, `accept(servidor)`, `send(c, texto)`, `recv(c, max)`, `recv_line(c)`, `send_bytes`, `recv_bytes`, `eof(c)`, `ready(h, ms)`, `conn_timeout(c, ms)`, `port(h)`, `peer(c)`, `close(h)`
 
 ```sb
-' cliente: recibe mensajes hasta que el servidor cierre
+// cliente: recibe mensajes hasta que el servidor cierre
 import net
 
 let c = net.ws_connect("ws://localhost:3001/ws/sensing")
@@ -635,7 +635,7 @@ net.ws_close(c)
 ```
 
 ```sb
-' servidor de eco para varios clientes a la vez
+// servidor de eco para varios clientes a la vez
 import net
 
 let srv = net.ws_listen(3001)
@@ -941,7 +941,6 @@ ui.window("Vúmetro", 640, 560)
 let cam = ui.camera(0, 0, 640, 480)
 let mic = ui.mic(0, 0, 10, 10)
 ui.prop(mic, "visible", "false")   // escondemos la barra de serie
-ui.prop(boton, "variant", "outlined")   // botón con borde, como en spork.css (por defecto va relleno)
 ui.theme("primary:#4caf50")         // color de acento de los botones y controles
 
 while true {
@@ -1130,19 +1129,19 @@ slider   Slider1 0..100 = 30           16 142
 checkbox Check1  "Contar solo"         16 180
 timer    Timer1  500 off
 
-global var int n = 0
+var n = 0
 
-func Button1_Click() { n += 1  Label1.Caption = "Van #{n}" }
-func Edit1_Change() { Label1.Caption = "Hola, " + Edit1.Text }
-func Slider1_Change() { Label1.Caption = "Slider: #{Slider1.Value}" }
-func Check1_Click() { Timer1.Enabled = Check1.Checked }
-func Timer1_Timer() { Button1_Click() }
+fn Button1_Click() { n += 1  Label1.Caption = "Van #{n}" }
+fn Edit1_Change() { Label1.Caption = "Hola, " + Edit1.Text }
+fn Slider1_Change() { Label1.Caption = "Slider: #{Slider1.Value}" }
+fn Check1_Click() { Timer1.Enabled = Check1.Checked }
+fn Timer1_Timer() { Button1_Click() }
 ```
 
 - Primera línea: `window "Título" ancho alto [dark] [center] [svg]` (o `form`).
 - `svg` (también `ui.window("Título", 420, 440, svg)`) dibuja en vectorial: texto y figuras nítidos a cualquier tamaño en HTML y Kotlin. Para juegos es mejor el lienzo normal (sin `svg`).
 - Controles: `label button textbox textarea checkbox combo slider timer` (`edit`, `memo`, `check` y `select` también valen).
-- Variantes: `h1` y `h2` (etiqueta grande en negrita), `radio` (casilla redonda; excluyentes entre sí, o por grupos con `radio R1 "A" 16 40 group color`: cada `group` es una elección independiente), `switch` (interruptor) y `number` (cuadro de texto numérico). Se usan igual que `label`, `checkbox` y `textbox` (`Radio1.Checked`, `Num1.Text`...). Tamaños por defecto: h1 320x44, h2 280x36, switch 200x28.
+- Variantes: `h1` y `h2` (etiqueta grande en negrita), `radio` (casilla redonda; excluyentes entre sí, o por grupos con `radio R1 "A" 16 40 group color`: cada `group` es una elección independiente), `switch` (interruptor), `number` (cuadro de texto numérico) y `password` (cuadro que muestra puntos en lugar de lo escrito; `Pass1.Text` devuelve el texto real). Se usan igual que `label`, `checkbox` y `textbox` (`Radio1.Checked`, `Num1.Text`...). Tamaños por defecto: h1 320x44, h2 280x36, switch 200x28.
 - Posición opcional: `x y` o `x y ancho alto`. Sin ella se apilan solos.
 - Eventos: `fn Nombre.click { }`, `.change`, `.tick`, y `fn window.load { }`; o al estilo VB6/Delphi: `Nombre_Click`, `Nombre_Change`, `Nombre_Timer`, `Form_Load`.
 - Propiedades: `.Caption .Text .Checked .Value .Enabled .Visible .Left .Top .Width .Height .BackColor .ForeColor .FontSize`.
@@ -1379,7 +1378,7 @@ Más ejemplos en la carpeta `example/`.
 ispk:001> var x = 10
 ispk:002> x * 2
 20
-ispk:003> func doble(int n) -> int {
+ispk:003> fn doble(int n) -> int {
     ...>   return n * 2
     ...> }
 ispk:004> doble(x)

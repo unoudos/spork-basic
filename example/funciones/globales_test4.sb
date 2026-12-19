@@ -1,10 +1,10 @@
 global var int vidas = 3
 
-func restar() {
+fn restar() {
     vidas = vidas - 1
 }
 
-func main() {
+fn main() {
     restar()
     print(vidas)
 }

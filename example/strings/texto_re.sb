@@ -1,6 +1,6 @@
 import text re
 
-func main() {
+fn main() {
     print(text.pad_left("42", 6, "0"), text.pad_right("ab", 5, ".") + "|", text.center("hi", 7, "*"))
     print(text.fixed(3.14159, 2), text.fixed(2.0, 0), text.fixed(-0.5, 3))
     print(text.format("{} tiene {} años {{ok}}", ["Ana", str(31)]))

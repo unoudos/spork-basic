@@ -1,26 +1,26 @@
 // Pruebas del módulo sdr con señales de respuesta conocida. Cada línea es "OK nombre" o "FALLA nombre ...".
 import sdr
 
-func check(string nombre, bool ok, float v) {
+fn check(string nombre, bool ok, float v) {
     if ok { print("OK", nombre) } else { print("FALLA", nombre, v) }
 }
 
-func r3(float x) -> float { return round(x * 1000.0) / 1000.0 + 0.0 }
+fn r3(float x) -> float { return round(x * 1000.0) / 1000.0 + 0.0 }
 
-func tono([float] re, [float] im, int n, float f, float amp, ref [float] oi, ref [float] oq) {
+fn tono([float] re, [float] im, int n, float f, float amp, ref [float] oi, ref [float] oq) {
     for k in 0..n {
         oi[k] = amp * cos(2.0 * PI * f * float(k))
         oq[k] = amp * sin(2.0 * PI * f * float(k))
     }
 }
 
-func rms([float] x, int a, int b) -> float {
+fn rms([float] x, int a, int b) -> float {
     var float s = 0.0
     for k in a..b { s += x[k] * x[k] }
     return sqrt(s / float(b - a))
 }
 
-func maxdif([float] a, [float] b, int n) -> float {
+fn maxdif([float] a, [float] b, int n) -> float {
     var float m = 0.0
     for k in 0..n {
         var float d = abs(a[k] - b[k])
@@ -29,7 +29,7 @@ func maxdif([float] a, [float] b, int n) -> float {
     return m
 }
 
-func main() {
+fn main() {
     // ---- FFT: un tono en el bin 5 de 64 puntos da un pico de n/2 = 32 ----
     sdr.fft_init(64)
     var [float] re = sdr.zeros(64)

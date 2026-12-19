@@ -1,5 +1,5 @@
 // Pong estilo SmallBasic, sin imports: frame(), pressed(), hit_circle_rect() y clamp() ya están disponibles.
-func main() {
+fn main() {
     window("Pong", 800, 500)
     var int py = 220
     var int ay = 220

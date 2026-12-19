@@ -1,7 +1,7 @@
 // @fast: el JIT no comprueba límites de arrays ni desbordamiento de int en esa función.
 // Solo para kernels numéricos ya probados; el intérprete sigue comprobando.
 @fast
-func media_movil([float] x, int n, ref [float] out) -> int {
+fn media_movil([float] x, int n, ref [float] out) -> int {
     var int j = 0
     for i in n..len(x) {
         var float s = 0.0
@@ -12,7 +12,7 @@ func media_movil([float] x, int n, ref [float] out) -> int {
     return j
 }
 
-func main() {
+fn main() {
     var [float] x = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
     var [float] y = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
     var m = media_movil(x, 3, y)
