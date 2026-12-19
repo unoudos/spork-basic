@@ -99,6 +99,8 @@ while true {
 
 Temas: `ui.theme("light")` / `ui.theme("dark")`; acentos de color `ui.theme("verde" | "azul" | "ambar" | "azulado")` (`"estandar"` lo quita; `"primary:#rrggbb"` para uno propio).
 
+En formularios: `window "T" 360 340 center azul` (acento en la línea window) y `ui.theme("verde")` desde un evento, con `import ui`. Ejemplo `example/temas/temas_form.sb`.
+
 ## Dibujo al estilo p5.js
 
 ```

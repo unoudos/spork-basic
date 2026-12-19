@@ -1,0 +1,32 @@
+// Temas en un formulario.
+//   window "Título" ancho alto [dark] [center] [verde | azul | ambar | azulado | estandar]
+//     el color de acento se elige en la propia línea window.
+//   ui.theme("azul") lo cambia cuando quieras (hace falta `import ui`).
+import ui
+
+window "Temas (formulario)" 380 360 center dark verde
+
+h1       Titulo     "Elige un color"
+button   BtnEst     "Estándar"
+button   BtnVerde   "Verde"
+button   BtnAzul    "Azul"
+button   BtnAmbar   "Ámbar"
+button   BtnAzulado "Azulado"
+button   BtnLuz     "Claro / oscuro"
+slider   Sl
+checkbox ChkA       "Una casilla"
+label    LblMsg     "Tema: oscuro"
+
+var oscuro = true
+
+fn BtnEst.click     { ui.theme("estandar") }
+fn BtnVerde.click   { ui.theme("verde") }
+fn BtnAzul.click    { ui.theme("azul") }
+fn BtnAmbar.click   { ui.theme("ambar") }
+fn BtnAzulado.click { ui.theme("azulado") }
+
+fn BtnLuz.click {
+    oscuro = !oscuro
+    if oscuro { ui.theme("dark") LblMsg.Caption = "Tema: oscuro" }
+    else { ui.theme("light") LblMsg.Caption = "Tema: claro" }
+}

@@ -1,4 +1,4 @@
-window "Login" 360 340 center
+window "Login" 360 340 center azul
 
 h1       Titulo   "Iniciar sesión"
 label    LblUser  "Usuario"
@@ -9,9 +9,13 @@ checkbox ChkVer   "Mostrar aviso al entrar"
 button   BtnEntrar "Entrar"
 label    LblMsg   ""
 
+//fn window.load {  ui.theme("azul")   }     // verde, azul, ambar, azulado o estandar 
+
 let USUARIO = "admin"
 let CLAVE = "1234"
 var int intentos = 0
+
+
 
 fn BtnEntrar.click {
     if TxtUser.Text == "" || TxtPass.Text == "" {

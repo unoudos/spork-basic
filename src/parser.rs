@@ -129,10 +129,12 @@ impl Parser {
             let n = self.line_ints(line)?;
             let size = match n.len() { 0 => None, 2 => Some((n[0], n[1])), _ => return Err(format!("línea {}: se esperaba: window \"Título\" ancho alto", line)) };
             let (mut dark, mut center, mut svg) = (false, false, false);
+            let mut accent = String::new();   // color de acento: verde | azul | ambar | azulado | estandar
             let (mut back, mut image) = (String::new(), String::new());
-            while self.peek().line == line && self.peek().kind == Kind::Ident && matches!(self.peek().text.as_str(), "dark" | "center" | "svg" | "back" | "image") {
+            while self.peek().line == line && self.peek().kind == Kind::Ident && matches!(self.peek().text.as_str(), "dark" | "center" | "svg" | "back" | "image" | "verde" | "azul" | "ambar" | "azulado" | "estandar") {
                 match self.next().text.as_str() {
                     "dark" => dark = true, "svg" => svg = true, "center" => center = true,
+                    a @ ("verde" | "azul" | "ambar" | "azulado" | "estandar") => accent = a.to_string(),
                     k => {
                         // back "#202030"  ·  image "fondo.png"
                         if self.peek().line != line || self.peek().kind != Kind::Str { return Err(format!("línea {}: se esperaba: {} \"texto\"", line, k)); }
@@ -141,7 +143,7 @@ impl Parser {
                     }
                 }
             }
-            *form = Some(forms::Form { title, size, dark, center, svg, controls: vec![], back, image });
+            *form = Some(forms::Form { title, size, dark, center, svg, controls: vec![], back, image, accent });
         } else if t.text == "space" {
             // `space 20`, `space(20)` o `space()` (16): deja ese hueco debajo del control anterior (solo cuenta en los apilados)
             let paren = self.peek().line == line && self.eat_sym("(");

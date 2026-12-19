@@ -52,10 +52,10 @@ global var bool oscuro = true
 global var int b_paleta = 0
 // temas de color de spork.css: ui.theme("verde" | "azul" | "ambar" | "azulado") pone el acento (claro y oscuro)
 // t_fcla es el fondo claro de cada uno, para lo que se dibuja con ui.clear
-global var int tema = 0
-global var [string] t_nom = ["Verde", "Azul", "Ámbar", "Azulado"]
-global var [string] t_id = ["verde", "azul", "ambar", "azulado"]
-global var [string] t_fcla = ["#f4f5f7", "#f4f6fb", "#f6f4ee", "#f1f6f4"]
+global var int tema = 1
+global var [string] t_nom = ["Estándar", "Verde", "Azul", "Ámbar", "Azulado"]
+global var [string] t_id = ["estandar", "verde", "azul", "ambar", "azulado"]
+global var [string] t_fcla = ["#f4f5f7", "#f4f5f7", "#f4f6fb", "#f6f4ee", "#f0f6f9"]
 global var string cFondo = "#121212"
 global var string cTexto = "#ffffff"
 global var string cSub = "#8b8f9c"
@@ -344,7 +344,7 @@ fn aplica_tema() {
 // botón ☀/☾: claro ↔ oscuro
 fn cambia_tema() { oscuro = !oscuro aplica_tema() }
 // botón con el nombre: siguiente tema de color
-fn sig_tema() { tema = (tema + 1) % 4 aplica_tema() }
+fn sig_tema() { tema = (tema + 1) % 5 aplica_tema() }
 
 // ---- construcción de la ventana ----
 ui.window("Spork Mix (spk)", 1000, 450)
@@ -358,8 +358,8 @@ b_zin = ui.button(510, 8, 36, 30, "+")
 b_fit = ui.button(550, 8, 90, 30, "Ver todo")
 b_izq = ui.button(646, 8, 36, 30, "◀")
 b_der = ui.button(686, 8, 36, 30, "▶")
-b_tema = ui.button(888, 8, 36, 30, "☀")
-b_paleta = ui.button(928, 8, 64, 30, "Verde")
+b_tema = ui.button(884, 8, 36, 30, "☀")
+b_paleta = ui.button(924, 8, 72, 30, "Verde")
 s_cf = ui.slider(776, 10, 86, 26, 0, 100, 50)
 for d in 0..2 {
     var yb = 76

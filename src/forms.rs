@@ -51,7 +51,7 @@ impl Control {
 }
 
 #[derive(Debug, Clone)]
-pub struct Form { pub title: String, pub size: Option<(i64, i64)>, pub dark: bool, pub center: bool, pub svg: bool, pub controls: Vec<Control>, pub back: String, pub image: String }
+pub struct Form { pub title: String, pub size: Option<(i64, i64)>, pub dark: bool, pub center: bool, pub svg: bool, pub controls: Vec<Control>, pub back: String, pub image: String, pub accent: String }
 
 pub fn kind_of(word: &str) -> Option<Kind> {
     Some(match word {
@@ -109,6 +109,7 @@ pub fn from_json(text: &str) -> Result<Form, String> {
         svg: int(&f["svg"]).unwrap_or(0) != 0 || f["svg"] == true,
         controls: vec![],
         back: String::new(), image: String::new(),
+        accent: txt(&f["accent"]),
     };
     for e in entries.iter().filter(|e| e["k"] == "ctl") {
         let v = &e["v"];
@@ -283,7 +284,8 @@ fn generate(p: &Program, form: &Form) -> Result<String, String> {
     Ok(format!(
         "{globals}\nfunc main() {{\n    window({}, {w}, {h})\n    ui_theme({})\n{svg}{build}{load}    while true {{\n{events}        wait({TICK})\n    }}\n}}\n",
         quote(&form.title), if form.dark { "\"dark\"" } else { "\"light\"" },
-        svg = format!("{}{}{}", if form.svg { "    ui_theme(\"svg\")\n" } else { "" },
+        svg = format!("{}{}{}{}", if form.accent.is_empty() { String::new() } else { format!("    ui_theme({})\n", quote(&form.accent)) },
+            if form.svg { "    ui_theme(\"svg\")\n" } else { "" },
             if form.back.is_empty() { String::new() } else { format!("    ui_theme({})\n", quote(&format!("bg:{}", form.back))) },
             if form.image.is_empty() { String::new() } else { format!("    ui_theme({})\n", quote(&format!("image:{}", form.image))) })
     ))

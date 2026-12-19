@@ -1134,13 +1134,31 @@ fn Check1_Click() { Timer1.Enabled = Check1.Checked }
 fn Timer1_Timer() { Button1_Click() }
 ```
 
-- Primera línea: `window "Título" ancho alto [dark] [center] [svg]` (o `form`).
+- Primera línea: `window "Título" ancho alto [dark] [center] [svg] [acento]` (o `form`). El acento es `verde`, `azul`, `ambar`, `azulado` o `estandar`: `window "Login" 360 340 center azul`.
 - `svg` (también `ui.window("Título", 420, 440, svg)`) dibuja en vectorial: texto y figuras nítidos a cualquier tamaño en HTML y Kotlin. Para juegos es mejor el lienzo normal (sin `svg`).
 - Controles: `label button textbox textarea checkbox combo slider timer` (`edit`, `memo`, `check` y `select` también valen).
 - Variantes: `h1` y `h2` (etiqueta grande en negrita), `radio` (casilla redonda; excluyentes entre sí, o por grupos con `radio R1 "A" 16 40 group color`: cada `group` es una elección independiente), `switch` (interruptor), `number` (cuadro de texto numérico) y `password` (cuadro que muestra puntos en lugar de lo escrito; `Pass1.Text` devuelve el texto real). Se usan igual que `label`, `checkbox` y `textbox` (`Radio1.Checked`, `Num1.Text`...). Tamaños por defecto: h1 320x44, h2 280x36, switch 200x28.
 - Posición opcional: `x y` o `x y ancho alto`. Sin ella se apilan solos.
 - Eventos: `fn Nombre.click { }`, `.change`, `.tick`, y `fn window.load { }`; o al estilo VB6/Delphi: `Nombre_Click`, `Nombre_Change`, `Nombre_Timer`, `Form_Load`.
 - Propiedades: `.Caption .Text .Checked .Value .Enabled .Visible .Left .Top .Width .Height .BackColor .ForeColor .FontSize`.
+- **Temas y colores de acento en un formulario.** El acento se pone en la línea `window` (arriba) y se puede cambiar en cualquier momento con `ui.theme(...)`, desde un botón, un temporizador o `fn window.load`. Para eso hace falta `import ui` (puede ir antes de `window`):
+
+  ```
+  import ui
+  window "Login" 360 340 center azul
+
+  button BtnLuz "Claro / oscuro"
+  button BtnVerde "Verde"
+  var oscuro = false
+
+  fn BtnVerde.click { ui.theme("verde") }
+  fn BtnLuz.click {
+      oscuro = !oscuro
+      if oscuro { ui.theme("dark") } else { ui.theme("light") }
+  }
+  ```
+
+  El acento y el claro/oscuro son independientes: cambiar uno no quita el otro. El acento da color a deslizadores, casillas, interruptores, barras y foco; **los botones se quedan en gris** a propósito. Para colorear un control concreto usa `.BackColor` y `.ForeColor`. Ejemplo completo: `example/temas/temas_form.sb`.
 - El nombre del control vale por su contenido: `caja = "hola"`, `if casilla { }`.
 - Opciones de un `combo`: `"rojo|verde|azul"`.
 - Si existe `assets/<programa>.ui.json` (diseñador de Spork Studio), el formulario sale de ahí.
