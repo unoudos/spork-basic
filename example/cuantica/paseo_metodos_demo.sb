@@ -1,0 +1,10 @@
+import "paseo_metodos" as pp
+
+fn main() {
+    let N = 401
+    var w = pp.nuevo(N)
+    w.pasos(100)
+    print("norma =", w.norma())
+    print("<x> =", w.media())
+    print("P(0) =", w.prob(N / 2))
+}

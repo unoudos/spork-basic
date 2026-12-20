@@ -1,0 +1,16 @@
+import sdr
+struct W {
+    [float] ur
+    [float] ui
+}
+fn llena(ref [float] a, ref [float] b, int n) {
+    for i in 0..n { a[i] = float(i); b[i] = a[i] * 2.0 }
+}
+fn main() {
+    var W w = W { ur: sdr.zeros(4), ui: sdr.zeros(4) }
+    llena(w.ur, w.ui, 4)
+    print(w)
+    var d = {"x": sdr.zeros(3)}
+    llena(d["x"], w.ui, 3)
+    print(d, w)
+}

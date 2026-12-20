@@ -1,0 +1,12 @@
+import "metodos_nave" as n
+fn mueve(ref [n.Nave] ns) {
+    for ref q in ns { q.avanza(2.0) }
+}
+fn main() {
+    var a = n.nueva()
+    a.avanza(1.5)
+    var [n.Nave] ns = [n.Nave { x: 1.0 }, n.nueva()]
+    mueve(ns)
+    ns[0].avanza(1.0)
+    print(a, a.viva(), ns)
+}

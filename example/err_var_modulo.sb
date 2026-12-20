@@ -1,0 +1,5 @@
+import text as t
+struct E { int x
+  func sube(self) -> int { return self.x + 1 } }
+var t = E { x: 1 }
+fn main() { print(t.sube()) }

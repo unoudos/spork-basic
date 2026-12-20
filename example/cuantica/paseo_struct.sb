@@ -1,0 +1,101 @@
+// paseo_plegado — paseo cuántico 1D con moneda de Hadamard y fase de plegado de papel.
+//
+//   import "paseo_plegado" as pp
+//   let N = 401
+//   var w = pp.nuevo(N)
+//   pp.pasos(w, 100)
+//   print(pp.norma(w), pp.media(w), pp.prob(w, N / 2))
+//
+// Los complejos van en pares re/im; u = moneda "sube", d = moneda "baja". x = 0 está en N / 2.
+import sdr
+
+struct Paseo {
+    int n
+    [float] ur
+    [float] ui
+    [float] dr
+    [float] di
+    [float] nur
+    [float] nui
+    [float] ndr
+    [float] ndi
+    [float] ph
+}
+
+// Secuencia de plegado de papel para k entero (negativo o no): ±1
+fn paperfold_z(int k) -> int {
+    var int sign = 1
+    var int n = k + 1
+    if k < 0 {
+        sign = -1
+        n = -k
+    }
+    while n % 2 == 0 { n = n / 2 }
+    if n % 4 == 1 { return sign }
+    return -sign
+}
+
+@fast
+fn kernel(int N, ref [float] ur, ref [float] ui, ref [float] dr, ref [float] di,
+          [float] ph, ref [float] nur, ref [float] nui, ref [float] ndr, ref [float] ndi,
+          int steps) {
+    let s = sqrt(0.5)
+    for t in 0..steps {
+        for i in 0..N {
+            nur[i] = 0.0
+            nui[i] = 0.0
+            ndr[i] = 0.0
+            ndi[i] = 0.0
+        }
+        for i in 1..(N - 1) {
+            let ar = ur[i]
+            let ai = ui[i]
+            let br = dr[i] * ph[i]
+            let bi = di[i] * ph[i]
+            nur[i + 1] += (ar + br) * s
+            nui[i + 1] += (ai + bi) * s
+            ndr[i - 1] += (ar - br) * s
+            ndi[i - 1] += (ai - bi) * s
+        }
+        for i in 0..N {
+            ur[i] = nur[i]
+            ui[i] = nui[i]
+            dr[i] = ndr[i]
+            di[i] = ndi[i]
+        }
+    }
+}
+
+// Crea el estado: partícula en x = 0 con moneda (1, i)/√2
+fn nuevo(int N) -> Paseo {
+    var Paseo w = Paseo {
+        n: N, ur: sdr.zeros(N), ui: sdr.zeros(N), dr: sdr.zeros(N), di: sdr.zeros(N),
+        nur: sdr.zeros(N), nui: sdr.zeros(N), ndr: sdr.zeros(N), ndi: sdr.zeros(N), ph: sdr.zeros(N)
+    }
+    for i in 0..N { w.ph[i] = float(paperfold_z(i - N / 2)) }
+    w.ur[N / 2] = sqrt(0.5)
+    w.di[N / 2] = sqrt(0.5)
+    return w
+}
+
+fn pasos(ref Paseo w, int steps) {
+    kernel(w.n, w.ur, w.ui, w.dr, w.di, w.ph, w.nur, w.nui, w.ndr, w.ndi, steps)
+}
+
+// Probabilidad en la celda i
+fn prob(Paseo w, int i) -> float {
+    return w.ur[i] * w.ur[i] + w.ui[i] * w.ui[i] + w.dr[i] * w.dr[i] + w.di[i] * w.di[i]
+}
+
+fn norma(Paseo w) -> float {
+    var float s = 0.0
+    for i in 0..w.n { s += prob(w, i) }
+    return s
+}
+
+// Posición media <x>
+fn media(Paseo w) -> float {
+    var float s = 0.0
+    for i in 0..w.n { s += prob(w, i) * float(i - w.n / 2) }
+    return s
+}

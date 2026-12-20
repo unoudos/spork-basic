@@ -1,0 +1,7 @@
+struct Nave {
+    float x = 0.0
+    int vidas = 3
+    func avanza(self, float d) { self.x += d }
+    func viva(self) -> bool { return self.vidas > 0 }
+}
+fn nueva() -> Nave { return Nave { } }

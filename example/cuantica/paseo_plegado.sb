@@ -1,0 +1,79 @@
+// paseo_plegado — paseo cuántico 1D con moneda de Hadamard y fase de plegado de papel.
+//
+//   import "paseo_plegado" as pp
+//   let N = 401
+//   var w = pp.nuevo(N)        // estado: un solo array [float] de 9*N
+//   pp.pasos(w, N, 100)
+//   print(pp.norma(w, N), pp.media(w, N), pp.prob(w, N, N / 2))
+//
+// Diseño del array w (bloques de N): 0 ur · 1 ui · 2 dr · 3 di · 4..7 temporales · 8 fase ±1.
+// Los complejos van en pares re/im; u = moneda "sube", d = moneda "baja". x = 0 está en N / 2.
+import sdr
+
+// Secuencia de plegado de papel para k entero (negativo o no): ±1
+fn paperfold_z(int k) -> int {
+    var int sign = 1
+    var int n = k + 1
+    if k < 0 {
+        sign = -1
+        n = -k
+    }
+    while n % 2 == 0 { n = n / 2 }
+    if n % 4 == 1 { return sign }
+    return -sign
+}
+
+@fast
+fn pasos(ref [float] w, int N, int steps) {
+    let s = sqrt(0.5)
+    let ur = 0
+    let ui = N
+    let dr = 2 * N
+    let di = 3 * N
+    let nur = 4 * N
+    let nui = 5 * N
+    let ndr = 6 * N
+    let ndi = 7 * N
+    let ph = 8 * N
+    for t in 0..steps {
+        for i in 0..(4 * N) { w[4 * N + i] = 0.0 }
+        for i in 1..(N - 1) {
+            let ar = w[ur + i]
+            let ai = w[ui + i]
+            let br = w[dr + i] * w[ph + i]
+            let bi = w[di + i] * w[ph + i]
+            w[nur + i + 1] += (ar + br) * s
+            w[nui + i + 1] += (ai + bi) * s
+            w[ndr + i - 1] += (ar - br) * s
+            w[ndi + i - 1] += (ai - bi) * s
+        }
+        for i in 0..(4 * N) { w[i] = w[4 * N + i] }
+    }
+}
+
+// Crea el estado: partícula en x = 0 con moneda (1, i)/√2
+fn nuevo(int N) -> [float] {
+    var [float] w = sdr.zeros(9 * N)
+    for i in 0..N { w[8 * N + i] = float(paperfold_z(i - N / 2)) }
+    w[N / 2] = sqrt(0.5)
+    w[3 * N + N / 2] = sqrt(0.5)
+    return w
+}
+
+// Probabilidad en la celda i
+fn prob([float] w, int N, int i) -> float {
+    return w[i] * w[i] + w[N + i] * w[N + i] + w[2 * N + i] * w[2 * N + i] + w[3 * N + i] * w[3 * N + i]
+}
+
+fn norma([float] w, int N) -> float {
+    var float s = 0.0
+    for i in 0..N { s += prob(w, N, i) }
+    return s
+}
+
+// Posición media <x>
+fn media([float] w, int N) -> float {
+    var float s = 0.0
+    for i in 0..N { s += prob(w, N, i) * float(i - N / 2) }
+    return s
+}

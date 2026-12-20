@@ -1,0 +1,1 @@
+Error de módulos: línea 4: 't' ya es un módulo importado; cambia el nombre de la variable o el alias del import (así `t.algo()` no es ambiguo)

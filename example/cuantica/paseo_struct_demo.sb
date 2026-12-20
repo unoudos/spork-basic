@@ -1,0 +1,10 @@
+import "paseo_struct" as pp
+
+fn main() {
+    let N = 401
+    var w = pp.nuevo(N)
+    pp.pasos(w, 100)
+    print("norma =", pp.norma(w))
+    print("<x> =", pp.media(w))
+    print("P(0) =", pp.prob(w, N / 2))
+}

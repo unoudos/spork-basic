@@ -1,0 +1,4 @@
+Ent { x: 2.0, vx: 1.0, hp: 2, dead: false, kind: 1 } false
+[Ent { x: 2.5, vx: 1.0, hp: 3, dead: false, kind: 1 }, Ent { x: 2.5, vx: 1.0, hp: 0, dead: true, kind: 2 }, Ent { x: 6.5, vx: 3.0, hp: 3, dead: false, kind: 3 }]
+2
+1

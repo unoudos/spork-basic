@@ -4,7 +4,21 @@ use crate::lexer::*;
 
 type R<T> = Result<T, String>;
 
-pub struct Parser { t: Vec<Token>, p: usize, no_struct: bool, lifted: Vec<FuncDef>, nlam: usize }
+/// ¿alguna asignación del cuerpo escribe en `v` o en un campo/elemento suyo?
+fn assigns_to(body: &[Stmt], v: &str) -> bool {
+    fn root(e: &Expr) -> Option<&str> {
+        match &e.k { EK::Var(n) => Some(n), EK::Field(b, _) | EK::Index(b, _) => root(b), _ => None }
+    }
+    body.iter().any(|s| match s {
+        Stmt::Assign { target, .. } => root(target) == Some(v),
+        Stmt::If { then, els, .. } => assigns_to(then, v) || assigns_to(els, v),
+        Stmt::While { body, .. } | Stmt::Range { body, .. } | Stmt::Each { body, .. } => assigns_to(body, v),
+        Stmt::Try { body, handler, .. } => assigns_to(body, v) || assigns_to(handler, v),
+        _ => false,
+    })
+}
+
+pub struct Parser { t: Vec<Token>, p: usize, no_struct: bool, lifted: Vec<FuncDef>, nlam: usize, owner: Option<String>, extra: Vec<Stmt> }
 
 fn prec(op: &str) -> Option<u8> {
     Some(match op {
@@ -15,7 +29,7 @@ fn prec(op: &str) -> Option<u8> {
 }
 
 impl Parser {
-    pub fn new(t: Vec<Token>) -> Self { Parser { t, p: 0, no_struct: false, lifted: vec![], nlam: 0 } }
+    pub fn new(t: Vec<Token>) -> Self { Parser { t, p: 0, no_struct: false, lifted: vec![], nlam: 0, owner: None, extra: vec![] } }
 
     fn peek(&self) -> &Token { &self.t[self.p.min(self.t.len() - 1)] }
     fn at(&self, n: usize) -> &Token { &self.t[(self.p + n).min(self.t.len() - 1)] }
@@ -76,19 +90,52 @@ impl Parser {
                     return Err(self.err("se esperaba 'let' o 'var' después de 'global'"));
                 }
                 let mutable = self.next().text == "var";
-                let ty = if self.typed_decl() {
-                    Some(self.ty()?)
-                } else { None };
-                let name = self.ident()?;
-                let ty = if ty.is_none() && self.eat_sym(":") { Some(self.ty()?) } else { ty }; // let x: int = 1
-                self.expect_sym("=")?;
-                let init = self.expr(0)?;
-                prog.stmts.push(Stmt::Let { name, ty, mutable, global: true, init, line: gline });
+                let mut v = self.decl_list(mutable, true, gline)?;
+                let first = v.remove(0);
+                prog.stmts.push(first);
+                prog.stmts.extend(v);
             }
-            else { let mut s = self.stmt()?; let c = self.window_options(&mut s); prog.stmts.push(s); prog.stmts.extend(c); }
+            else { let mut s = self.stmt()?; let c = self.window_options(&mut s); prog.stmts.push(s); prog.stmts.extend(c); prog.stmts.extend(std::mem::take(&mut self.extra)); }
         }
         prog.funcs.extend(std::mem::take(&mut self.lifted));
         Ok(prog)
+    }
+
+    /// Una declaración `[tipo] nombre [: tipo] = expr`.
+    fn one_decl(&mut self, mutable: bool, global: bool, line: usize) -> R<Stmt> {
+        let ty = if self.typed_decl() { Some(self.ty()?) } else { None };
+        let name = self.ident()?;
+        let ty = if ty.is_none() && self.eat_sym(":") { Some(self.ty()?) } else { ty }; // let x: int = 1
+        self.expect_sym("=")?;
+        let init = self.expr(0)?;
+        Ok(Stmt::Let { name, ty, mutable, global, init, line })
+    }
+
+    /// `let a = 1`, `let a = 1, b = 2` (también en varias líneas) y `let { a = 1  b = 2 }`.
+    fn decl_list(&mut self, mutable: bool, global: bool, line: usize) -> R<Vec<Stmt>> {
+        let mut v = vec![];
+        let bloque = self.is_sym("{") && !(self.at(2).kind == Kind::Sym && self.at(2).text == ":");
+        if bloque {
+            self.next();
+            let saved = self.no_struct;
+            self.no_struct = false;
+            while !self.is_sym("}") {
+                if self.peek().kind == Kind::Eof { return Err(self.err("falta '}' en el bloque let")); }
+                let l = self.peek().line;
+                v.push(self.one_decl(mutable, global, l)?);
+                self.eat_sym(",");
+            }
+            self.next();
+            self.no_struct = saved;
+            if v.is_empty() { return Err(self.err("bloque let vacío")); }
+        } else {
+            v.push(self.one_decl(mutable, global, line)?);
+            while self.eat_sym(",") {
+                let l = self.peek().line;
+                v.push(self.one_decl(mutable, global, l)?);
+            }
+        }
+        Ok(v)
     }
 
     /// ¿empieza aquí un tipo explícito (`[int] x`, `Punto p`, `modulo.Punto p`)?
@@ -315,20 +362,53 @@ impl Parser {
         let name = self.ident()?;
         self.expect_sym("{")?;
         let mut fields = vec![];
+        let mut defaults = vec![];
         while !self.is_sym("}") {
             if self.peek().kind == Kind::Eof { return Err(self.err("struct sin cerrar")); }
+            // método: `func mueve(self, float dt) { ... }` es la función `Struct__mueve(Struct self, float dt)`
+            if self.is_kw("func") && self.at(1).kind == Kind::Ident {
+                self.owner = Some(name.clone());
+                let f = self.func_def();
+                self.owner = None;
+                self.lifted.push(f?);
+                continue;
+            }
             let t = self.ty()?;
             let n = self.ident()?;
-            self.eat_sym(",");
-            fields.push((n, t));
+            // valor por defecto: `float vx = 0.0`
+            if self.eat_sym("=") {
+                let saved = self.no_struct;
+                self.no_struct = false;
+                let d = self.expr(0);
+                self.no_struct = saved;
+                defaults.push((n.clone(), d?));
+            }
+            fields.push((n, t.clone()));
+            // `float x, y, vx = 0.0`: los nombres siguientes comparten el tipo (los de otro tipo llevan el suyo)
+            while self.eat_sym(",") {
+                let sig = self.peek();
+                let es_nombre = sig.kind == Kind::Ident && !{ let a = self.at(1); (a.kind == Kind::Ident && a.line == sig.line) || (a.kind == Kind::Sym && a.text == "." && self.at(2).kind == Kind::Ident && self.at(3).kind == Kind::Ident) };
+                if !es_nombre { break; }
+                let n2 = self.ident()?;
+                if self.eat_sym("=") {
+                    let saved = self.no_struct;
+                    self.no_struct = false;
+                    let d = self.expr(0);
+                    self.no_struct = saved;
+                    defaults.push((n2.clone(), d?));
+                }
+                fields.push((n2, t.clone()));
+            }
         }
         self.next();
-        Ok(StructDef { name, fields, line })
+        Ok(StructDef { name, fields, line, defaults })
     }
 
     fn func_def(&mut self) -> R<FuncDef> {
         let line = self.next().line;
         let mut name = self.ident()?;
+        let owner = self.owner.clone();
+        if let Some(o) = &owner { name = format!("{}__{}", o, name); }
         // evento de un control: `fn boton.click { }` es lo mismo que `func boton_Click() { }`
         let event = self.eat_sym(".");
         if event {
@@ -347,10 +427,28 @@ impl Parser {
         self.expect_sym("(")?;
         let mut params = vec![];
         let mut refs = vec![];
+        let mut is_method = false;
+        let mut ref_self = false;
+        if let Some(o) = &owner {
+            // `ref self`: fuerza que `self` sea ref (p. ej. si el método pasa self.campo a un parámetro ref)
+            if self.peek().text == "ref" && self.at(1).kind == Kind::Ident && self.at(1).text == "self" {
+                self.next();
+                ref_self = true;
+            }
+            // `self` es opcional al declarar: dentro de un struct toda `func` es un método
+            if self.peek().kind == Kind::Ident && self.peek().text == "self" {
+                self.next();
+                self.eat_sym(",");
+            }
+            params.push(("self".to_string(), Type::Struct(o.clone())));
+            is_method = true;
+        }
         while !self.is_sym(")") {
             if self.peek().kind == Kind::Eof { return Err(self.err("parámetros sin cerrar")); }
             // `ref [float] salida`: el parámetro es un array que la función puede modificar
             let is_ref = self.peek().text == "ref" && self.at(1).kind == Kind::Sym && (self.at(1).text == "[" || self.at(1).text == "{");
+            // `ref Paseo w`: también un struct (sus campos array se pueden pasar como ref)
+            let is_ref = is_ref || (self.peek().text == "ref" && self.at(1).kind == Kind::Ident && self.at(2).kind == Kind::Ident);
             if is_ref { self.next(); }
             let t = self.ty()?;
             let n = self.ident()?;
@@ -362,6 +460,8 @@ impl Parser {
         let ret = if self.eat_sym("->") { self.ty()? } else { Type::Void };
         // las declaraciones @native no llevan cuerpo
         let body = if self.is_sym("{") { self.block()? } else { vec![] };
+        // `self` se pasa como ref solo si el método lo modifica
+        if is_method && (ref_self || assigns_to(&body, "self")) { refs.push("self".to_string()); }
         Ok(FuncDef { name, params, ret, body, memo: false, refs, fast: false, native: None, line })
     }
 
@@ -376,6 +476,7 @@ impl Parser {
             let c = self.window_options(&mut s);
             v.push(s);
             v.extend(c);
+            v.extend(std::mem::take(&mut self.extra));
         }
         self.next();
         self.no_struct = saved;
@@ -422,14 +523,10 @@ impl Parser {
         let line = self.peek().line;
         if self.is_kw("let") || self.is_kw("var") {
             let mutable = self.next().text == "var";
-            let ty = if self.typed_decl() {
-                Some(self.ty()?)
-            } else { None };
-            let name = self.ident()?;
-            let ty = if ty.is_none() && self.eat_sym(":") { Some(self.ty()?) } else { ty }; // let x: int = 1
-            self.expect_sym("=")?;
-            let init = self.expr(0)?;
-            return Ok(Stmt::Let { name, ty, mutable, global: false, init, line });
+            let mut v = self.decl_list(mutable, false, line)?;
+            let first = v.remove(0);
+            self.extra.extend(v);
+            return Ok(first);
         }
         if self.is_kw("if") {
             self.next();
@@ -457,11 +554,39 @@ impl Parser {
         }
         if self.is_kw("for") {
             self.next();
+            // `for ref e in lista { e.x += 1 }`: el elemento se modifica en la propia lista
+            let by_ref = self.peek().kind == Kind::Ident && self.peek().text == "ref" && self.at(1).kind == Kind::Ident && self.at(2).kind == Kind::Kw && self.at(2).text == "in";
+            if by_ref { self.next(); }
             let var = self.ident()?;
             let var2 = if self.eat_sym(",") { Some(self.ident()?) } else { None };
             if !self.is_kw("in") { return Err(self.err("se esperaba 'in'")); }
             self.next();
             let a = self.cond()?;
+            if by_ref {
+                fn place(e: &Expr) -> bool { match &e.k { EK::Var(_) => true, EK::Field(b, _) | EK::Index(b, _) => place(b), _ => false } }
+                if !place(&a) || var2.is_some() { return Err(self.err("for ref necesita una variable o un campo de variable (for ref e in lista)")); }
+                // for ref e in L { ... e ... }  ==>  for it in 0..len(L) { ... L[it] ... }
+                let it = format!("it${}", self.nlam);
+                self.nlam += 1;
+                let mut body = self.block()?;
+                let (ia, iv) = (a.clone(), it.clone());
+                crate::hof::for_exprs(&mut body, &mut |e: &mut Expr| {
+                    let l = e.line;
+                    let elem = || Expr { k: EK::Index(Box::new(ia.clone()), Box::new(Expr { k: EK::Var(iv.clone()), line: l })), line: l };
+                    if matches!(&e.k, EK::Var(n) if *n == var) {
+                        *e = elem();
+                    } else if let EK::Call(n, args) = &mut e.k {
+                        // `e.metodo(...)` se lee como llamada `e.metodo` de un módulo: aquí es un método del elemento
+                        if let Some(m) = n.strip_prefix(&format!("{}.", var)) {
+                            let m = m.to_string();
+                            args.insert(0, elem());
+                            *n = method_name(&m);
+                        }
+                    }
+                });
+                let to = Expr { k: EK::Call("len".into(), vec![a]), line };
+                return Ok(Stmt::Range { var: it, from: Expr { k: EK::Int(0), line }, to, body });
+            }
             if let Some(v2) = var2 {
                 // for k, v in d { ... }  ==>  { let it = d; for k in it { let v = it[k]; ... } }
                 let tmp = format!("it${}", self.nlam);
@@ -628,11 +753,20 @@ impl Parser {
                     EK::Var(n) => n.clone(),
                     // modulo.funcion(...)
                     EK::Field(b, f) if matches!(&b.k, EK::Var(_)) => match &b.k { EK::Var(m) => format!("{}.{}", m, f), _ => unreachable!() },
+                    // `lista[i].metodo(...)`, `a.b.metodo(...)`: llamada a un método
+                    EK::Field(..) => String::new(),
                     _ => return Err(self.err("solo se pueden llamar funciones por nombre")),
                 };
                 self.next();
-                let a = self.args(")")?;
-                e = Expr { k: EK::Call(name, a), line };
+                let mut a = self.args(")")?;
+                if name.is_empty() {
+                    if let EK::Field(b, f) = e.k.clone() {
+                        a.insert(0, *b);
+                        e = Expr { k: EK::Call(method_name(&f), a), line };
+                    }
+                } else {
+                    e = Expr { k: EK::Call(name, a), line };
+                }
             } else if self.is_sym(".") {
                 self.next();
                 let f = self.ident()?;
@@ -682,6 +816,12 @@ impl Parser {
     fn primary(&mut self) -> R<Expr> {
         let t = self.peek().clone();
         let line = t.line;
+        // `@campo` dentro de un método es `self.campo` (y `@metodo(...)` es `self.metodo(...)`)
+        if t.kind == Kind::Sym && t.text == "@" && self.owner.is_some() && self.at(1).kind == Kind::Ident {
+            self.next();
+            let f = self.ident()?;
+            return Ok(Expr { k: EK::Field(Box::new(Expr { k: EK::Var("self".to_string()), line }), f), line });
+        }
         match t.kind {
             Kind::Int => {
                 self.next();

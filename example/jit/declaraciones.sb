@@ -1,0 +1,35 @@
+// let/var con varias declaraciones: separadas por comas (también en varias líneas) o en un bloque
+let S = 2, W = 224, H = 384
+let TOP = 22,
+    BOT = H - 26,
+    SPD = 0.7
+let K_DRON = 0, K_BUZO = 1, K_OLA = 2
+let {
+    A = 10             // un bloque: una declaración por línea
+    B = A * 2
+    float C = 1.5
+}
+var [int] xs = [1, 2]
+var {string: int} d = {"a": 1}
+
+struct Ent {
+    int kind, hp = 3
+    float x, y, vx = 0.5, vy = 0.0
+    [float] hist
+    bool dead = false, boss
+    func mueve(float dt) { @x += @vx * dt }
+}
+struct Par { Ent a, b
+  int n }
+
+fn main() {
+    var i = 1, j = 2
+    var { k = 3  m = 4 }
+    i += j + k + m
+    print(S, W, H, TOP, BOT, SPD, K_OLA, A, B, C, i, xs, d)
+    var e = Ent { kind: 1, x: 1.0, y: 2.0, hist: [], boss: false }
+    e.mueve(2.0)
+    print(e)
+    var p = Par { a: e, b: e, n: 1 }
+    print(p.n, p.a.x)
+}

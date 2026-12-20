@@ -1,0 +1,10 @@
+import "paseo_plegado" as pp
+
+fn main() {
+    let N = 401
+    var w = pp.nuevo(N)
+    pp.pasos(w, N, 100)
+    print("norma =", pp.norma(w, N))
+    print("<x> =", pp.media(w, N))
+    print("P(0) =", pp.prob(w, N, N / 2))
+}

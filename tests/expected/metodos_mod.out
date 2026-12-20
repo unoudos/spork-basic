@@ -1,0 +1,1 @@
+metodos_nave.Nave { x: 1.5, vidas: 3 } true [metodos_nave.Nave { x: 4.0, vidas: 3 }, metodos_nave.Nave { x: 2.0, vidas: 3 }]

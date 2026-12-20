@@ -299,7 +299,9 @@ var [float] salida = [0.0, 0.0, 0.0, 0.0]   // se crea una vez
 var n = fir(taps, entrada, salida)           // salida se modifica
 ```
 
-Reglas: `ref` solo vale para arrays y diccionarios; el argumento tiene que ser una variable `var` (no un `let` ni una expresión) y no puede aparecer dos veces en la misma llamada. Funciona igual en el intérprete, el JIT y `#@html`/TS.
+Reglas: `ref` vale para arrays, diccionarios y structs. El argumento tiene que ser una variable `var` (no un `let` ni una expresión), o un campo o elemento de una variable `var`: `llena(w.ur, 4)`, `llena(d["x"], 4)`, `llena(w.inn.v, 4)`. No puede aparecer dos veces en la misma llamada. Funciona igual en el intérprete, el JIT y `#@html`/TS.
+
+Un struct puede tener campos array (`struct W { [float] ur  [float] ui }`): se copian por valor como cualquier array (`var b = a` clona también `ur` y `ui`). Con el JIT, un array de structs que contienen arrays y los diccionarios dentro de structs aún no se admiten y el programa pasa al intérprete.
 
 ### `@fast` (kernels numéricos)
 
@@ -367,6 +369,104 @@ print(keys(edades), values(edades))
 edades = remove(edades, "Ana")                     // también devuelve uno nuevo
 for nombre, edad in edades { print(nombre, edad) }
 ```
+
+### Valores por defecto, métodos y `for ref`
+
+Un campo puede llevar un valor por defecto con `= expr`; al crear el struct puedes omitirlo. Los campos sin valor por defecto son obligatorios.
+
+```sb
+struct Ent {
+    int kind
+    float x = 0.0
+    float vx = 1.0
+    int hp = 3
+    bool dead = false
+}
+var e = Ent { kind: 1, hp: 5 }       // x, vx y dead toman su valor por defecto
+```
+
+**Varias declaraciones juntas.** Sirve para ahorrar líneas: `let` y `var` aceptan varias declaraciones en la misma línea separadas por comas, y el bloque `{ }` permite seguir en las líneas siguientes sin repetir `let`. Cada una puede usar las anteriores. En el bloque la coma es opcional, pero se recomienda. En un struct, los nombres que siguen a una coma comparten el tipo:
+
+```sb
+let S = 2, W = 224, H = 384                      // varias en una línea
+let { TOP = 22, BOT = H - 26, SPD = 0.7,         // o en un bloque, con varias por línea
+      float G = 9.8, LIM = SPD * 10 }
+
+struct Ent {
+    int kind, hp = 3                   // varios campos del mismo tipo, con o sin valor por defecto
+    float x, y, vx = 0.5, vy = 0.0
+    [float] hist
+    bool dead = false, boss
+}
+```
+
+Es solo una forma más corta de escribir declaraciones separadas: sirve igual en `global let` y en todos los destinos. Para dos tipos distintos en la misma línea, repite el tipo: `int a, float b`.
+
+Dentro del struct puedes declarar **métodos** con `func nombre(self, …)` y llamarlos como `e.nombre(…)`. `self` es la propia instancia. Si el método le asigna algo (`self.x += …`), `self` se pasa por `ref` sin que lo escribas y el cambio se ve fuera. Un método que solo lee no modifica nada. Funciona igual con elementos (`es[i].golpe()`), campos (`a.b.golpe()`) y structs de otros módulos.
+
+```sb
+struct Ent {
+    int kind
+    float x = 0.0
+    float vx = 1.0
+    int hp = 3
+    bool dead = false
+
+    func mueve(self, float dt) { self.x += self.vx * dt }
+    func golpe(self) {
+        self.hp -= 1
+        if self.hp <= 0 { self.dead = true }
+    }
+    func lejos(self) -> bool { return self.x > 5.0 }
+}
+
+var e = Ent { kind: 1 }
+e.mueve(2.0)
+e.golpe()
+print(e.x, e.hp, e.lejos())          // 2.0 2 false
+```
+
+Un campo cuyo tipo es una función se escribe `fn(int) -> int f`, y no se confunde con un método.
+
+**`self` opcional y `@campo`.** Al declarar un método puedes omitir `self`: dentro de un struct toda `func` es un método. En su cuerpo, `@campo` es `self.campo` y `@metodo(…)` es `self.metodo(…)`. `@` solo vale dentro de un método. `self` sigue valiendo si lo escribes.
+
+```sb
+struct Ent {
+    float x = 0.0
+    float vx = 1.0
+    int hp = 3
+    bool dead = false
+    func mueve(float dt) { @x += @vx * dt }
+    func golpe() {
+        @hp -= 1
+        if @hp <= 0 { @dead = true }
+    }
+}
+```
+
+**`ref self`.** `self` se pasa como `ref` solo si el método le asigna algo directamente (`@x += …`). Si el método modifica la instancia de otra forma, por ejemplo llamando a otro método que la cambia o pasando `@campo` a un parámetro `ref` de una función, decláralo con `ref self`:
+
+```sb
+    func paso(ref self, float dt) -> float { @mueve(dt)  return @x }
+    func pasos(ref self, int n) { kernel(@n, @ur, @ui, n) }     // @ur y @ui son parámetros ref de kernel
+```
+
+**Nombres de módulos.** `a.f()` es una función del módulo `a` o un método de la variable `a`. Para que no sea ambiguo, una variable global no puede llamarse como un módulo importado (`import text as t` y `var t = …` dan error en esa línea). Una variable local con ese nombre sí vale y tiene prioridad.
+
+**`for ref e in L`** recorre `L` y deja modificar cada elemento en su sitio, sin escribir `L[i]`. `L` tiene que ser una variable `var`, o un campo o elemento de una (como en los parámetros `ref`). Dentro del bucle puedes llamar métodos y pasar `e` a una función con parámetro `ref`:
+
+```sb
+var [Ent] es = [Ent { kind: 1 }, Ent { kind: 2, hp: 1 }]
+for ref q in es {
+    q.mueve(1.0)
+    q.x += 0.5
+}
+es[1].golpe()
+es = filter(es, !_.dead)               // quita los muertos
+print(len(es))                          // 1
+```
+
+`filter`, `map` y `reduce` ya existían (ver *Tuberías y listas*). Con `filter(xs, !_.dead)` sustituyes el bloque de «crear lista nueva, recorrer y hacer `push`». Todo esto se traduce a código normal antes de compilar, así que vale en el intérprete, el JIT y los demás destinos.
 
 ## 8. Errores
 

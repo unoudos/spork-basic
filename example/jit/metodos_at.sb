@@ -1,0 +1,26 @@
+// métodos sin `self` visible: `@campo` es `self.campo` y `@metodo()` es `self.metodo()`
+struct Ent {
+    float x = 0.0
+    float vx = 1.0
+    int hp = 3
+    bool dead = false
+    func mueve(float dt) { @x += @vx * dt }
+    func golpe() {
+        @hp -= 1
+        if @hp <= 0 { @dead = true }
+    }
+    func lejos() -> bool { return @x > 5.0 }
+    func paso(ref self, float dt) -> float { @mueve(dt)  return @x }   // llama a un método que modifica: ref self
+    func viejo(self) -> int { return self.hp + @hp }                   // `self` sigue valiendo
+}
+fn main() {
+    var e = Ent {}
+    e.mueve(2.0)
+    e.golpe()
+    print(e, e.lejos())
+    let r = e.paso(1.5)
+    print(r, e.x, e.viejo())
+    var [Ent] es = [Ent {}, Ent { vx: 4.0 }]
+    for ref q in es { q.mueve(2.0) }
+    print(es)
+}

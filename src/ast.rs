@@ -65,7 +65,19 @@ pub enum Stmt {
 }
 
 #[derive(Debug, Clone)]
-pub struct StructDef { pub name: String, pub fields: Vec<(String, Type)>, pub line: usize }
+pub struct StructDef { pub name: String, pub fields: Vec<(String, Type)>, pub line: usize,
+    /// valores por defecto de campos (`float vx = 0.0`): se añaden a los literales que no los dan
+    pub defaults: Vec<(String, Expr)> }
+
+/// número único para las llamadas a método `x.metodo(...)` (se resuelven al conocer el tipo de `x`)
+pub static METHOD_ID: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(1);
+pub fn method_name(f: &str) -> String { format!("$m@{}@{}", METHOD_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed), f) }
+/// `$m@7@mueve` -> (7, "mueve")
+pub fn method_split(n: &str) -> Option<(usize, &str)> {
+    let r = n.strip_prefix("$m@")?;
+    let (id, f) = r.split_once('@')?;
+    Some((id.parse().ok()?, f))
+}
 
 #[derive(Debug, Clone)]
 pub struct FuncDef {

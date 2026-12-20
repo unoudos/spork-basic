@@ -1,0 +1,39 @@
+import sdr
+struct Ent {
+    float x = 0.0
+    float vx = 1.0
+    int hp = 3
+    bool dead = false
+    int kind
+
+    func mueve(self, float dt) {
+        self.x += self.vx * dt
+    }
+    func golpe(self) {
+        self.hp -= 1
+        if self.hp <= 0 { self.dead = true }
+    }
+    func lejos(self) -> bool { return self.x > 5.0 }
+}
+struct Bala { float y = 0.0
+ bool dead = false }
+
+fn main() {
+    var e = Ent { kind: 1 }
+    e.mueve(2.0)
+    e.golpe()
+    print(e, e.lejos())
+    var [Ent] es = [Ent { kind: 1 }, Ent { kind: 2, hp: 1 }, Ent { kind: 3, vx: 3.0 }]
+    for ref q in es {
+        q.mueve(1.0)
+        q.x += 0.5
+    }
+    es[1].golpe()
+    for ref q in es { q.mueve(1.0) }
+    print(es)
+    es = filter(es, !_.dead)
+    print(len(es))
+    var n = 0
+    for q in es { if q.lejos() { n += 1 } }
+    print(n)
+}

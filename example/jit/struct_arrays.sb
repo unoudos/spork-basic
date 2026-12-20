@@ -1,0 +1,28 @@
+import sdr
+struct In { [float] v
+ int k }
+struct W { [float] ur
+ In inn
+ int n }
+fn mk(int n) -> W {
+    return W { ur: sdr.zeros(n), inn: In { v: sdr.zeros(2), k: 7 }, n: n }
+}
+fn toca(ref W w) { w.ur[0] = 9.0
+ w.inn.v[1] = 5.0 }
+fn llena(ref [float] a) { a[1] = 4.0 }
+fn main() {
+    var W a = mk(3)
+    var W b = a
+    b.ur[2] = 1.0
+    b.inn.v[0] = 2.0
+    print(a.ur, a.inn.v, b.ur, b.inn.v)
+    toca(a)
+    llena(a.ur)
+    print(a.ur, a.inn.v)
+    a.ur = [7.0, 8.0]
+    print(a.ur, b.ur)
+    var W c = mk(2)
+    c = a
+    c.ur[0] = 0.0
+    print(a.ur, c.ur, len(c.ur))
+}

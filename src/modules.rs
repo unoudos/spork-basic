@@ -85,6 +85,8 @@ struct Scope<'a> {
 struct Rw<'a, 'b> {
     sc: &'b Scope<'a>,
     locals: HashSet<String>,
+    /// variables del nivel superior del programa o módulo (una llamada `v.f(...)` con `v` de ellas es un método)
+    tops: HashSet<String>,
     err: Option<String>,
 }
 
@@ -185,8 +187,12 @@ impl<'a, 'b> Rw<'a, 'b> {
             EK::Call(name, args) => {
                 for a in args.iter_mut() { self.expr(a); }
                 if let Some((a, f)) = name.clone().split_once('.') {
-                    if self.locals.contains(a) {
-                        self.fail(line, "solo se pueden llamar funciones por nombre".into());
+                    // `x.metodo(...)` con `x` una variable (no un módulo): llamada a un método, que se resuelve al conocer su tipo
+                    if self.locals.contains(a) || ((self.tops.contains(a) || self.sc.own.is_some_and(|o| o.globals.contains(a))) && !self.sc.mods.contains_key(a)) {
+                        let mut recv = Expr { k: EK::Var(a.to_string()), line };
+                        self.expr(&mut recv);
+                        args.insert(0, recv);
+                        *name = method_name(f);
                         return;
                     }
                     if let Some(v) = self.sc.mods.get(a).and_then(|c| self.variant(c, f, args.len())) { *name = v; return; }
@@ -243,19 +249,47 @@ fn collect_locals(b: &[Stmt], out: &mut HashSet<String>) {
     }
 }
 
+/// Los literales de struct que no dan un campo con valor por defecto (`float vx = 0.0`) lo reciben.
+fn fill_defaults(p: &mut Program) {
+    let defs: HashMap<String, Vec<(String, Expr)>> = p.structs.iter().filter(|s| !s.defaults.is_empty()).map(|s| (s.name.clone(), s.defaults.clone())).collect();
+    if defs.is_empty() { return; }
+    let mut f = |e: &mut Expr| {
+        if let EK::Lit(n, fs) = &mut e.k {
+            if let Some(ds) = defs.get(n.as_str()) {
+                for (fname, d) in ds {
+                    if !fs.iter().any(|(k, _)| k == fname) { fs.push((fname.clone(), d.clone())); }
+                }
+            }
+        }
+    };
+    crate::hof::for_exprs(&mut p.stmts, &mut f);
+    for fd in p.funcs.iter_mut() { crate::hof::for_exprs(&mut fd.body, &mut f); }
+}
+
 /// Reescribe un programa (el principal o un módulo) con su ámbito de importaciones.
 fn rewrite(p: &mut Program, sc: &Scope) -> R<()> {
     let mut err: Option<String> = None;
     let mut keep = |e: Option<String>| { if err.is_none() { err = e; } };
+    let mut tops: HashSet<String> = HashSet::new();
+    collect_locals(&p.stmts, &mut tops);
+    // una variable global con el nombre de un módulo importado haría ambiguo `a.f()` (¿módulo o método?)
+    for s in p.stmts.iter() {
+        if let Stmt::Let { name, line, .. } = s {
+            if sc.mods.contains_key(name) {
+                return Err(format!("{}: '{}' ya es un módulo importado; cambia el nombre de la variable o el alias del import (así `{}.algo()` no es ambiguo)", at(*line), name, name));
+            }
+        }
+    }
     for s in p.structs.iter_mut() {
-        let mut rw = Rw { sc, locals: HashSet::new(), err: None };
+        let mut rw = Rw { sc, locals: HashSet::new(), tops: tops.clone(), err: None };
         for (_, t) in s.fields.iter_mut() { rw.ty(t, s.line); }
+        for (_, d) in s.defaults.iter_mut() { rw.expr(d); }
         keep(rw.err);
     }
     for f in p.funcs.iter_mut() {
         let mut locals: HashSet<String> = f.params.iter().map(|(n, _)| n.clone()).collect();
         collect_locals(&f.body, &mut locals);
-        let mut rw = Rw { sc, locals, err: None };
+        let mut rw = Rw { sc, locals, tops: tops.clone(), err: None };
         for (_, t) in f.params.iter_mut() { rw.ty(t, f.line); }
         rw.ty(&mut f.ret, f.line);
         rw.stmts(&mut f.body);
@@ -263,7 +297,7 @@ fn rewrite(p: &mut Program, sc: &Scope) -> R<()> {
     }
     let mut locals = HashSet::new();
     collect_locals(&p.stmts, &mut locals);
-    let mut rw = Rw { sc, locals, err: None };
+    let mut rw = Rw { sc, locals, tops, err: None };
     rw.stmts(&mut p.stmts);
     keep(rw.err);
     match err { Some(e) => Err(e), None => Ok(()) }
@@ -606,6 +640,7 @@ pub fn link(mut main: Program, dir: &Path) -> R<Program> {
     lk.funcs.extend(main.funcs);
     lk.stmts.extend(main.stmts);
     let mut out = Program { imports: vec![], structs: lk.structs, funcs: lk.funcs, stmts: lk.stmts, form: None };
+    fill_defaults(&mut out);
     crate::hof::specialize(&mut out, &lk.sigs)?;
     Ok(out)
 }

@@ -273,7 +273,14 @@ fn cl_ret(t: Ty) -> Option<types::Type> {
     match t { Ty::S(_) | Ty::V => None, o => cl(o) }
 }
 
-struct Layout2 { name: String, fields: Vec<(String, Ty, usize)>, words: usize }
+struct Layout2 { name: String, fields: Vec<(String, Ty, usize)>, words: usize, arrs: bool }
+
+/// structs que contienen arrays (directa o anidadamente): no pueden ser elemento de un array
+static ARRS: Mutex<Vec<bool>> = Mutex::new(Vec::new());
+
+fn lay_has_arr(layouts: &Vec<Layout2>, id: usize) -> bool {
+    layouts[id].fields.iter().any(|(_, t, _)| match t { Ty::A(_) => true, Ty::S(j) => lay_has_arr(layouts, *j), _ => false })
+}
 
 fn ty_of(t: &AType, sids: &HashMap<String, usize>) -> R<Ty> {
     match t {
@@ -286,6 +293,7 @@ fn ty_of(t: &AType, sids: &HashMap<String, usize>) -> R<Ty> {
         AType::Arr(inner) => {
             let it = ty_of(inner, sids)?;
             let e = elem_of(it).ok_or("JIT: arrays de ese tipo aún no soportados")?;
+            if let Elem::S(j) = e { if ARRS.lock().unwrap().get(j).copied().unwrap_or(false) { return Err("JIT: un array de structs que contienen arrays aún no está soportado".into()); } }
             Ok(Ty::A(e))
         }
         AType::Dict(k, v) => {
@@ -468,10 +476,10 @@ pub fn compile(p: &Program) -> R<Jit> {
         for (n, t) in &s.fields {
             let ft = ty_of(t, &sids)?;
             if ft == Ty::V { return Err("JIT: campo void".into()); }
-            if matches!(ft, Ty::A(_) | Ty::D(..)) { return Err("JIT: arrays y diccionarios dentro de structs aún no soportados".into()); }
+            if matches!(ft, Ty::D(..)) { return Err("JIT: diccionarios dentro de structs aún no soportados".into()); }
             fields.push((n.clone(), ft, 0usize));
         }
-        layouts.push(Layout2 { name: s.name.clone(), fields, words: 0 });
+        layouts.push(Layout2 { name: s.name.clone(), fields, words: 0, arrs: false });
     }
     let nl = layouts.len();
     let mut words: Vec<Option<usize>> = vec![None; nl];
@@ -486,6 +494,13 @@ pub fn compile(p: &Program) -> R<Jit> {
         }
         layouts[id].words = off;
     }
+    for id in 0..nl { let a = lay_has_arr(&layouts, id); layouts[id].arrs = a; }
+    for l in &layouts {
+        for (n, t, _) in &l.fields {
+            if let Ty::A(Elem::S(j)) = t { if layouts[*j].arrs { return Err(format!("JIT: el campo '{}' es un array de structs que contienen arrays", n)); } }
+        }
+    }
+    *ARRS.lock().unwrap() = layouts.iter().map(|l| l.arrs).collect();
 
     // Declarar funciones
     let mut funcs: HashMap<String, FInfo> = HashMap::new();
@@ -775,8 +790,7 @@ impl<'a> Tr<'a> {
                 if op != "=" { return Err("JIT: operador compuesto sobre struct".into()); }
                 let (src, vt) = self.ex(value)?;
                 if vt != t { return Err("JIT: tipos distintos en asignación".into()); }
-                let words = self.layouts[id].words;
-                self.copy(a, src, words);
+                self.copy_struct(a, src, id);
             }
             Ty::D(_, ks) => {
                 if op != "=" { return Err("JIT: operador compuesto sobre diccionario".into()); }
@@ -1049,6 +1063,32 @@ impl<'a> Tr<'a> {
         }
     }
 
+    /// Copia un struct por valor: los arrays que contiene se clonan (como `let b = a` con un array).
+    fn copy_struct(&mut self, dst: Value, src: Value, id: usize) {
+        let layouts = self.layouts;
+        let lay = &layouts[id];
+        if !lay.arrs { let w = lay.words; self.copy(dst, src, w); return; }
+        for (_, t, off) in &lay.fields {
+            let o = (*off * 8) as i32;
+            match t {
+                Ty::A(el) => {
+                    let h = self.b.ins().load(types::I64, MemFlags::new(), src, o);
+                    let c = self.arr_clone(h, *el);
+                    self.b.ins().store(MemFlags::new(), c, dst, o);
+                }
+                Ty::S(j) => {
+                    let d2 = self.b.ins().iadd_imm(dst, o as i64);
+                    let s2 = self.b.ins().iadd_imm(src, o as i64);
+                    self.copy_struct(d2, s2, *j);
+                }
+                _ => {
+                    let w = self.b.ins().load(types::I64, MemFlags::new(), src, o);
+                    self.b.ins().store(MemFlags::new(), w, dst, o);
+                }
+            }
+        }
+    }
+
     fn field_addr(&mut self, base: &Expr, f: &str) -> R<(Value, Ty)> {
         let (baddr, bt) = self.ex(base)?;
         let id = match bt { Ty::S(id) => id, _ => return Err("JIT: acceso a campo de algo que no es struct".into()) };
@@ -1115,7 +1155,7 @@ impl<'a> Tr<'a> {
 
     fn store_elem(&mut self, addr: Value, v: Value, e: Elem) {
         match e {
-            Elem::S(id) => { let w = self.layouts[id].words; self.copy(addr, v, w); }
+            Elem::S(id) => { self.copy_struct(addr, v, id); }
             _ => { self.b.ins().store(MemFlags::new(), v, addr, 0); }
         }
     }
@@ -1156,7 +1196,7 @@ impl<'a> Tr<'a> {
                 Ty::S(id) => {
                     let words = self.layouts[id].words;
                     let d = self.new_slot(words);
-                    self.copy(d, v, words);
+                    self.copy_struct(d, v, id);
                     return Ok((d, t));
                 }
                 Ty::A(el) => {
@@ -1325,7 +1365,7 @@ impl<'a> Tr<'a> {
                     if self.globals.insert(name.clone(), (addr, t)).is_some() { return Err("JIT: global duplicada".into()); }
                     let a = self.iconst(addr);
                     match t {
-                        Ty::S(id) => { let w = self.layouts[id].words; self.copy(a, v, w); }
+                        Ty::S(id) => { self.copy_struct(a, v, id); }
                         _ => { self.b.ins().store(MemFlags::new(), v, a, 0); }
                     }
                     return Ok(());
@@ -1376,8 +1416,7 @@ impl<'a> Tr<'a> {
                                 let (src, vt) = self.ex(value)?;
                                 if vt != t { return Err("JIT: tipos distintos en asignación".into()); }
                                 let dst = self.b.use_var(var);
-                                let words = self.layouts[id].words;
-                                self.copy(dst, src, words);
+                                self.copy_struct(dst, src, id);
                             }
                             Ty::D(_, ks) => {
                                 if op != "=" { return Err("JIT: operador compuesto sobre diccionario".into()); }
@@ -1447,15 +1486,18 @@ impl<'a> Tr<'a> {
                             }
                             _ => unreachable!(),
                         };
-                        let (v, vt) = if ft == Ty::Str { self.own_value(value)? } else { self.ex(value)? };
+                        let (v, vt) = if ft == Ty::Str || matches!(ft, Ty::A(_)) { self.own_value(value)? } else { self.ex(value)? };
                         if vt != ft { return Err("JIT: tipos distintos en asignación".into()); }
                         match ft {
                             Ty::S(id) => {
                                 if op != "=" { return Err("JIT: operador compuesto sobre struct".into()); }
-                                let words = self.layouts[id].words;
-                                self.copy(addr, v, words);
+                                self.copy_struct(addr, v, id);
                             }
-                            Ty::A(_) => return Err("JIT: arrays anidados no soportados".into()),
+                            Ty::A(_) => {
+                                if op != "=" { return Err("JIT: operador compuesto sobre array".into()); }
+                                // el array anterior se queda (no se libera: puede compartirse con otra copia)
+                                self.b.ins().store(MemFlags::new(), v, addr, 0);
+                            }
                             _ => {
                                 let nv = if op == "=" {
                                     v
@@ -1639,9 +1681,8 @@ impl<'a> Tr<'a> {
                     (Some(e), Ty::S(id)) => {
                         let (v, t) = self.ex(e)?;
                         if t != self.ret { return Err("JIT: return de otro struct".into()); }
-                        let words = self.layouts[id].words;
                         let dst = self.sret.ok_or("JIT: falta puntero de retorno")?;
-                        self.copy(dst, v, words);
+                        self.copy_struct(dst, v, id);
                         self.free_scopes_from(0);
                         self.b.ins().return_(&[]);
                     }
@@ -1793,11 +1834,11 @@ impl<'a> Tr<'a> {
                 for (fname, ft, off) in &lay.fields {
                     let fe = fields.iter().find(|x| x.0 == *fname).map(|x| &x.1)
                         .ok_or_else(|| format!("JIT: falta el campo '{}'", fname))?;
-                    let (v, vt) = if *ft == Ty::Str { self.own_value(fe)? } else { self.ex(fe)? };
+                    let (v, vt) = if *ft == Ty::Str || matches!(ft, Ty::A(_)) { self.own_value(fe)? } else { self.ex(fe)? };
                     if vt != *ft { return Err(format!("JIT: el campo '{}' tiene otro tipo", fname)); }
                     let addr = if *off == 0 { tmp } else { self.b.ins().iadd_imm(tmp, (*off * 8) as i64) };
                     match ft {
-                        Ty::S(id) => { let w = layouts[*id].words; self.copy(addr, v, w); }
+                        Ty::S(id) => { self.copy_struct(addr, v, *id); }
                         _ => { self.b.ins().store(MemFlags::new(), v, addr, 0); }
                     }
                 }

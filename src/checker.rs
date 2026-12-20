@@ -60,6 +60,8 @@ struct Checker {
     patches: HashMap<String, Vec<Type>>,
     lams: HashMap<usize, Expr>,
     sites: HashMap<usize, crate::generics::Site>,
+    /// llamadas a método resueltas: número de la llamada -> función (`Struct__metodo`)
+    msites: HashMap<usize, String>,
     /// expresiones int que hay que convertir a float (por dirección; ver `sugar::to_float`)
     floats: HashSet<usize>,
     /// operaciones entre vectores (`vector::rewrite`): en expresiones y en `+=` y compañía
@@ -76,11 +78,19 @@ pub fn check(p: &mut Program) -> Vec<String> {
     let lams = crate::generics::prepare(p);
     let mut converged = false;
     for _ in 0..10 {
-        let (e, patches, gl, sites, fl, vops, vassigns) = check_once(p, &lams);
+        let (e, patches, gl, sites, fl, vops, vassigns, msites) = check_once(p, &lams);
         floats = fl;
         errs = e;
+        { let mut seen = HashSet::new(); errs.retain(|m| seen.insert(m.clone())); }
         if errs.is_empty() {
             match crate::vector::rewrite(p, &vops, &vassigns) { Ok(true) => continue, Ok(false) => {} Err(m) => return vec![m] }
+        }
+        if errs.is_empty() && !msites.is_empty() {
+            // las llamadas a método pasan a ser llamadas a la función `Struct__metodo`
+            let mut f = |e: &mut Expr| { if let EK::Call(n, _) = &mut e.k { if let Some((id, _)) = method_split(n) { if let Some(full) = msites.get(&id) { *n = full.clone(); } } } };
+            crate::hof::for_exprs(&mut p.stmts, &mut f);
+            for fd in p.funcs.iter_mut() { crate::hof::for_exprs(&mut fd.body, &mut f); }
+            continue;
         }
         if errs.is_empty() && !sites.is_empty() {
             if let Err(m) = crate::generics::resolve(p, &sites) { return vec![m]; }
@@ -119,10 +129,10 @@ pub fn check(p: &mut Program) -> Vec<String> {
 
 fn is_vector(t: &Type) -> bool { matches!(t, Type::Arr(x) if **x == Type::Float) }
 
-fn check_once(p: &Program, lams: &HashMap<usize, Expr>) -> (Vec<String>, HashMap<String, Vec<Type>>, HashMap<String, (Type, bool)>, HashMap<usize, crate::generics::Site>, HashSet<usize>, crate::vector::Marks, crate::vector::Marks) {
-    let mut c = Checker { structs: HashMap::new(), funcs: HashMap::new(), refs: HashMap::new(), scopes: vec![], ret: None, loops: 0, errs: vec![], globals: HashMap::new(), in_lambda: false, patches: HashMap::new(), lams: lams.clone(), sites: HashMap::new(), floats: HashSet::new(), vops: Default::default(), vassigns: Default::default() };
+fn check_once(p: &Program, lams: &HashMap<usize, Expr>) -> (Vec<String>, HashMap<String, Vec<Type>>, HashMap<String, (Type, bool)>, HashMap<usize, crate::generics::Site>, HashSet<usize>, crate::vector::Marks, crate::vector::Marks, HashMap<usize, String>) {
+    let mut c = Checker { structs: HashMap::new(), funcs: HashMap::new(), refs: HashMap::new(), scopes: vec![], ret: None, loops: 0, errs: vec![], globals: HashMap::new(), in_lambda: false, patches: HashMap::new(), lams: lams.clone(), sites: HashMap::new(), msites: HashMap::new(), floats: HashSet::new(), vops: Default::default(), vassigns: Default::default() };
     c.run(p);
-    (c.errs, c.patches, c.globals, c.sites, c.floats, c.vops, c.vassigns)
+    (c.errs, c.patches, c.globals, c.sites, c.floats, c.vops, c.vassigns, c.msites)
 }
 
 impl Checker {
@@ -202,7 +212,7 @@ impl Checker {
             if !f.refs.is_empty() {
                 let idx: Vec<usize> = f.params.iter().enumerate().filter(|(_, (n, _))| f.refs.contains(n)).map(|(i, _)| i).collect();
                 for i in &idx {
-                    if !matches!(f.params[*i].1, Type::Arr(_) | Type::Dict(..)) { self.e(f.line, format!("ref solo vale para arrays y diccionarios ('{}')", f.params[*i].0)); }
+                    if !matches!(f.params[*i].1, Type::Arr(_) | Type::Dict(..) | Type::Struct(_)) { self.e(f.line, format!("ref solo vale para arrays, diccionarios y structs ('{}')", f.params[*i].0)); }
                 }
                 self.refs.insert(f.name.clone(), idx);
             }
@@ -550,6 +560,26 @@ impl Checker {
             }
             EK::Call(name, args) => {
                 if let Some((base, id)) = crate::generics::split(name) { return self.generic(line, base, id, args); }
+                // `x.metodo(...)`: se busca `Struct__metodo` según el tipo de `x`
+                if let Some((id, f)) = method_split(name) {
+                    if args.is_empty() { return Type::Err; }
+                    let t0 = self.expr(&args[0]);
+                    return match &t0 {
+                        Type::Struct(s) => {
+                            let full = format!("{}__{}", s, f);
+                            if self.funcs.contains_key(&full) {
+                                self.msites.insert(id, full.clone());
+                                let e2 = Expr { k: EK::Call(full, args.clone()), line };
+                                self.expr(&e2)
+                            } else {
+                                self.e(line, format!("el struct {} no tiene el método '{}'", s, f));
+                                Type::Err
+                            }
+                        }
+                        Type::Err => Type::Err,
+                        o => { self.e(line, format!("'{}' no es un método: el valor es {} (¿falta `import` del módulo?)", f, o)); Type::Err }
+                    };
+                }
                 let tys: Vec<Type> = args.iter().map(|a| self.expr(a)).collect();
                 match name.as_str() {
                     "print" => Type::Void,
@@ -727,6 +757,24 @@ impl Checker {
                                                 }
                                                 let reps = args.iter().filter(|a| matches!(&a.k, EK::Var(w) if w == v)).count();
                                                 if reps > 1 { self.e(line, format!("'{}' se pasa más de una vez a '{}' y uno de los parámetros es ref", v, name)); }
+                                            }
+                                            // `w.campo` o `w["clave"]` / `w[i]` con raíz en una variable var: el array vuelve a su sitio al terminar
+                                            EK::Field(..) | EK::Index(..) => {
+                                                let mut root = &args[i];
+                                                while let EK::Field(b, _) | EK::Index(b, _) = &root.k { root = b; }
+                                                match &root.k {
+                                                    EK::Var(v) => {
+                                                        if !matches!(self.lookup(v), Some((_, true))) {
+                                                            self.e(line, format!("argumento {} de '{}': '{}' es let; un parámetro ref necesita una variable var", i + 1, name, v));
+                                                        }
+                                                        for (j, a) in args.iter().enumerate() {
+                                                            if j != i && idx.contains(&j) && format!("{:?}", a.k) == format!("{:?}", args[i].k) {
+                                                                self.e(line, format!("argumento {} de '{}': el mismo lugar se pasa dos veces a parámetros ref", i + 1, name));
+                                                            }
+                                                        }
+                                                    }
+                                                    _ => self.e(line, format!("argumento {} de '{}': un parámetro ref necesita una variable o un campo/elemento de una variable", i + 1, name)),
+                                                }
                                             }
                                             _ => self.e(line, format!("argumento {} de '{}': un parámetro ref necesita una variable, no una expresión", i + 1, name)),
                                         }

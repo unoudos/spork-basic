@@ -100,6 +100,8 @@ enum Ex {
     FieldL(usize, u32), Field(Box<Ex>, u32),
     IndexL(usize, Box<Ex>, u32), Index(Box<Ex>, Box<Ex>, u32),
     Arr(Vec<Ex>), Lit(usize, Vec<Ex>), Dict(Vec<(Ex, Ex, u32)>),
+    /// argumento `ref` que es `w.campo` o `w[k]`: lugar (hueco, camino) y expresión que lo lee
+    RefPath(usize, Vec<PA>, Box<Ex>),
 }
 
 enum PA { F(u32), I(Ex, u32) }
@@ -1126,6 +1128,7 @@ fn rng_next(n: i64) -> i64 {
 }
 struct Lower {
     fids: HashMap<String, usize>,
+    frefs: HashMap<usize, Vec<usize>>,
     sids: HashMap<String, usize>,
     nid: HashMap<String, u32>,
     names: Vec<String>,
@@ -1296,6 +1299,15 @@ impl Lower {
                 else if let Ok(s) = self.find(name) { Ex::CallV(s, xs, line) }
                 else {
                     let id = *self.fids.get(name).ok_or_else(|| format!("función '{}' no existe", name))?;
+                    if let Some(ri) = self.frefs.get(&id).cloned() {
+                        for i in ri {
+                            if i < args.len() && matches!(args[i].k, EK::Field(..) | EK::Index(..)) {
+                                let (sl, path) = self.path(&args[i])?;
+                                let rd = std::mem::replace(&mut xs[i], Ex::Const(Value::Unit));
+                                xs[i] = Ex::RefPath(sl, path, Box::new(rd));
+                            }
+                        }
+                    }
                     Ex::Call(id, xs)
                 }
             }
@@ -1342,7 +1354,7 @@ impl Lower {
 
 fn lower(p: &Program) -> R<Prog> {
     let mut l = Lower {
-        fids: HashMap::new(), sids: HashMap::new(), nid: HashMap::new(), names: vec![],
+        fids: HashMap::new(), frefs: HashMap::new(), sids: HashMap::new(), nid: HashMap::new(), names: vec![],
         structs: vec![], scopes: vec![], globals: HashMap::new(), gcount: 0, next: 0, max: 0,
     };
     for (i, s) in p.structs.iter().enumerate() { l.sids.insert(s.name.clone(), i); }
@@ -1350,7 +1362,10 @@ fn lower(p: &Program) -> R<Prog> {
         let fields: Vec<u32> = s.fields.iter().map(|f| l.name(&f.0)).collect();
         l.structs.push(SDef { name: s.name.clone(), fields });
     }
-    for (i, f) in p.funcs.iter().enumerate() { l.fids.insert(f.name.clone(), i); }
+    for (i, f) in p.funcs.iter().enumerate() {
+        l.fids.insert(f.name.clone(), i);
+        if !f.refs.is_empty() { l.frefs.insert(i, f.params.iter().enumerate().filter(|(_, (n, _))| f.refs.contains(n)).map(|(i, _)| i).collect()); }
+    }
     for s in &p.stmts {
         if let Stmt::Let { name, global: true, .. } = s {
             let sl = l.gcount;
@@ -2132,6 +2147,12 @@ impl Vm {
                             let sl = self.slot(*s);
                             if *s > usize::MAX / 2 { self.stack[sl].clone() } else { std::mem::replace(&mut self.stack[sl], Value::Unit) }
                         }
+                        Ex::RefPath(s, path, rd) if rf.contains(&i) => {
+                            // se saca el array de su sitio (sin copiarlo) y vuelve al terminar
+                            let v = self.eval(rd)?;
+                            self.set_path(*s, path, &Ex::Const(Value::Unit))?;
+                            v
+                        }
                         _ => self.eval(a)?,
                     };
                     self.stack.push(v);
@@ -2140,7 +2161,11 @@ impl Vm {
                 if !rf.is_empty() {
                     let outs = std::mem::take(&mut self.ref_out);
                     for (v, &i) in outs.into_iter().zip(rf.iter()) {
-                        if let Ex::Local(s) = &args[i] { let sl = self.slot(*s); self.stack[sl] = v; }
+                        match &args[i] {
+                            Ex::Local(s) => { let sl = self.slot(*s); self.stack[sl] = v; }
+                            Ex::RefPath(s, path, _) => { self.set_path(*s, path, &Ex::Const(v))?; }
+                            _ => {}
+                        }
                     }
                 }
                 r?
@@ -2173,6 +2198,7 @@ impl Vm {
     #[inline(never)]
     fn eval_slow(&mut self, e: &Ex) -> R<Value> {
         Ok(match e {
+            Ex::RefPath(_, _, rd) => self.eval(rd)?,
             Ex::Un(op, a) => match (op, self.eval(a)?) {
                 (UOp::Neg, Value::Int(i)) => Value::Int(i.checked_neg().ok_or("desbordamiento de int")?),
                 (UOp::Neg, Value::Float(f)) => Value::Float(-f),
