@@ -13,6 +13,7 @@ const WEB: [&str; 4] = ["ui_web", "ui_js", "ui_web_next", "ui_web_serve"];
 const UI_SERVER: &str = include_str!("../kt/ui_server.kt");
 const UI_ANDROID: &str = include_str!("../kt/ui_android.kt");
 const UI_DESKTOP: &str = include_str!("../kt/ui_desktop.kt");
+const UI_NATIVE: &str = include_str!("../kt/ui_native.kt");
 
 fn b64_enc(d: &[u8]) -> String {
     const T: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -40,7 +41,7 @@ const KT_NATIVES: &[&str] = &[
     "json.parse", "json.encode", "json.pretty", "json.of", "json.kind", "json.len", "json.keys", "json.items", "json.has", "json.get", "json.to_str", "json.to_int", "json.to_float", "json.to_bool", "json.set", "json.push", "json.read", "json.write", "xml.parse", "xml.read", "xml.encode", "xml.pretty", "xml.write",
     "net.get", "net.get_h", "net.post", "net.status", "net.download", "net.timeout", "net.connect", "net.listen", "net.accept", "net.port", "net.peer", "net.send", "net.send_bytes", "net.recv", "net.recv_bytes", "net.recv_line", "net.eof", "net.timeout_conn", "net.close", "net.ready",
     "text.base64", "text.from_base64", "net.encode", "os.set_env", "os.run", "os.output", "os.chdir",
-    "fs.read", "fs.write", "fs.append", "fs.exists", "fs.is_dir", "fs.size", "fs.remove", "fs.mkdir", "fs.lines", "fs.list", "fs.read_bytes",
+    "fs.read", "fs.write", "fs.append", "fs.exists", "fs.is_dir", "fs.size", "fs.remove", "fs.mkdir", "fs.lines", "fs.list", "fs.read_bytes", "fs.write_bytes", "fs.write_png",
 ];
 
 const KEYWORDS: &[&str] = &[
@@ -98,23 +99,27 @@ fn scalar(t: &Option<Type>) -> bool { matches!(t, Some(Type::Int | Type::Float |
 pub fn emit(p: &Program) -> Result<String, String> { emit_for(p, false) }
 
 /// `android`: sin `main` de JVM; el punto de entrada es `sbMain(args)` para llamarlo desde una Activity o un servicio
-pub fn emit_for(p: &Program, android: bool) -> Result<String, String> { emit_cut(p, android, false).map(|(code, _)| code) }
+pub fn emit_for(p: &Program, android: bool) -> Result<String, String> { emit_cut(p, android, false, false).map(|(code, _)| code) }
 
 /// El mismo código en dos archivos: (`SbRuntime.kt`, el programa)
-pub fn emit_split(p: &Program, android: bool) -> Result<(String, String), String> { split(p, android, false) }
+pub fn emit_split(p: &Program, android: bool) -> Result<(String, String), String> { split(p, android, false, false) }
 
 /// Android con la ventana en Jetpack Compose (`#@kt-and compose`): las funciones `sbui_*` no van en el runtime,
 /// sino en `kt/ui_compose.kt`, que se escribe aparte como `SbUi.kt`
-pub fn emit_split_compose(p: &Program) -> Result<(String, String), String> { split(p, true, true) }
+pub fn emit_split_compose(p: &Program) -> Result<(String, String), String> { split(p, true, true, false) }
 
-fn split(p: &Program, android: bool, compose: bool) -> Result<(String, String), String> {
-    let (code, cut) = emit_cut(p, android, compose)?;
+/// Kotlin/Native sin JVM (`#@kt-native`): (`SbUi.kt` con la capa ui.* y la página, el programa). El runtime y el binding de spkui
+/// son archivos aparte (kt/runtime_native.kt, kt/native/*), no van en la primera parte.
+pub fn emit_split_native(p: &Program) -> Result<(String, String), String> { split(p, false, false, true) }
+
+fn split(p: &Program, android: bool, compose: bool, native: bool) -> Result<(String, String), String> {
+    let (code, cut) = emit_cut(p, android, compose, native)?;
     let program = format!("// Generado por `spk kt`. No lo edites a mano. El runtime está en SbRuntime.kt.\nimport kotlin.math.*\n{}", &code[cut..]);
     Ok((code[..cut].to_string(), program))
 }
 
 /// todo el código y la posición donde acaba el runtime y empieza el programa
-fn emit_cut(p: &Program, android: bool, compose: bool) -> Result<(String, usize), String> {
+fn emit_cut(p: &Program, android: bool, compose: bool, native: bool) -> Result<(String, usize), String> {
     let mut em = Em {
         structs: p.structs.iter().map(|s| (s.name.as_str(), s)).collect(),
         funcs: p.funcs.iter().map(|f| (f.name.as_str(), f)).collect(),
@@ -135,9 +140,10 @@ fn emit_cut(p: &Program, android: bool, compose: bool) -> Result<(String, usize)
         if let Stmt::Let { name, ty: Some(t), global: true, .. } = s { em.globals.insert(name.as_str(), t.clone()); }
     }
     em.out.push_str("// Generado por `spk kt`. No lo edites a mano.\n");
-    em.out.push_str(RUNTIME);
+    if !native { em.out.push_str(RUNTIME); }
+    if em.ui && native { em.out.push_str(UI_NATIVE); }
     if em.ui && !compose {
-        em.out.push_str(UI_ANDROID);
+        if !native { em.out.push_str(UI_ANDROID); }
         if android {
             let mut fs: Vec<Stmt> = p.stmts.clone();
             for f in &p.funcs { fs.extend(f.body.iter().cloned()); }
@@ -145,7 +151,7 @@ fn emit_cut(p: &Program, android: bool, compose: bool) -> Result<(String, usize)
             crate::hof::for_exprs(&mut fs, &mut |e| if let EK::Call(n, _) = &e.k { if n == "ui_web_serve" { sirve = true; } });
             if sirve { em.out.push_str(UI_SERVER); }
         }
-        if !android { em.out.push_str(UI_DESKTOP); }
+        if !android && !native { em.out.push_str(UI_DESKTOP); }
         let b64 = b64_enc(crate::emit_ts::ui_page().as_bytes());
         em.out.push_str("fun sb_page_b64(): String = listOf(\n");
         for ch in b64.as_bytes().chunks(8000) { em.out.push_str(&format!("    \"{}\",\n", std::str::from_utf8(ch).unwrap())); }
@@ -178,10 +184,12 @@ fn emit_cut(p: &Program, android: bool, compose: bool) -> Result<(String, usize)
     em.line("val sb_lineNames_init = run {");
     for (k, v) in ln { em.line(&format!("    sb_lineNames[{}] = {}", k, lit_str(&v))); }
     em.line("}");
-    em.line(if android { "fun sbMain(args: Array<String> = arrayOf()) {" } else { "fun main(args: Array<String>) {" });
+    em.line(if android && !native { "fun sbMain(args: Array<String> = arrayOf()) {" } else { "fun main(args: Array<String>) {" });
     em.line("    sb_args.addAll(args)");
-    if em.funcs.contains_key("main") { em.line("    sb_run { sb_top(); sb_main() }"); } else { em.line("    sb_run { sb_top() }"); }
-    if em.ui && !android { em.line("    SbHost.waitClose()"); }
+    let body = if em.funcs.contains_key("main") { "sb_top(); sb_main()" } else { "sb_top()" };
+    if em.ui && native { em.line(&format!("    SbNativeHost.launch {{ sb_run {{ {} }} }}", body)); }
+    else { em.line(&format!("    sb_run {{ {} }}", body)); }
+    if em.ui && !android && !native { em.line("    SbHost.waitClose()"); }
     em.line("}");
     if em.errs.is_empty() { Ok((em.out, cut)) } else { Err(em.errs.join("\n")) }
 }

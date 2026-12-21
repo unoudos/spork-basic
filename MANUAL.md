@@ -655,7 +655,7 @@ Los tipos de la izquierda son los argumentos; `→` indica lo que devuelve.
 - Bases: `hex bin (int)`, `from_hex from_bin (s)`, `base64`, `from_base64`
 
 ### fs (archivos)
-`read(ruta) → string` · `read_bytes(ruta, inicio, cuantos) → [int]` (bytes 0..255 por trozos; menos si se acaba el archivo) · `write(ruta, texto)` · `append(ruta, texto)` · `exists is_dir (ruta) → bool` · `size(ruta) → int` · `remove mkdir (ruta)` · `lines list (ruta) → [string]`
+`read(ruta) → string` · `read_bytes(ruta, inicio, cuantos) → [int]` (bytes 0..255 por trozos; menos si se acaba el archivo) · `write(ruta, texto)` · `write_bytes(ruta, [int])` (bytes 0..255, se recortan) · `write_png(ruta, ancho, alto, [int])` (RGB, 3 bytes por píxel) · `append(ruta, texto)` · `exists is_dir (ruta) → bool` · `size(ruta) → int` · `remove mkdir (ruta)` · `lines list (ruta) → [string]`
 
 ### os
 `args() → [string]` · `env(nombre)` · `has_env(nombre)` · `set_env(nombre, valor)` · `platform()` · `cwd()` · `chdir(ruta)` · `exit(codigo)` · `run(orden) → int` · `output(orden) → string`
@@ -1183,6 +1183,8 @@ while true { ui.wait(50) }
 
 #### En Android (`#@kt-and`)
 
+La ventana la pone **spkui** (`libspkui.so`), no un WebView propio: la página se sirve en `http://127.0.0.1` y `fetch` no tiene CORS (`XMLHttpRequest` sí). `spk` busca las `.so` en `SPKUI_ANDROID`, en `android-libs/` junto a `spk` o en la carpeta del código. Con `compose` no se usa.
+
 `ui.web`, `ui.js` y `ui.web_next` funcionan en `#@kt-and` (WebView). La página y sus archivos van en la carpeta `assets/`, junto al `.sb`, y se meten en el APK:
 
 ```
@@ -1192,7 +1194,7 @@ import ui
 ui.web("assets/juego/index.html", "Mi juego", 800, 450)
 ```
 
-- Solo páginas `.html`, con rutas relativas (módulos ES, `fetch`, imágenes y sonidos).
+- Páginas `.html`, o `.htv`/`.htx` de HTML normal (estas también pueden estar junto al `.sb`), con rutas relativas (módulos ES, `fetch`, imágenes y sonidos).
 - Se abre a pantalla completa, sin que se apague la pantalla; apaisada si el ancho es mayor que el alto.
 - `window.spork.send(nombre, datos)` llega a `ui.web_next()`. Si la página lo usa nada más cargar, hazlo dentro del evento `load`.
 - La página puede conectar con un servidor de tu wifi (`ws://IP-DEL-PC:8080`): los proyectos con `ui.web` permiten tráfico sin cifrar.

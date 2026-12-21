@@ -116,6 +116,9 @@ fn execute(cmd: &str, file: &str) {
 
     // `#@kt` en la primera línea: el programa se genera como Kotlin y (si hay kotlinc) se compila y ejecuta
     let first = std::fs::read_to_string(file).ok().and_then(|c| c.lines().next().map(|l| l.trim().to_string())).unwrap_or_default();
+    // `#@kt-native` (o `#@kt-nativo`): Kotlin/Native sin JVM; hace lo mismo que `spk ktn` y además compila con Gradle y ejecuta
+    let hdr_native = cmd == "run" && ["#@kt-native", "#@kt-nativo"].iter().any(|h| first == *h || first.starts_with(&format!("{} ", h)));
+    let cmd = if hdr_native { "ktn" } else { cmd };
     // `#@kt-and`: Kotlin para Android (sin main de JVM; entrada `sbMain`). Solo genera el .kt, no compila ni ejecuta
     if cmd == "run" && (first == "#@kt-and" || first.starts_with("#@kt-and ")) {
         // `#@kt-and compose`: la ventana se pinta con Jetpack Compose en vez de WebView
@@ -136,7 +139,7 @@ fn execute(cmd: &str, file: &str) {
             let old = std::fs::read_to_string(&act).ok();
             if old.as_deref().map_or(true, |t| t.replace('\r', "") == other.replace('\r', "")) {
                 let _ = std::fs::write(&act, mine);
-                println!("Con ventana: MainActivity.kt escrito junto al .kt; necesita {} en gradle", if compose { "Jetpack Compose (material3 y activity-compose)" } else { "androidx.webkit:webkit" });
+                println!("Con ventana: MainActivity.kt escrito junto al .kt; necesita {} en gradle", if compose { "Jetpack Compose (material3 y activity-compose)" } else { "lo mismo que el proyecto _android: libspkui.so y el Kotlin de wry" });
             }
         }
         // `#@kt-and` / `#@kt-and run`: además crea el proyecto Gradle, arranca el emulador, instala y lanza la app
@@ -281,6 +284,52 @@ fn execute(cmd: &str, file: &str) {
                 write_runtime(&out, "SbRuntime.kt", &runtime);
                 println!("Kotlin generado en {}", out.parent().map(|d| d.display().to_string()).unwrap_or_default());
             }
+        }
+        return;
+    }
+    // `spk ktn programa.sb [-o carpeta]`: proyecto Gradle de Kotlin/Native (sin JVM al ejecutar) para Windows (mingwX64) y Linux (linuxX64).
+    // ui.* usa spkui como librería (spkui.dll / libspkui.so, junto al exe o en SPKUI_DLL). Experimental: ver kt/native/.
+    if cmd == "ktn" {
+        let a: Vec<String> = std::env::args().collect();
+        let (ui, code) = emit_kt::emit_split_native(&prog).unwrap_or_else(|e| { eprintln!("Error al generar Kotlin/Native:\n{}", e); exit(1) });
+        let dir = match a.iter().position(|x| x == "-o").and_then(|i| a.get(i + 1)) {
+            Some(o) => std::path::PathBuf::from(o),
+            None => {
+                let stem = std::path::Path::new(file).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "programa".into());
+                std::path::Path::new(file).parent().map(|d| d.to_path_buf()).unwrap_or_default().join(format!("{}_ktn", stem))
+            }
+        };
+        let w = |rel: &str, txt: &str| {
+            let f = dir.join(rel);
+            if let Some(d) = f.parent() { let _ = std::fs::create_dir_all(d); }
+            std::fs::write(&f, txt).unwrap_or_else(|e| { eprintln!("No puedo escribir {}: {}", f.display(), e); exit(1) });
+        };
+        let nm = std::path::Path::new(file).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "programa".into());
+        let nm: String = nm.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+        let nm = if nm.is_empty() || nm.chars().next().unwrap().is_ascii_digit() { format!("p{}", nm) } else { nm };
+        w("src/nativeMain/kotlin/programa.kt", &code);
+        w("src/nativeMain/kotlin/runtime_native.kt", NATIVE_RUNTIME);
+        w("src/nativeMain/kotlin/native_compat.kt", NATIVE_COMPAT);
+        w("src/linuxX64Main/kotlin/actual_linux.kt", NATIVE_ACTUAL_LINUX);
+        w("src/mingwX64Main/kotlin/actual_mingw.kt", NATIVE_ACTUAL_MINGW);
+        if !ui.is_empty() {
+            w("src/nativeMain/kotlin/SbUi.kt", &ui);
+            w("src/nativeMain/kotlin/spkui.kt", NATIVE_SPKUI);
+            w("src/nativeMain/kotlin/host_native.kt", NATIVE_HOST);
+            w("src/linuxX64Main/kotlin/spkui_linux.kt", NATIVE_SPKUI_LINUX);
+            w("src/mingwX64Main/kotlin/spkui_mingw.kt", NATIVE_SPKUI_MINGW);
+        }
+        w("settings.gradle.kts", &format!("rootProject.name = \"{}\"\n", nm));
+        w("gradle.properties", "org.gradle.parallel=false\norg.gradle.workers.max=1\nkotlin.native.ignoreDisabledTargets=true\nkotlin.code.style=official\n");
+        w("build.gradle.kts", &format!("plugins {{ kotlin(\"multiplatform\") version \"2.2.20\" }}\nrepositories {{ mavenCentral() }}\nkotlin {{\n    compilerOptions {{\n        optIn.addAll(\"kotlinx.cinterop.ExperimentalForeignApi\", \"kotlin.time.ExperimentalTime\", \"kotlin.experimental.ExperimentalNativeApi\", \"kotlin.io.encoding.ExperimentalEncodingApi\", \"kotlin.concurrent.atomics.ExperimentalAtomicApi\")\n    }}\n    mingwX64 {{ binaries {{ executable(\"{n}\") {{ entryPoint = \"main\" }} }} }}\n    linuxX64 {{ binaries {{ executable(\"{n}\") {{ entryPoint = \"main\" }} }} }}\n}}\n", n = nm));
+        let (tarea, exe) = if cfg!(windows) { ("linkReleaseExecutableMingwX64", format!("build/bin/mingwX64/releaseExecutable/{}.exe", nm)) } else { ("linkReleaseExecutableLinuxX64", format!("build/bin/linuxX64/releaseExecutable/{}.kexe", nm)) };
+        println!("Proyecto Kotlin/Native en {}\n  compilar:  gradle {}", dir.display(), tarea);
+        if hdr_native {
+            let gradle = if cfg!(windows) { "gradle.bat" } else { "gradle" };
+            let ok = std::process::Command::new(gradle).arg("-q").arg(tarea).current_dir(&dir).status().map(|s| s.success()).unwrap_or(false);
+            if !ok { eprintln!("No se pudo compilar con Gradle (¿está instalado y en el PATH?). El proyecto está en {}", dir.display()); exit(1); }
+            let st = std::process::Command::new(dir.join(&exe)).current_dir(file_dir_of(file)).status();
+            exit(st.map(|s| s.code().unwrap_or(0)).unwrap_or(1));
         }
         return;
     }
@@ -470,9 +519,39 @@ const UI_COMPOSE: &str = include_str!("../kt/ui_compose.kt");
 const ACTIVITY_WEB: &str = include_str!("../kt/MainActivity.kt");
 const ACTIVITY_COMPOSE: &str = include_str!("../kt/MainActivityCompose.kt");
 
+// Kotlin que genera wry para `libspkui.so` (paquete app.spork): tiene que corresponder a la .so de android-libs/
+const WRY_KT: &[(&str, &str)] = &[
+    ("Ipc.kt", include_str!("../kt/wry/Ipc.kt")),
+    ("Logger.kt", include_str!("../kt/wry/Logger.kt")),
+    ("PermissionHelper.kt", include_str!("../kt/wry/PermissionHelper.kt")),
+    ("Rust.kt", include_str!("../kt/wry/Rust.kt")),
+    ("RustWebChromeClient.kt", include_str!("../kt/wry/RustWebChromeClient.kt")),
+    ("RustWebView.kt", include_str!("../kt/wry/RustWebView.kt")),
+    ("RustWebViewClient.kt", include_str!("../kt/wry/RustWebViewClient.kt")),
+    ("WryActivity.kt", include_str!("../kt/wry/WryActivity.kt")),
+];
+const ANDROID_ABIS: [&str; 2] = ["x86_64", "arm64-v8a"];
+
+/// carpeta con `<abi>/libspkui.so` para Android: SPKUI_ANDROID, o `android-libs` junto a spk o en la carpeta del código
+fn android_libs() -> Option<std::path::PathBuf> {
+    let mut c: Vec<std::path::PathBuf> = vec![];
+    if let Ok(x) = std::env::var("SPKUI_ANDROID") { c.push(x.trim_matches('"').into()); }
+    if let Some(d) = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_path_buf())) { c.push(d.join("android-libs")); }
+    c.push(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("android-libs"));
+    c.into_iter().find(|p| ANDROID_ABIS.iter().any(|a| p.join(a).join("libspkui.so").is_file()))
+}
+
 fn is_generated_kt(f: &std::path::Path) -> bool { std::fs::read_to_string(f).map(|t| t.starts_with("// Generado por `spk`")).unwrap_or(false) }
 
 const MAIN_DESKTOP: &str = include_str!("../kt/MainDesktop.kt");
+const NATIVE_RUNTIME: &str = include_str!("../kt/native/runtime_native.kt");
+const NATIVE_COMPAT: &str = include_str!("../kt/native/native_compat.kt");
+const NATIVE_ACTUAL_LINUX: &str = include_str!("../kt/native/actual_linux.kt");
+const NATIVE_ACTUAL_MINGW: &str = include_str!("../kt/native/actual_mingw.kt");
+const NATIVE_SPKUI: &str = include_str!("../kt/native/spkui.kt");
+const NATIVE_HOST: &str = include_str!("../kt/native/host_native.kt");
+const NATIVE_SPKUI_LINUX: &str = include_str!("../kt/native/spkui_linux.kt");
+const NATIVE_SPKUI_MINGW: &str = include_str!("../kt/native/spkui_mingw.kt");
 
 /// `#@kt compose`: el mismo Kotlin y el mismo SbUi.kt que en Android, en un proyecto de Compose para escritorio
 fn desktop_compose(file: &str, prog: &ast::Program, run: bool) {
@@ -517,6 +596,16 @@ fn android_run(file: &str, kt_code: &str, runtime: &str, has_ui: bool, compose: 
         return;
     };
 
+    // con ventana (sin compose) la pone spkui: hace falta su .so
+    let spkui = has_ui && !compose;
+    let libs = if spkui {
+        let Some(l) = android_libs() else {
+            eprintln!("No encuentro libspkui.so para Android. Copia la carpeta android-libs junto a spk o define SPKUI_ANDROID. El proyecto no se ha creado.");
+            return;
+        };
+        Some(l)
+    } else { None };
+
     // --- proyecto Gradle (mismas versiones que spkui-android) ---
     let w = |rel: &str, body: &str| { let f = dir.join(rel); if let Some(p) = f.parent() { let _ = std::fs::create_dir_all(p); } std::fs::write(&f, body).unwrap_or_else(|e| { eprintln!("No puedo escribir {}: {}", f.display(), e); exit(1) }); };
     w("settings.gradle.kts", "pluginManagement {\n    repositories { google(); mavenCentral(); gradlePluginPortal() }\n}\ndependencyResolutionManagement {\n    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)\n    repositories { google(); mavenCentral() }\n}\nrootProject.name = \"spk-app\"\ninclude(\":app\")\n");
@@ -528,19 +617,57 @@ fn android_run(file: &str, kt_code: &str, runtime: &str, has_ui: bool, compose: 
     let deps = if ui_compose {
         "    implementation(platform(\"androidx.compose:compose-bom:2025.05.00\"))\n    implementation(\"androidx.compose.ui:ui\")\n    implementation(\"androidx.compose.foundation:foundation\")\n    implementation(\"androidx.compose.material3:material3\")\n    implementation(\"androidx.activity:activity-compose:1.10.1\")\n"
     } else { "    implementation(\"androidx.webkit:webkit:1.12.1\")\n" };
+    let abis: Vec<&str> = libs.iter().flat_map(|l| ANDROID_ABIS.into_iter().filter(move |a| l.join(a).join("libspkui.so").is_file())).collect();
+    let (features, deps) = if spkui {
+        (format!("    defaultConfig {{ ndk {{ abiFilters += listOf({}) }} }}\n    buildFeatures {{ buildConfig = true }}\n", abis.iter().map(|a| format!("\"{}\"", a)).collect::<Vec<_>>().join(", ")),
+         "    implementation(\"androidx.core:core-ktx:1.15.0\")\n    implementation(\"androidx.appcompat:appcompat:1.7.0\")\n    implementation(\"androidx.webkit:webkit:1.12.1\")\n    implementation(\"androidx.lifecycle:lifecycle-process:2.8.7\")\n")
+    } else { (features.to_string(), deps) };
     w("gradle.properties", "org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8\nandroid.useAndroidX=true\nkotlin.code.style=official\nandroid.nonTransitiveRClass=true\nandroid.defaults.buildfeatures.resvalues=true\nandroid.sdk.defaultTargetSdkToCompileSdkIfUnset=false\nandroid.enableAppCompileTimeRClass=false\nandroid.usesSdkInManifest.disallowed=false\nandroid.uniquePackageNames=false\nandroid.dependency.useConstraints=true\nandroid.r8.strictFullModeForKeepRules=false\nandroid.r8.optimizedResourceShrinking=false\nandroid.builtInKotlin=false\nandroid.newDsl=false\n");
     w("local.properties", &format!("sdk.dir={}\n", sdk.to_string_lossy().replace('\\', "\\\\").replace(':', "\\:")));
     w("app/build.gradle.kts", &format!("plugins {{\n    id(\"com.android.application\")\n    id(\"org.jetbrains.kotlin.android\")\n{}}}\n\nandroid {{\n    namespace = \"app.spork\"\n    compileSdk = 35\n    defaultConfig {{\n        applicationId = \"{}\"\n        minSdk = 26\n        targetSdk = 35\n        versionCode = 1\n        versionName = \"1.0\"\n    }}\n    compileOptions {{\n        sourceCompatibility = JavaVersion.VERSION_17\n        targetCompatibility = JavaVersion.VERSION_17\n    }}\n{}}}\n\nkotlin {{\n    compilerOptions {{\n        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)\n    }}\n}}\n\ndependencies {{\n{}}}\n", plugin_app, app_id, features, deps));
-    w("app/src/main/AndroidManifest.xml", &format!("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <uses-permission android:name=\"android.permission.INTERNET\" />\n    <application android:label=\"{}\" android:allowBackup=\"false\"{} android:theme=\"@android:style/Theme.Material.Light.NoActionBar\">\n        <activity android:name=\"app.spork.MainActivity\" android:exported=\"true\" android:configChanges=\"orientation|screenSize|keyboardHidden\">\n            <intent-filter>\n                <action android:name=\"android.intent.action.MAIN\" />\n                <category android:name=\"android.intent.category.LAUNCHER\" />\n            </intent-filter>\n        </activity>\n    </application>\n</manifest>\n", name.replace('&', "y").replace('<', ""),
+    // ui.camera / ui.mic: sin declarar el permiso, Android lo niega sin preguntar
+    let mut media = String::new();
+    let uses = |p: &str| kt_code.contains(&format!("\"{}\", ", p));
+    let mut perms: Vec<&str> = vec![];
+    if uses("camera") { perms.push("CAMERA"); }
+    if uses("mic") { perms.extend(["RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS"]); }
+    for p in perms { media.push_str(&format!("    <uses-permission android:name=\"android.permission.{}\" />\n", p)); }
+    if uses("camera") { media.push_str("    <uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />\n"); }
+    w("app/src/main/AndroidManifest.xml", &format!("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <uses-permission android:name=\"android.permission.INTERNET\" />\n{}    <application android:label=\"{}\" android:allowBackup=\"false\"{} android:theme=\"{}\">\n        <activity android:name=\"app.spork.MainActivity\" android:exported=\"true\" android:configChanges=\"orientation|screenSize|keyboardHidden\">\n            <intent-filter>\n                <action android:name=\"android.intent.action.MAIN\" />\n                <category android:name=\"android.intent.category.LAUNCHER\" />\n            </intent-filter>\n        </activity>\n    </application>\n</manifest>\n", media, name.replace('&', "y").replace('<', ""),
         // con ui.web la página puede conectar con un servidor de la red local (`ws://`, `http://`), que va sin cifrar
-        if kt_code.contains("sbui_ui_web(") { " android:usesCleartextTraffic=\"true\"" } else { "" }));
+        if spkui || kt_code.contains("sbui_ui_web(") { " android:usesCleartextTraffic=\"true\"" } else { "" },
+        if spkui { "@style/Theme.AppCompat.NoActionBar" } else { "@android:style/Theme.Material.Light.NoActionBar" }));
     let pack = |code: &str| if code.trim_start().starts_with("package ") { code.to_string() } else { format!("package app.spork\n\n{}", code) };
     w("app/src/main/kotlin/app/spork/Program.kt", &pack(kt_code));
     w("app/src/main/kotlin/app/spork/SbRuntime.kt", &pack(runtime));
     w("app/src/main/kotlin/app/spork/MainActivity.kt", if ui_compose { ACTIVITY_COMPOSE } else if has_ui { ACTIVITY_WEB } else { AND_NOUI_ACTIVITY });
     if ui_compose { w("app/src/main/kotlin/app/spork/SbUi.kt", UI_COMPOSE); } else { let _ = std::fs::remove_file(dir.join("app/src/main/kotlin/app/spork/SbUi.kt")); }
+    // piezas de spkui: el Kotlin de wry y la .so (se quitan si el programa ya no las usa)
+    let jni = dir.join("app/src/main/jniLibs");
+    let _ = std::fs::remove_dir_all(&jni);
+    for (f, body) in WRY_KT {
+        let rel = format!("app/src/main/kotlin/app/spork/{}", f);
+        if spkui { w(&rel, body); } else { let _ = std::fs::remove_file(dir.join(&rel)); }
+    }
+    if let Some(l) = &libs {
+        for a in &abis {
+            let to = jni.join(a);
+            let _ = std::fs::create_dir_all(&to);
+            if let Err(e) = std::fs::copy(l.join(a).join("libspkui.so"), to.join("libspkui.so")) { eprintln!("No puedo copiar libspkui.so ({}): {}", a, e); exit(1) }
+        }
+    }
     let assets = src.with_file_name("assets");
     if assets.is_dir() { let t = dir.join("app/src/main/assets/assets"); let _ = std::fs::remove_dir_all(&t); copy_dir(&assets, &t); }
+    // las páginas .htv/.htx que están junto al .sb van a la raíz de los assets del APK
+    let root = dir.join("app/src/main/assets");
+    let is_htv = |p: &std::path::Path| p.extension().map(|e| e.eq_ignore_ascii_case("htv") || e.eq_ignore_ascii_case("htx")).unwrap_or(false);
+    if let Ok(rd) = std::fs::read_dir(&root) { for e in rd.flatten() { if is_htv(&e.path()) { let _ = std::fs::remove_file(e.path()); } } }
+    let from = src.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
+    if let Ok(rd) = std::fs::read_dir(from) {
+        for e in rd.flatten() {
+            if spkui && is_htv(&e.path()) && e.path().is_file() { let _ = std::fs::create_dir_all(&root); let _ = std::fs::copy(e.path(), root.join(e.file_name())); }
+        }
+    }
     println!("Proyecto Android en {}", dir.display());
 
     // --- emulador ---
@@ -678,7 +805,7 @@ fn main() {
             eprintln!("Uso: spk [run|check|interp] archivo.sb [argumentos...]");
             exit(2)
         }
-        [c, f, rest @ ..] if matches!(c.as_str(), "run" | "check" | "interp" | "kt" | "cs" | "ts" | "js" | "html") => (c.clone(), f.clone(), rest.to_vec()),
+        [c, f, rest @ ..] if matches!(c.as_str(), "run" | "check" | "interp" | "kt" | "ktn" | "cs" | "ts" | "js" | "html") => (c.clone(), f.clone(), rest.to_vec()),
         [f, rest @ ..] => ("run".to_string(), f.clone(), rest.to_vec()),
     };
     // .wsk sin página (solo un `.sb` + `assets/`): se extrae y se ejecuta el programa como `spk run programa.sb`
@@ -1132,4 +1259,9 @@ fn sys_op(op: &str, a: &[serde_json::Value]) -> Result<serde_json::Value, String
         }
         _ => Err(format!("{}(): no soportado", op)),
     }
+}
+
+fn file_dir_of(file: &str) -> std::path::PathBuf {
+    let d = std::path::Path::new(file).parent().map(|p| p.to_path_buf()).unwrap_or_default();
+    if d.as_os_str().is_empty() { ".".into() } else { d }
 }

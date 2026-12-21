@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 const SPORKW: &str = include_str!("../ts/old/sporkw.js");
 const MAGIC: &[u8; 8] = b"SPKPACK1";
-const RES_EXT: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "svg", "ico", "wav", "mp3", "ogg", "json", "css", "js", "txt", "csv", "htv", "htx", "spk", "ttf", "woff", "woff2"];
+const RES_EXT: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "svg", "ico", "wav", "mp3", "ogg", "json", "css", "js", "txt", "csv", "html", "htm", "htv", "htx", "spk", "ttf", "woff", "woff2"];
 
 /// Página que ejecuta un `.spk` del Spork antiguo con el compilador de navegador (sporkw.js). El código se lee del archivo
 /// (`<script type="text/spork" src>`), así los `import` de otros .spk y los recursos salen de la carpeta del programa.
@@ -166,6 +166,11 @@ pub fn entry(dir: &Path) -> Option<PathBuf> {
 
 /// Programa `.sb` suelto en la raíz de una app extraída (un .wsk sin página: `navidad.sb` + `assets/`).
 pub fn sb_entry(dir: &Path) -> Option<PathBuf> {
+    // `spk pack` deja en spk_main.txt el nombre del programa principal: los módulos importados van al lado y no deben confundirse con él
+    if let Ok(n) = std::fs::read_to_string(dir.join("spk_main.txt")) {
+        let p = dir.join(n.trim());
+        if !n.trim().is_empty() && p.is_file() { return Some(p); }
+    }
     let mut v: Vec<PathBuf> = std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path())
         .filter(|p| p.is_file() && p.extension().and_then(|x| x.to_str()).map(|x| x.eq_ignore_ascii_case("sb")).unwrap_or(false)).collect();
     v.sort();
@@ -196,10 +201,35 @@ pub fn build_zip(page: &str, dirs: &[PathBuf], skip: &[String]) -> Result<Vec<u8
     Ok(w.finish().map_err(|e| e.to_string())?.into_inner())
 }
 
+/// Módulos `import "x"` de un programa: su `.sb` y, si existen, la DLL (.so/.dylib) y el .json que spk dejó al lado
+/// (así el módulo con `rs { }` o `c { }` no necesita cargo ni compilador en el otro equipo). Sigue los imports de los módulos.
+fn add_imports(files: &mut Vec<(String, Vec<u8>)>, root: &Path, code: &str, seen: &mut Vec<String>) {
+    for line in code.lines() {
+        let Some(r) = line.trim_start().strip_prefix("import") else { continue };
+        let r = r.trim_start();
+        if !r.starts_with('"') { continue; }
+        let Some(e) = r[1..].find('"') else { continue };
+        let mut rel = r[1..1 + e].replace('\\', "/");
+        if rel.is_empty() || rel.starts_with('/') || rel.contains("..") || rel.contains(':') { continue; }
+        if !rel.to_lowercase().ends_with(".sb") { rel.push_str(".sb"); }
+        if seen.contains(&rel) { continue; }
+        seen.push(rel.clone());
+        let Ok(src) = std::fs::read_to_string(root.join(&rel)) else { continue };
+        if !files.iter().any(|(n, _)| *n == rel) { files.push((rel.clone(), src.clone().into_bytes())); }
+        let stem = rel[..rel.len() - 3].to_string();
+        for f in ["dll", "so", "dylib", "json"].iter().map(|x| format!("{}.{}", stem, x))
+            .chain(["dll", "so", "dylib"].iter().map(|x| format!("{}_c.{}", stem, x))) {
+            if let Ok(b) = std::fs::read(root.join(&f)) { if !files.iter().any(|(n, _)| *n == f) { files.push((f, b)); } }
+        }
+        add_imports(files, root, &src, seen);
+    }
+}
+
 /// ZIP de un programa `.sb` normal (sin `#@html`): el propio `.sb` + `assets/` y los recursos sueltos. `spk` lo ejecuta al abrirlo.
 pub fn build_zip_sb(name: &str, code: &[u8], dirs: &[PathBuf]) -> Result<Vec<u8>, String> {
-    let mut files: Vec<(String, Vec<u8>)> = vec![(name.to_string(), code.to_vec())];
+    let mut files: Vec<(String, Vec<u8>)> = vec![(name.to_string(), code.to_vec()), ("spk_main.txt".to_string(), name.as_bytes().to_vec())];
     for d in dirs { add_dir(&mut files, d, ""); }
+    if let Some(d) = dirs.first() { add_imports(&mut files, d, &String::from_utf8_lossy(code), &mut Vec::new()); }
     let mut w = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let o = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     for (n, b) in &files { w.start_file(n.as_str(), o).map_err(|e| e.to_string())?; w.write_all(b).map_err(|e| e.to_string())?; }

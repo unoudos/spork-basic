@@ -324,6 +324,38 @@ fun nat_fs_read_bytes(p: String, start: Long, n: Long): MutableList<Long> {
         }
     } catch (e: SbError) { throw e } catch (e: Exception) { throw sb_ioerr("leer", p, e) }
 }
+// ---- fs: escribir bytes y PNG (mismo algoritmo que native.rs: deflate sin comprimir, así el PNG sale idéntico) ----
+fun sb_clamp_bytes(b: List<Long>): ByteArray = ByteArray(b.size) { i -> b[i].coerceIn(0L, 255L).toByte() }
+fun sb_crc32(d: ByteArray): Int { var c = -1; for (x in d) { c = c xor (x.toInt() and 0xff); for (k in 0 until 8) c = if (c and 1 != 0) (0xEDB88320.toInt() xor (c ushr 1)) else (c ushr 1) }; return c.inv() }
+class SbBuf(cap: Int) {
+    var a = ByteArray(if (cap < 16) 16 else cap); var n = 0
+    fun grow(k: Int) { if (n + k > a.size) a = a.copyOf(maxOf(a.size * 2, n + k)) }
+    fun b(v: Int) { grow(1); a[n++] = v.toByte() }
+    fun be32(v: Int) { b(v ushr 24); b(v ushr 16); b(v ushr 8); b(v) }
+    fun le16(v: Int) { b(v); b(v ushr 8) }
+    fun put(s: ByteArray, from: Int, len: Int) { grow(len); s.copyInto(a, n, from, from + len); n += len }
+    fun bytes(): ByteArray = a.copyOf(n)
+}
+fun sb_png_rgb(w: Int, h: Int, rgb: ByteArray): ByteArray {
+    val raw = SbBuf(h * (w * 3 + 1)); for (y in 0 until h) { raw.b(0); raw.put(rgb, y * w * 3, w * 3) }
+    val r = raw.bytes(); val z = SbBuf(r.size + r.size / 65535 * 5 + 16)
+    z.b(0x78); z.b(0x01)
+    var i = 0; val n = r.size
+    while (i < n) { val l = minOf(n - i, 65535); z.b(if (i + l >= n) 1 else 0); z.le16(l); z.le16(l.inv() and 0xffff); z.put(r, i, l); i += l }
+    var a = 1; var bb = 0; for (x in r) { a = (a + (x.toInt() and 0xff)) % 65521; bb = (bb + a) % 65521 }
+    z.be32((bb shl 16) or a)
+    val out = SbBuf(z.n + 100); for (x in intArrayOf(0x89, 'P'.code, 'N'.code, 'G'.code, 0x0D, 0x0A, 0x1A, 0x0A)) out.b(x)
+    fun chunk(tipo: String, d: ByteArray) { out.be32(d.size); val t = ByteArray(4 + d.size); for (k in 0 until 4) t[k] = tipo[k].code.toByte(); d.copyInto(t, 4); out.put(t, 0, t.size); out.be32(sb_crc32(t)) }
+    val ih = SbBuf(13); ih.be32(w); ih.be32(h); for (x in intArrayOf(8, 2, 0, 0, 0)) ih.b(x)
+    chunk("IHDR", ih.bytes()); chunk("IDAT", z.bytes()); chunk("IEND", ByteArray(0))
+    return out.bytes()
+}
+fun nat_fs_write_bytes(p: String, b: List<Long>) { try { java.nio.file.Files.write(java.nio.file.Paths.get(p), sb_clamp_bytes(b)) } catch (e: Exception) { throw sb_ioerr("escribir", p, e) } }
+fun nat_fs_write_png(p: String, w: Long, h: Long, b: List<Long>) {
+    val ww = maxOf(w, 0L); val hh = maxOf(h, 0L)
+    if (ww == 0L || hh == 0L || b.size.toLong() != ww * hh * 3) throw SbError("fs.write_png: se esperaban ${ww * hh * 3} valores (ancho × alto × 3) y llegaron ${b.size}")
+    try { java.nio.file.Files.write(java.nio.file.Paths.get(p), sb_png_rgb(ww.toInt(), hh.toInt(), sb_clamp_bytes(b))) } catch (e: Exception) { throw sb_ioerr("escribir", p, e) }
+}
 fun nat_fs_list(p: String): MutableList<String> { try { java.nio.file.Files.list(java.nio.file.Paths.get(p)).use { st -> return st.map { it.fileName.toString() }.sorted().collect(java.util.stream.Collectors.toList()).toMutableList() } } catch (e: Exception) { throw sb_ioerr("listar", p, e) } }
 fun nat_os_chdir(p: String) { if (!java.io.File(p).isDirectory) throw SbError("no puedo entrar en '$p': no existe"); System.setProperty("user.dir", java.io.File(p).absolutePath) }
 val sb_lineNames = HashMap<Int, String>()

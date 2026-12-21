@@ -8,4 +8,5 @@
 *.exe
 *.jar
 *.pdb
-
+# libspkui.so para Android (se genera desde spkui)
+/android-libs/
