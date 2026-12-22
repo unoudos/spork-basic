@@ -658,3 +658,10 @@ fun sb_okdt(y: Long, mo: Long, d: Long, h: Long, mi: Long, s: Long) {
 }
 fun nat_time_make(y: Long, mo: Long, d: Long, h: Long, mi: Long, s: Long): Double { sb_okdt(y, mo, d, h, mi, s); return sb_mklocal(y.toInt(), mo.toInt(), d.toInt(), h.toInt(), mi.toInt(), s.toInt()).toDouble() }
 fun nat_time_make_utc(y: Long, mo: Long, d: Long, h: Long, mi: Long, s: Long): Double { sb_okdt(y, mo, d, h, mi, s); return (sb_days(y.toInt(), mo.toInt(), d.toInt()) * 86400L + h * 3600L + mi * 60L + s).toDouble() }
+
+// móvil: Kotlin/Native no tiene GPS, vibración ni segundo plano
+fun nat_os_gps_start(): Boolean = false
+fun nat_os_gps_next(): String = ""
+fun nat_os_gps_stop() {}
+fun nat_os_vibrate(ms: Long) {}
+fun nat_os_background(on: Boolean): Boolean = false

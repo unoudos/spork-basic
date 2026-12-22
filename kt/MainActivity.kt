@@ -34,6 +34,7 @@ class MainActivity : WryActivity() {
     override fun onCreate(b: Bundle?) {
         prepare()                       // antes de super: ahí arranca spkui
         super.onCreate(b)
+        SbDevice.install(this)
     }
 
     // spkui sirve ficheros de una carpeta: se sacan del APK la página y los assets
@@ -138,6 +139,11 @@ class MainActivity : WryActivity() {
             window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
     }
     override fun onWindowFocusChanged(focus: Boolean) { super.onWindowFocusChanged(focus); if (focus && SbUi.webMode) fullScreen() }
+
+    // en segundo plano, «atrás» no cierra: el programa sigue
+    @Deprecated("Deprecated in Java")
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() { if (SbOs.inBackground) moveTaskToBack(true) else super.onBackPressed() }
 
     override fun onPause() { SbUi.paused = true; wv?.onPause(); super.onPause() }
     override fun onResume() { super.onResume(); wv?.onResume(); SbUi.paused = false }

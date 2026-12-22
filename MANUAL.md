@@ -660,6 +660,19 @@ Los tipos de la izquierda son los argumentos; `→` indica lo que devuelve.
 ### os
 `args() → [string]` · `env(nombre)` · `has_env(nombre)` · `set_env(nombre, valor)` · `platform()` · `cwd()` · `chdir(ruta)` · `exit(codigo)` · `run(orden) → int` · `output(orden) → string`
 
+Móvil: `gps_start() → bool` · `gps_next() → string` · `gps_stop()` · `vibrate(ms)` · `background(activo) → bool`
+
+| | `#@kt-and` | `#@html` (navegador) | PC |
+|---|---|---|---|
+| `gps_*` | GPS del móvil | `navigator.geolocation` (necesita `https` o `localhost`) | `false` |
+| `vibrate` | sí | donde haya `navigator.vibrate` (iPhone no) | nada |
+| `background` | sigue con la pantalla apagada | `false` | `false` |
+
+`gps_next()` devuelve `""` o un JSON `{"lat", "lon", "vel", "precision", "hora"}` (`vel` en m/s, `-1` si no se sabe; `hora` en segundos).
+En Android `gps_start` y `background` piden el permiso y esperan la respuesta. `background(true)` muestra una notificación fija;
+quitar la app de las recientes la cierra. Ejemplo: `example/caminata/prueba_fondo.sb`. Los permisos, en `docs/permisos_android.md`.
+`spk` los añade según las llamadas; para lo que use la propia página: `#@perm gps vibrar` (también `camara`, `micro`).
+
 ### local_storage y session_storage
 `import local_storage` · `import session_storage` — pares clave/valor de **texto**, como el `localStorage` y el `sessionStorage` del navegador. Los dos tienen las mismas funciones:
 

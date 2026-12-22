@@ -93,7 +93,7 @@ private var sb_paceNext = -1L
 private val sb_isAndroid = System.getProperty("java.vm.name") == "Dalvik"
 fun sbui_wait(ms: Long) {
     SbUi.start(); SbUi.commit(); SbUi.flushNow()
-    while (SbUi.paused) Thread.sleep(100)   // app en segundo plano: el programa se detiene aquí
+    while (SbUi.paused && !SbOs.inBackground) Thread.sleep(100)   // app en segundo plano: el programa se detiene aquí
     // ritmo con objetivos absolutos (sueño + espera corta): Thread.sleep se redondea a ~15 ms en Windows y da tirones
     // wait(16) = un fotograma a 60 Hz (16,667 ms), no 16 ms: con 16 se adelanta 1 fotograma cada ~25 y se nota un micro-tirón
     val step = when (ms) { 16L -> 16_666_667L; 33L -> 33_333_333L; else -> maxOf(0L, ms) * 1_000_000L }

@@ -68,8 +68,8 @@ Se importan con `import nombre`, `import nombre as n` o `from math import sqrt p
 |---|---|
 | `math` | trigonometría, `pow min max hypot`, `PI` |
 | `text` | `pad_left fixed format lines words is_int base64` |
-| `fs` | `read write append exists list lines mkdir remove read_bytes` (read_bytes ruta inicio cuantos → [int] 0..255) |
-| `os` | `args env platform cwd run output exit` |
+| `fs` | `read write append exists list lines mkdir remove read_bytes write_bytes write_png` (read_bytes ruta inicio cuantos → [int] 0..255; write_bytes ruta [int]; write_png ruta ancho alto [int] RGB) |
+| `os` | `args env platform cwd run output exit`; móvil: `gps_start gps_next gps_stop vibrate(ms) background(bool)` |
 | `sql` | SQLite: `open close run exec exec_with last_id query query_with` (`query` devuelve JSON; los `?` van con una lista de textos) |
 | `local_storage`, `session_storage` | `get has set remove clear keys` (texto; en página son los del navegador, en spk `local_storage` va a `spork_local_storage.json`) |
 | `time` | `now millis clock sleep format local` |
@@ -185,6 +185,8 @@ Física 3D: `example/b3d/fisica3d.sb` con `b3d`: `inicia` (esperar a `listo()`),
 ## Destinos por directiva (primera línea)
 
 `#@kt`, `#@kt-and`, `#@ts`, `#@js`, `#@html`, `#@htv`, `#@htx`, `#@wasm`, `#@spk3d`. `#@kt compose` (PC) y `#@kt-and compose` (Android) pintan la ventana con Jetpack Compose (solo formularios, controles y dibujo básico). No todas las funciones existen en todos: mira la tabla del apartado 14 del manual.
+
+Móvil (`import os`): `os.background(true)` sigue con la pantalla apagada (solo `#@kt-and`); `os.gps_start()` devuelve `false` si no hay GPS; `os.gps_next()` da `""` o JSON `{lat,lon,vel,precision,hora}`; `os.vibrate(ms)`. `spk` añade los permisos según las llamadas; lo que use la página se declara con `#@perm gps vibrar`.
 
 Una línea `#@int53` (debajo de la directiva de destino) hace que las salidas JavaScript generen `int` como `number` en vez de `BigInt`: mucho más rápido en cálculo, exacto solo hasta 2^53-1 (error si se pasa). Úsala en programas web con bucles de cálculo.
 `ui.web/js/web_next` funcionan en `#@kt-and` (WebView) con páginas `.html` dentro de `assets/`; no en `#@kt` ni en `compose`. `ui.web_serve("assets/carpeta", 8080)` (solo `#@kt-and`) hace del móvil el servidor para la wifi y devuelve "IP:puerto" o "".

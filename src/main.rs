@@ -132,6 +132,7 @@ fn execute(cmd: &str, file: &str) {
         println!("Kotlin para Android generado en {} (llama a sbMain() desde tu Activity o servicio)", kt.display());
         let ui_kt = kt.with_file_name("SbUi.kt");
         if code_has_ui && compose { write_runtime(&kt, "SbUi.kt", UI_COMPOSE); } else if is_generated_kt(&ui_kt) { let _ = std::fs::remove_file(&ui_kt); }
+        write_runtime(&kt, "SbDevice.kt", SB_DEVICE);
         if code_has_ui {
             let act = kt.with_file_name("MainActivity.kt");
             let (mine, other) = if compose { (ACTIVITY_COMPOSE, ACTIVITY_WEB) } else { (ACTIVITY_WEB, ACTIVITY_COMPOSE) };
@@ -144,7 +145,8 @@ fn execute(cmd: &str, file: &str) {
         }
         // `#@kt-and` / `#@kt-and run`: además crea el proyecto Gradle, arranca el emulador, instala y lanza la app
         if first.split_whitespace().any(|w| w == "norun") { return; }
-        android_run(file, &code, &runtime, code_has_ui, compose);
+        let source = std::fs::read_to_string(file).unwrap_or_default();
+        android_run(file, &source, &code, &runtime, code_has_ui, compose);
         return;
     }
     if cmd == "cs" || (cmd == "run" && (first == "#@cs" || first.starts_with("#@cs "))) {
@@ -507,13 +509,24 @@ import android.widget.TextView
 class MainActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        SbDevice.install(this)
         val tv = TextView(this); tv.textSize = 14f; tv.setPadding(24, 24, 24, 24)
         val sv = ScrollView(this); sv.addView(tv); setContentView(sv)
         sb_hook = { t -> Log.i("spork", t.trimEnd('\n')); runOnUiThread { tv.append(t) } }
         Thread { sbMain() }.start()
+        // Android 13+: con targetSdk 36 el gesto «atrás» ya no pasa por onBackPressed
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { moveTaskToBack(true) }
+        }
     }
+
+    @Deprecated("Deprecated in Java")
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() { if (SbOs.inBackground) moveTaskToBack(true) else super.onBackPressed() }
 }
 "#;
+
+const SB_DEVICE: &str = include_str!("../kt/SbDevice.kt");
 
 const UI_COMPOSE: &str = include_str!("../kt/ui_compose.kt");
 const ACTIVITY_WEB: &str = include_str!("../kt/MainActivity.kt");
@@ -585,7 +598,7 @@ fn desktop_compose(file: &str, prog: &ast::Program, run: bool) {
     exit(st.ok().and_then(|s| s.code()).unwrap_or(1));
 }
 
-fn android_run(file: &str, kt_code: &str, runtime: &str, has_ui: bool, compose: bool) {
+fn android_run(file: &str, source: &str, kt_code: &str, runtime: &str, has_ui: bool, compose: bool) {
     let src = std::path::Path::new(file);
     let name: String = src.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "app".into());
     let ident: String = name.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' }).collect();
@@ -624,22 +637,47 @@ fn android_run(file: &str, kt_code: &str, runtime: &str, has_ui: bool, compose: 
     } else { (features.to_string(), deps) };
     w("gradle.properties", "org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8\nandroid.useAndroidX=true\nkotlin.code.style=official\nandroid.nonTransitiveRClass=true\nandroid.defaults.buildfeatures.resvalues=true\nandroid.sdk.defaultTargetSdkToCompileSdkIfUnset=false\nandroid.enableAppCompileTimeRClass=false\nandroid.usesSdkInManifest.disallowed=false\nandroid.uniquePackageNames=false\nandroid.dependency.useConstraints=true\nandroid.r8.strictFullModeForKeepRules=false\nandroid.r8.optimizedResourceShrinking=false\nandroid.builtInKotlin=false\nandroid.newDsl=false\n");
     w("local.properties", &format!("sdk.dir={}\n", sdk.to_string_lossy().replace('\\', "\\\\").replace(':', "\\:")));
-    w("app/build.gradle.kts", &format!("plugins {{\n    id(\"com.android.application\")\n    id(\"org.jetbrains.kotlin.android\")\n{}}}\n\nandroid {{\n    namespace = \"app.spork\"\n    compileSdk = 35\n    defaultConfig {{\n        applicationId = \"{}\"\n        minSdk = 26\n        targetSdk = 35\n        versionCode = 1\n        versionName = \"1.0\"\n    }}\n    compileOptions {{\n        sourceCompatibility = JavaVersion.VERSION_17\n        targetCompatibility = JavaVersion.VERSION_17\n    }}\n{}}}\n\nkotlin {{\n    compilerOptions {{\n        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)\n    }}\n}}\n\ndependencies {{\n{}}}\n", plugin_app, app_id, features, deps));
+    w("app/build.gradle.kts", &format!("plugins {{\n    id(\"com.android.application\")\n    id(\"org.jetbrains.kotlin.android\")\n{}}}\n\nandroid {{\n    namespace = \"app.spork\"\n    compileSdk = 36\n    defaultConfig {{\n        applicationId = \"{}\"\n        minSdk = 26\n        targetSdk = 36\n        versionCode = 1\n        versionName = \"1.0\"\n    }}\n    compileOptions {{\n        sourceCompatibility = JavaVersion.VERSION_17\n        targetCompatibility = JavaVersion.VERSION_17\n    }}\n{}}}\n\nkotlin {{\n    compilerOptions {{\n        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)\n    }}\n}}\n\ndependencies {{\n{}}}\n", plugin_app, app_id, features, deps));
     // ui.camera / ui.mic: sin declarar el permiso, Android lo niega sin preguntar
     let mut media = String::new();
     let uses = |p: &str| kt_code.contains(&format!("\"{}\", ", p));
     let mut perms: Vec<&str> = vec![];
     if uses("camera") { perms.push("CAMERA"); }
     if uses("mic") { perms.extend(["RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS"]); }
+    // os.*: se deduce de las llamadas; `#@perm` declara lo que usa la página y spk no puede ver
+    let declared: Vec<&str> = source.lines().filter_map(|l| l.trim().strip_prefix("#@perm ")).flat_map(str::split_whitespace).collect();
+    for d in &declared {
+        match *d {
+            "camara" | "cámara" => perms.push("CAMERA"),
+            "micro" => perms.extend(["RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS"]),
+            "gps" | "vibrar" => {}
+            x if x.starts_with("android.permission.") && x.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_') => perms.push(&x["android.permission.".len()..]),
+            x => eprintln!("Aviso: `#@perm {}` no se reconoce (gps, camara, micro, vibrar o android.permission.…)", x),
+        }
+    }
+    let background = kt_code.contains("nat_os_background(");
+    if background || kt_code.contains("nat_os_gps_start(") || declared.contains(&"gps") { perms.extend(["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"]); }
+    if kt_code.contains("nat_os_vibrate(") || declared.contains(&"vibrar") { perms.push("VIBRATE"); }
+    if background { perms.extend(["FOREGROUND_SERVICE", "FOREGROUND_SERVICE_LOCATION", "WAKE_LOCK", "POST_NOTIFICATIONS"]); }
+    perms.sort_unstable();
+    perms.dedup();
+    let service = if background { "        <service android:name=\"app.spork.SbService\" android:exported=\"false\" android:foregroundServiceType=\"location\" />\n" } else { "" };
+    // una Activity recreada arrancaría otro programa: en segundo plano dura mucho y hay que evitarlo
+    let changes = if background { "orientation|screenSize|keyboardHidden|keyboard|smallestScreenSize|screenLayout|uiMode|density\" android:launchMode=\"singleTask" } else { "orientation|screenSize|keyboardHidden" };
     for p in perms { media.push_str(&format!("    <uses-permission android:name=\"android.permission.{}\" />\n", p)); }
     if uses("camera") { media.push_str("    <uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />\n"); }
-    w("app/src/main/AndroidManifest.xml", &format!("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <uses-permission android:name=\"android.permission.INTERNET\" />\n{}    <application android:label=\"{}\" android:allowBackup=\"false\"{} android:theme=\"{}\">\n        <activity android:name=\"app.spork.MainActivity\" android:exported=\"true\" android:configChanges=\"orientation|screenSize|keyboardHidden\">\n            <intent-filter>\n                <action android:name=\"android.intent.action.MAIN\" />\n                <category android:name=\"android.intent.category.LAUNCHER\" />\n            </intent-filter>\n        </activity>\n    </application>\n</manifest>\n", media, name.replace('&', "y").replace('<', ""),
+    w("app/src/main/AndroidManifest.xml", &format!("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <uses-permission android:name=\"android.permission.INTERNET\" />\n{}    <application android:label=\"{}\" android:allowBackup=\"false\"{} android:theme=\"{}\">\n        <activity android:name=\"app.spork.MainActivity\" android:exported=\"true\" android:configChanges=\"{}\">\n            <intent-filter>\n                <action android:name=\"android.intent.action.MAIN\" />\n                <category android:name=\"android.intent.category.LAUNCHER\" />\n            </intent-filter>\n{}        </activity>\n{}    </application>\n</manifest>\n", media, name.replace('&', "y").replace('<', ""),
         // con ui.web la página puede conectar con un servidor de la red local (`ws://`, `http://`), que va sin cifrar
         if spkui || kt_code.contains("sbui_ui_web(") { " android:usesCleartextTraffic=\"true\"" } else { "" },
-        if spkui { "@style/Theme.AppCompat.NoActionBar" } else { "@android:style/Theme.Material.Light.NoActionBar" }));
+        if spkui { "@style/Theme.AppCompat.NoActionBar" } else { "@android:style/Theme.Material.Light.NoActionBar" },
+        changes,
+        // tabletas con targetSdk 36: sin esto se ignora la orientación que pide la ventana (deja de valer en la 37)
+        if spkui { "            <property android:name=\"android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY\" android:value=\"true\" />\n" } else { "" },
+        service));
     let pack = |code: &str| if code.trim_start().starts_with("package ") { code.to_string() } else { format!("package app.spork\n\n{}", code) };
     w("app/src/main/kotlin/app/spork/Program.kt", &pack(kt_code));
     w("app/src/main/kotlin/app/spork/SbRuntime.kt", &pack(runtime));
+    w("app/src/main/kotlin/app/spork/SbDevice.kt", SB_DEVICE);
     w("app/src/main/kotlin/app/spork/MainActivity.kt", if ui_compose { ACTIVITY_COMPOSE } else if has_ui { ACTIVITY_WEB } else { AND_NOUI_ACTIVITY });
     if ui_compose { w("app/src/main/kotlin/app/spork/SbUi.kt", UI_COMPOSE); } else { let _ = std::fs::remove_file(dir.join("app/src/main/kotlin/app/spork/SbUi.kt")); }
     // piezas de spkui: el Kotlin de wry y la .so (se quitan si el programa ya no las usa)

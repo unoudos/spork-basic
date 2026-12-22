@@ -141,7 +141,7 @@ fn line_map(prog: &str, min: bool) -> String {
 
 /// funciones nativas con versión en `ts/runtime.js` (`nat_<módulo>_<nombre>`)
 /// natives que en la página son `async` (el programa las espera con `await`)
-const HTML_ASYNC: &[&str] = &["time.sleep", "net.get", "net.download", "net.ws_connect", "net.ws_send", "net.ws_recv", "net.ws_ready", "net.ws_open", "net.ws_close", "sql.open", "sql.close", "sql.run", "sql.exec", "sql.exec_with", "sql.last_id", "sql.query", "sql.query_with"];
+const HTML_ASYNC: &[&str] = &["time.sleep", "os.gps_start", "net.get", "net.download", "net.ws_connect", "net.ws_send", "net.ws_recv", "net.ws_ready", "net.ws_open", "net.ws_close", "sql.open", "sql.close", "sql.run", "sql.exec", "sql.exec_with", "sql.last_id", "sql.query", "sql.query_with"];
 
 const TS_NATIVES: &[&str] = &[
     "err.fail",
@@ -155,7 +155,7 @@ const TS_NATIVES: &[&str] = &[
     "text.is_float", "text.is_blank", "text.is_alpha", "text.is_digit", "text.left", "text.right", "text.strip_prefix",
     "text.strip_suffix", "text.replace_first", "text.fixed", "text.hex", "text.bin", "text.from_hex", "text.from_bin", "text.format",
     "text.base64", "text.from_base64", "net.encode",
-    "os.platform", "os.cwd", "os.env", "os.has_env", "os.set_env", "os.exit", "os.args", "os.chdir", "os.run", "os.output",
+    "os.gps_start", "os.gps_next", "os.gps_stop", "os.vibrate", "os.background", "os.platform", "os.cwd", "os.env", "os.has_env", "os.set_env", "os.exit", "os.args", "os.chdir", "os.run", "os.output",
     "time.millis", "time.now", "time.clock", "time.sleep", "time.local", "time.utc", "time.format", "time.format_utc", "time.make", "time.make_utc",
     "re.is_match", "re.pos", "re.find", "re.groups", "re.find_all", "re.replace", "re.replace_first", "re.split", "re.escape",
     "fs.read", "fs.read_bytes", "fs.write", "fs.append", "fs.exists", "fs.is_dir", "fs.size", "fs.remove", "fs.mkdir", "fs.lines",

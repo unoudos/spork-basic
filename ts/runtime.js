@@ -224,6 +224,27 @@ function sb_store(kind) {
 }
 let sb_local_s = null, sb_session_s = null;
 const sb_ls = () => sb_local_s || (sb_local_s = sb_store('local')), sb_ss = () => sb_session_s || (sb_session_s = sb_store('session'));
+// móvil en el navegador: ubicación y vibración de la propia página; no hay segundo plano con la pantalla apagada
+let sb_gps_id = null; const sb_gps_q = [];
+function nat_os_gps_start() {
+  if (typeof navigator === 'undefined' || !navigator.geolocation) return false;
+  if (sb_gps_id !== null) return true;
+  return new Promise(done => {
+    let first = true;
+    sb_gps_id = navigator.geolocation.watchPosition(p => {
+      const c = p.coords;
+      if (sb_gps_q.length >= 3600) sb_gps_q.shift();
+      sb_gps_q.push(JSON.stringify({ lat: c.latitude, lon: c.longitude, vel: c.speed ?? -1, precision: c.accuracy, hora: p.timestamp / 1000 }));
+      if (first) { first = false; done(true); }
+    }, e => {
+      if (first && e.code === 1) { first = false; nat_os_gps_stop(); done(false); }
+    }, { enableHighAccuracy: true });
+  });
+}
+const nat_os_gps_next = () => sb_gps_q.shift() ?? '';
+function nat_os_gps_stop() { if (sb_gps_id !== null) { navigator.geolocation.clearWatch(sb_gps_id); sb_gps_id = null; } sb_gps_q.length = 0; }
+const nat_os_vibrate = ms => { if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(Number(ms)); };
+const nat_os_background = () => false;
 const nat_local_storage_get = k => sb_ls().get(k) ?? '';
 const nat_local_storage_has = k => sb_ls().has(k);
 const nat_local_storage_set = (k, v) => { sb_ls().set(k, v); };

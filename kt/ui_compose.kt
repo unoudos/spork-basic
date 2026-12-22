@@ -136,7 +136,7 @@ private fun sb_no(what: String): Nothing = throw SbError("$what: todavía no est
 fun sbui_window(t: String, w: Long, h: Long) { SbUi.title = t; SbUi.winW = maxOf(w, 1L); SbUi.winH = maxOf(h, 1L); SbUi.sized = true }
 fun sbui_wait(ms: Long) {
     SbUi.commit()
-    while (SbUi.paused) Thread.sleep(100)   // app en segundo plano: el programa se detiene aquí
+    while (SbUi.paused && !SbOs.inBackground) Thread.sleep(100)   // app en segundo plano: el programa se detiene aquí
     Thread.sleep(maxOf(ms, 1L))
 }
 fun sbui_ui_theme(n: String) {

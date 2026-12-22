@@ -148,6 +148,7 @@ fun sb_run(body: () -> Unit) {
         catch (e: StackOverflowError) { sb_flush(); sb_errln("Error de ejecución: desbordamiento de pila"); code = 1 }
     }, "sb", 256L * 1024 * 1024)
     t.start(); t.join(); sb_flush()
+    nat_os_gps_stop(); if (SbOs.inBackground) nat_os_background(false)
     if (code != 0) System.exit(code)
 }
 
@@ -218,6 +219,20 @@ fun nat_os_env(n: String): String = sb_env[n] ?: System.getenv(n) ?: ""
 fun nat_os_has_env(n: String): Boolean = sb_env.containsKey(n) || System.getenv(n) != null
 fun nat_os_exit(c: Long): Nothing = sb_exit(c)
 val sb_args = ArrayList<String>()
+// móvil: lo rellena SbDevice.kt en Android; en el PC no hay GPS, vibración ni segundo plano
+object SbOs {
+    var gpsStart: (() -> Boolean)? = null
+    var gpsStop: (() -> Unit)? = null
+    var vibrate: ((Long) -> Unit)? = null
+    var background: ((Boolean) -> Boolean)? = null
+    @Volatile var inBackground = false
+    val points = java.util.concurrent.ConcurrentLinkedQueue<String>()
+}
+fun nat_os_gps_start(): Boolean = SbOs.gpsStart?.invoke() ?: false
+fun nat_os_gps_next(): String = SbOs.points.poll() ?: ""
+fun nat_os_gps_stop() { SbOs.gpsStop?.invoke() }
+fun nat_os_vibrate(ms: Long) { SbOs.vibrate?.invoke(ms) }
+fun nat_os_background(on: Boolean): Boolean = SbOs.background?.invoke(on) ?: false
 fun nat_os_args(): MutableList<String> = ArrayList(sb_args)
 
 fun nat_time_millis(): Long = System.currentTimeMillis()

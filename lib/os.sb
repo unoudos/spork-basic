@@ -18,4 +18,14 @@
 @native("os.run") fn run(string orden) -> int      // ejecuta una orden del sistema; devuelve su código de salida
 @native("os.output") fn output(string orden) -> string   // ejecuta y devuelve lo que escribe
 
+// Móvil. En el PC no hay GPS ni vibración: gps_start devuelve false y el resto no hace nada.
+//   os.background(true)                  // sigue con la pantalla apagada (Android)
+//   if os.gps_start() { let p = os.gps_next() }   // "" si no hay punto nuevo
+//   os.vibrate(500)                      // milisegundos
+@native("os.gps_start") fn gps_start() -> bool      // pide permiso; false si no hay o se deniega
+@native("os.gps_next") fn gps_next() -> string      // JSON {lat, lon, vel, precision, hora}; vel = -1 si no se sabe
+@native("os.gps_stop") fn gps_stop()
+@native("os.vibrate") fn vibrate(int ms)
+@native("os.background") fn background(bool activo) -> bool
+
 fn is_windows() -> bool { return platform() == "windows" }

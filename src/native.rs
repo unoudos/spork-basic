@@ -42,6 +42,11 @@ pub const NATIVES: &[(&str, &str, char)] = &[
     ("sql.last_id", "i", 'i'),
     ("sql.query", "is", 's'),
     ("sql.query_with", "isa", 's'),
+    ("os.gps_start", "", 'b'),
+    ("os.gps_next", "", 's'),
+    ("os.gps_stop", "", 'v'),
+    ("os.vibrate", "i", 'v'),
+    ("os.background", "b", 'b'),
     ("os.args", "", 'a'),
     ("os.env", "s", 's'),
     ("os.has_env", "s", 'b'),
@@ -416,6 +421,10 @@ fn call_os_time(name: &str, a: &[Value]) -> Option<Result<Value, String>> {
     use chrono::{Local, TimeZone, Utc};
     use Value::*;
     Some(Ok(match (name, a) {
+        // móvil: en el PC no hay GPS, vibración ni segundo plano
+        ("os.gps_start", []) | ("os.background", [_]) => Bool(false),
+        ("os.gps_next", []) => Str(Rc::new(String::new())),
+        ("os.gps_stop", []) | ("os.vibrate", [_]) => Unit,
         ("os.args", []) => strs(ARGS.lock().unwrap().clone()),
         ("os.env", [Str(n)]) => Str(Rc::new(std::env::var(n.as_str()).unwrap_or_default())),
         ("os.has_env", [Str(n)]) => Bool(std::env::var_os(n.as_str()).is_some()),

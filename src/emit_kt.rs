@@ -35,7 +35,7 @@ const KT_NATIVES: &[&str] = &[
     "text.index_of", "text.last_index_of", "text.lines", "text.words", "text.capitalize", "text.title", "text.is_int",
     "text.is_float", "text.is_blank", "text.is_alpha", "text.is_digit", "text.left", "text.right", "text.strip_prefix",
     "text.strip_suffix", "text.replace_first", "text.fixed", "text.hex", "text.bin", "text.from_hex", "text.from_bin", "text.format",
-    "os.platform", "os.cwd", "os.env", "os.has_env", "os.exit", "os.args",
+    "os.gps_start", "os.gps_next", "os.gps_stop", "os.vibrate", "os.background", "os.platform", "os.cwd", "os.env", "os.has_env", "os.exit", "os.args",
     "time.millis", "time.now", "time.clock", "time.sleep", "time.local", "time.utc", "time.format", "time.format_utc", "time.make", "time.make_utc",
     "re.is_match", "re.pos", "re.find", "re.groups", "re.find_all", "re.replace", "re.replace_first", "re.split", "re.escape",
     "json.parse", "json.encode", "json.pretty", "json.of", "json.kind", "json.len", "json.keys", "json.items", "json.has", "json.get", "json.to_str", "json.to_int", "json.to_float", "json.to_bool", "json.set", "json.push", "json.read", "json.write", "xml.parse", "xml.read", "xml.encode", "xml.pretty", "xml.write",
