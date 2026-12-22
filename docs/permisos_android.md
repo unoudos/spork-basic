@@ -9,6 +9,24 @@ Documento de diseño. La columna **Estado** indica qué existe hoy.
 El permiso se deduce de la llamada: si el programa usa `ui.camera`, `spk` añade el permiso
 de cámara. No hay que editar el manifiesto, que `spk` reescribe en cada generación.
 
+## Dónde comprobarlo
+
+Todo lo de este documento sobre `spk` sale del código. Si cambia el código, hay que cambiar esto.
+
+| Qué | Dónde mirarlo |
+|---|---|
+| Qué funciones tiene `os` y qué devuelven | `lib/os.sb` |
+| Qué funciones existen en Android | lista `KT_NATIVES` de `src/emit_kt.rs` |
+| Qué permiso añade cada llamada y `#@perm` | `src/main.rs`, función `android_run` |
+| Qué hace en Android el GPS, la vibración y el segundo plano | `kt/SbDevice.kt` |
+| Qué hace `os.gps_start` en el navegador | `ts/runtime.js` |
+
+Para ver los permisos de tu app, abre el manifiesto generado:
+`<nombre>_android/app/src/main/AndroidManifest.xml`.
+
+Qué permiso exige Android para cada cosa no sale del código de `spk`, sino de las reglas de Android:
+https://developer.android.com/guide/topics/permissions/overview
+
 ## Tabla de llamadas y permisos
 
 | Llamada | Permisos de Android | Pide al usuario | Estado |
@@ -16,9 +34,9 @@ de cámara. No hay que editar el manifiesto, que `spk` reescribe en cada generac
 | (todas las apps) | `INTERNET` | no | hecho |
 | `ui.camera` | `CAMERA` | sí | hecho |
 | `ui.mic` | `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS` | sí (micrófono) | hecho |
-| `os.gps_start` | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` | sí | hecho, sin probar en móvil |
-| `os.vibrate` | `VIBRATE` | no | hecho, sin probar en móvil |
-| `os.background` | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_LOCATION`, `WAKE_LOCK`, `POST_NOTIFICATIONS` | solo notificaciones (Android 13+) | hecho, sin probar en móvil |
+| `os.gps_start` | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` | sí | hecho; arranca en un móvil, falta confirmar que llegan posiciones |
+| `os.vibrate` | `VIBRATE` | no | hecho, probado en un móvil |
+| `os.background` | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_LOCATION`, `WAKE_LOCK`, `POST_NOTIFICATIONS` | solo notificaciones (Android 13+) | hecho; falta confirmar la prueba completa con la pantalla apagada |
 
 `os.background` necesita además declarar el `<service>` en el manifiesto, con
 `foregroundServiceType="location"`. Con ese tipo, está pensado para usarse junto al GPS:
@@ -27,7 +45,7 @@ Otros usos (audio, por ejemplo) necesitarán su propio tipo de servicio.
 
 ## Todas las llamadas de `spk` en Android
 
-Según `lib/` y la lista `KT_NATIVES` de `src/emit_kt.rs` (commit 86776b2).
+Según `lib/` y la lista `KT_NATIVES` de `src/emit_kt.rs` (diciembre de 2026).
 
 ### No necesitan permiso
 
@@ -62,27 +80,74 @@ No están en `KT_NATIVES`. Si se añaden, traen estos permisos.
 ### Red local, a partir de Android 17
 
 Las apps que apunten a la API 37 necesitarán `ACCESS_LOCAL_NETWORK`, con diálogo, para hablar
-con equipos de la wifi. `spk` apunta hoy a la 35, así que no afecta todavía. Cuando suba,
+con equipos de la wifi. `spk` apunta hoy a la 36, así que no afecta todavía. Cuando suba,
 tocará a `net.*`, `ui.web_serve` y al `fetch` de spkui contra direcciones locales.
 Fuente: https://developer.android.com/privacy-and-security/local-network-permission
 
-## Permisos que usa la página
+## `#@perm`: permisos que `spk` no puede adivinar
 
-Lo que hace el HTML o el JavaScript de la página (`navigator.geolocation`,
-`navigator.vibrate`, `getUserMedia`) no se ve en las llamadas del `.sb`.
-Se declara con una línea:
+**En resumen: si tu app solo usa funciones de `spk` (`os.gps_start`, `os.vibrate`, `ui.camera`...), no pongas nada.**
 
-    #@kt-and
-    #@perm gps vibrar
+### Qué problema resuelve
 
-| Nombre | Equivale a |
+Android solo deja usar el GPS, la cámara, el micrófono o la vibración si la app lo **declara**
+al construirse. `spk` lo declara solo, mirando qué funciones llama tu `.sb`.
+
+Pero si abres una página con `ui.web`, `spk` **no lee** el HTML ni el JavaScript de esa página.
+Si es la página la que usa el GPS o vibra, `spk` no se entera, no declara el permiso y Android
+se lo niega sin preguntar al usuario. `#@perm` sirve para avisarle.
+
+### Cuándo hace falta
+
+| Quién usa el GPS, la cámara... | ¿`#@perm`? |
 |---|---|
-| `gps` | ubicación (fina y aproximada) |
-| `camara` | `CAMERA` |
-| `micro` | `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS` |
-| `vibrar` | `VIBRATE` |
+| Tu `.sb` (`os.gps_start()`, `ui.camera()`...) | No, se deduce |
+| La página (`navigator.geolocation`, `getUserMedia`...) | **Sí** |
 
-También admite el nombre completo (`android.permission.…`).
+### Ejemplo
+
+```sb
+#@kt-and
+#@perm gps vibrar
+import ui
+
+ui.web("assets/mapa/index.html", "Mapa", 360, 640)
+
+while true {
+    ui.wait(100)
+}
+```
+
+Y en `assets/mapa/index.html`:
+
+```html
+<script>
+navigator.geolocation.getCurrentPosition(p => {
+  navigator.vibrate(300);
+  document.body.textContent = p.coords.latitude + ", " + p.coords.longitude;
+});
+</script>
+```
+
+Sin la línea `#@perm gps vibrar`, esa página no recibe la posición ni vibra.
+
+> El camino de la página (ubicación y vibración desde JavaScript) **no se ha probado todavía en un móvil**.
+
+### Qué se puede escribir
+
+| Nombre | La página puede usar | Permiso de Android |
+|---|---|---|
+| `gps` | `navigator.geolocation` | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` |
+| `camara` (o `cámara`) | `getUserMedia` con vídeo | `CAMERA` |
+| `micro` | `getUserMedia` con audio | `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS` |
+| `vibrar` | `navigator.vibrate` | `VIBRATE` |
+| `android.permission.NOMBRE` | según el permiso | ese mismo |
+
+- Varios nombres van en la misma línea, separados por espacios.
+- Solo afecta a `#@kt-and`; en los demás destinos es un comentario.
+- Un nombre desconocido produce un aviso al generar el proyecto.
+- **Declarar no es conceder:** el usuario sigue viendo el diálogo en ubicación, cámara y micrófono.
+- No activa el segundo plano: para eso está `os.background(true)` en el `.sb`.
 
 ## En ejecución
 
