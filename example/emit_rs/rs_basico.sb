@@ -1,0 +1,50 @@
+#@rs
+// Muestra del emisor de Rust (experimental). Genera el .rs con: spk rs example/emit_rs/rs_basico.sb
+// Con `#@rs` en la primera línea, además se compila y se ejecuta.
+struct Punto {
+    float x, float y
+    int toques = 0
+
+    func mueve(float dx, float dy) {
+        @x += dx
+        @y += dy
+        @toques += 1
+    }
+}
+
+var total = 0
+
+func apunta(int n) { total += n }
+
+func cuadrados(ref [int] lista, int n) {
+    for i in 0..n { lista = push(lista, i * i) }
+}
+
+func main() {
+    var p = Punto { x: 1.0, y: 2.0 }
+    p.mueve(0.5, -1.0)
+    print(p)
+
+    var v = [1, 2, 3]
+    cuadrados(v, len(v))
+    for n in v { apunta(n) }
+    print("lista: #{v} total: #{total}")
+
+    var s = "hola mundo"
+    print(upper(s), len(s), split(s, " "))
+
+    var edades = {"ana": 31}
+    edades["luis"] = 27
+    for nombre, e in edades { print(nombre, e) }
+
+    let doble = fn(int x) -> int { return x * 2 }
+    print(aplica(doble, 21))
+
+    try {
+        fail("algo va mal")
+    } catch e {
+        print("capturado: " + e)
+    }
+}
+
+func aplica(func(int) -> int f, int x) -> int { return f(x) }

@@ -53,6 +53,7 @@ No hace falta `main`: las instrucciones sueltas se ejecutan de arriba abajo. Tam
 | `spk check programa.sb` | Solo comprueba errores |
 | `spk interp programa.sb` | Ejecuta con el intérprete |
 | `spk kt programa.sb [-o x.kt] [--stdout]` | Genera Kotlin en la carpeta `programa_kt/` (tu programa y `SbRuntime.kt`); con `--stdout`, todo junto por la salida estándar |
+| `spk rs programa.sb [-o x.rs] [--stdout] [--build]` | Genera Rust (experimental) en la carpeta `programa_rs/`; con `--build` además compila y deja el ejecutable junto al `.sb` (ver §14) |
 | `spk ts` / `js programa.sb [-o salida]` | Genera TypeScript o JavaScript |
 | `spk html programa.sb [-o x.html] [--inline] [--stdout]` | Genera la página en la carpeta `programa_html/`; `--inline`, con el CSS y el JavaScript dentro del HTML; `--stdout`, por la salida estándar |
 | `spk html programa.sb --single --pwa` | Opciones de publicación opcionales: un solo archivo con los assets en base64, y PWA con `manifest` y `service worker` (ver §14) |
@@ -1386,7 +1387,10 @@ Kotlin, HTML, HTV y HTX escriben en su propia carpeta junto al `.sb` (`programa_
 | `#@ts`, `#@js` | TypeScript / JavaScript, ejecutado con Bun o Node |
 | `#@html`, `#@htv`, `#@htx` | página web (`inline`, `min`, `noopen`; y las opciones de publicación de abajo: `single`, `pwa`, `serve`) |
 | `#@wasm` | compila los bloques `rs{}` a WebAssembly (ver §15) |
+| `#@rs` | genera Rust, lo compila con `rustc` (o `cargo`) y lo ejecuta; `#@rs norun` solo compila (experimental) |
 | `#@spk3d` | guion para Spk3d |
+
+**Rust (`spk rs` / `#@rs`, experimental).** Traduce el programa a Rust. Sin dependencias sale un `.rs` que compila `rustc`; si usa `re`, hora local o `#@crate`, sale un proyecto de `cargo`. Admite tipos básicos, arrays, diccionarios, structs, `ref`, globales, funciones como valor y anónimas, `try/catch` y `fail`, `@memo`, `rs{}`, `json`, `xml`, `text`, `math`, `fs`, `os`, `time` y `random`. Los programas con ventana (ventana, dibujo, widgets, sonido, teclado y ratón) usan `rs/ui`, que es el mismo código de ventana de `spk` compilado como biblioteca: la primera vez tarda varios minutos (compila `spkui`), y el ejecutable se copia junto al `.sb`. No admite `ui.pixels`, `mix`, micrófono, GPS, `net`, `sql`, `storage`, `serial`, `audio`, `fs.write_png` ni bloques `c{}`, `js{}`, `kt{}` o `html{}`: da un error al generar. Algún mensaje de error de ejecución puede no coincidir con el de spk. Ejemplo: `example/emit_rs/rs_basico.sb`.
 
 No todo está disponible en todos los destinos:
 

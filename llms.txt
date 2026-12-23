@@ -184,7 +184,7 @@ Física 3D: `example/b3d/fisica3d.sb` con `b3d`: `inicia` (esperar a `listo()`),
 
 ## Destinos por directiva (primera línea)
 
-`#@kt`, `#@kt-and`, `#@ts`, `#@js`, `#@html`, `#@htv`, `#@htx`, `#@wasm`, `#@spk3d`. `#@kt compose` (PC) y `#@kt-and compose` (Android) pintan la ventana con Jetpack Compose (solo formularios, controles y dibujo básico). No todas las funciones existen en todos: mira la tabla del apartado 14 del manual.
+`#@kt`, `#@kt-and`, `#@ts`, `#@js`, `#@html`, `#@htv`, `#@htx`, `#@wasm`, `#@spk3d`, `#@rs` (experimental: genera Rust, compila y ejecuta; `spk rs` solo genera; con ventana vía rs/ui; sin ui.pixels, mix, micrófono, GPS, net, sql, storage, serial, audio ni bloques c/js/kt/html). `#@kt compose` (PC) y `#@kt-and compose` (Android) pintan la ventana con Jetpack Compose (solo formularios, controles y dibujo básico). No todas las funciones existen en todos: mira la tabla del apartado 14 del manual.
 
 Móvil (`import os`): `os.background(true)` sigue con la pantalla apagada (solo `#@kt-and`); `os.gps_start()` devuelve `false` si no hay GPS; `os.gps_next()` da `""` o JSON `{lat,lon,vel,precision,hora}`; `os.vibrate(ms)`. `spk` añade los permisos según las llamadas; lo que use la página se declara con `#@perm gps vibrar`.
 

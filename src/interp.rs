@@ -2140,6 +2140,15 @@ impl Vm {
             Ex::Call(id, args) => {
                 let p = self.p.clone();
                 let rf = &p.funcs[*id].refs;
+                // los `ref` sacan el valor de su sitio: los demás argumentos se calculan antes, o `f(v, len(v))`
+                // leería `v` ya vacío
+                let mut before: Vec<Value> = Vec::new();
+                if !rf.is_empty() {
+                    for (i, a) in args.iter().enumerate() {
+                        if !rf.contains(&i) { before.push(self.eval(a)?); }
+                    }
+                }
+                let mut before = before.into_iter();
                 for (i, a) in args.iter().enumerate() {
                     let v = match a {
                         // parámetro ref: el array pasa al llamado (sin copiarlo) y vuelve al terminar
@@ -2153,7 +2162,7 @@ impl Vm {
                             self.set_path(*s, path, &Ex::Const(Value::Unit))?;
                             v
                         }
-                        _ => self.eval(a)?,
+                        _ => match before.next() { Some(v) => v, None => self.eval(a)? },
                     };
                     self.stack.push(v);
                 }

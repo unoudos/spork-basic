@@ -313,6 +313,7 @@ pub fn reset() {
 
 /// Argumentos que el programa recibe tras el nombre del archivo (`os.args()`).
 pub fn set_args(a: Vec<String>) { *ARGS.lock().unwrap() = a; }
+pub fn args() -> Vec<String> { ARGS.lock().unwrap().clone() }
 
 /// Funciones que escriben o cambian el proceso fuera del programa: hay que vaciar antes la salida pendiente.
 pub fn needs_flush(idx: usize) -> bool { idx < NATIVES.len() && matches!(NATIVES[idx].0, "os.run" | "os.exit") }

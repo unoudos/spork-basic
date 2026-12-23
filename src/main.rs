@@ -18,6 +18,7 @@ mod storage;
 mod sql;
 mod web_opts;
 mod emit_kt;
+mod emit_rs;
 mod emit_ts;
 mod ring;
 #[cfg(not(target_arch = "wasm32"))]
@@ -268,6 +269,20 @@ fn execute(cmd: &str, file: &str) {
         }
         return;
     }
+    // `spk rs programa.sb` escribe el Rust en <nombre>_rs/ (`-o x.rs` elige el archivo, `--stdout` lo saca por
+    // pantalla). Con `#@rs` en la primera línea además se compila y se ejecuta (`#@rs norun`: solo compila).
+    let hdr_rs = if cmd == "run" { std::fs::read_to_string(file).ok().and_then(|c| c.lines().next().map(|l| l.split_whitespace().map(String::from).collect::<Vec<_>>())).filter(|w| w.first().is_some_and(|x| x == "#@rs")) } else { None };
+    if cmd == "rs" || hdr_rs.is_some() {
+        if std::fs::read_to_string(file).is_ok_and(|c| c.starts_with("#@spk3d")) { eprintln!("Los scripts de Spk3d necesitan la interfaz: no se traducen a Rust"); exit(1) }
+        let a: Vec<String> = std::env::args().collect();
+        let out = emit_rs::emit(&prog).unwrap_or_else(|e| { eprintln!("Error al generar Rust:\n{}", e); exit(1) });
+        if cmd == "rs" && a.iter().any(|x| x == "--stdout") { print!("{}", out.code); return; }
+        let explicit = if cmd == "rs" { a.iter().position(|x| x == "-o").and_then(|i| a.get(i + 1)) } else { None };
+        // `--build`: compila y deja el ejecutable junto al `.sb`, sin ejecutarlo (lo usa F9 de lite-editor)
+        let header = hdr_rs.or_else(|| a.iter().any(|x| x == "--build").then(|| vec!["#@rs".into(), "norun".into()]));
+        build_rs(file, out, explicit.map(std::path::PathBuf::from), header);
+        return;
+    }
     // `spk kt programa.sb` escribe <nombre>_kt/ (programa y SbRuntime.kt); `-o x.kt` elige el archivo; `--stdout` lo saca todo junto
     if cmd == "kt" {
         let a: Vec<String> = std::env::args().collect();
@@ -323,13 +338,19 @@ fn execute(cmd: &str, file: &str) {
         }
         w("settings.gradle.kts", &format!("rootProject.name = \"{}\"\n", nm));
         w("gradle.properties", "org.gradle.parallel=false\norg.gradle.workers.max=1\nkotlin.native.ignoreDisabledTargets=true\nkotlin.code.style=official\n");
-        w("build.gradle.kts", &format!("plugins {{ kotlin(\"multiplatform\") version \"2.2.20\" }}\nrepositories {{ mavenCentral() }}\nkotlin {{\n    compilerOptions {{\n        optIn.addAll(\"kotlinx.cinterop.ExperimentalForeignApi\", \"kotlin.time.ExperimentalTime\", \"kotlin.experimental.ExperimentalNativeApi\", \"kotlin.io.encoding.ExperimentalEncodingApi\", \"kotlin.concurrent.atomics.ExperimentalAtomicApi\")\n    }}\n    mingwX64 {{ binaries {{ executable(\"{n}\") {{ entryPoint = \"main\" }} }} }}\n    linuxX64 {{ binaries {{ executable(\"{n}\") {{ entryPoint = \"main\" }} }} }}\n}}\n", n = nm));
+        w("build.gradle.kts", &format!("plugins {{ kotlin(\"multiplatform\") version \"2.2.20\" }}\nrepositories {{ mavenCentral() }}\nkotlin {{\n    compilerOptions {{\n        optIn.addAll(\"kotlinx.cinterop.ExperimentalForeignApi\", \"kotlin.time.ExperimentalTime\", \"kotlin.experimental.ExperimentalNativeApi\", \"kotlin.io.encoding.ExperimentalEncodingApi\", \"kotlin.concurrent.atomics.ExperimentalAtomicApi\")\n    }}\n    mingwX64 {{ binaries {{ executable(\"{n}\") {{ entryPoint = \"main\"{sub} }} }} }}\n    linuxX64 {{ binaries {{ executable(\"{n}\") {{ entryPoint = \"main\" }} }} }}\n}}\n", n = nm, sub = if ui.is_empty() { "" } else { "; linkerOpts(\"-Wl,--subsystem,windows\")" }));
         let (tarea, exe) = if cfg!(windows) { ("linkReleaseExecutableMingwX64", format!("build/bin/mingwX64/releaseExecutable/{}.exe", nm)) } else { ("linkReleaseExecutableLinuxX64", format!("build/bin/linuxX64/releaseExecutable/{}.kexe", nm)) };
         println!("Proyecto Kotlin/Native en {}\n  compilar:  gradle {}", dir.display(), tarea);
         if hdr_native {
-            let gradle = if cfg!(windows) { "gradle.bat" } else { "gradle" };
-            let ok = std::process::Command::new(gradle).arg("-q").arg(tarea).current_dir(&dir).status().map(|s| s.success()).unwrap_or(false);
-            if !ok { eprintln!("No se pudo compilar con Gradle (¿está instalado y en el PATH?). El proyecto está en {}", dir.display()); exit(1); }
+            let Some(gradle) = find_gradle() else {
+                eprintln!("No encuentro `gradle` (ni en el PATH ni en GRADLE_HOME). PATH que ve spk:\n{}", std::env::var("PATH").unwrap_or_default());
+                exit(1);
+            };
+            match std::process::Command::new(&gradle).arg("-q").arg(tarea).current_dir(&dir).status() {
+                Ok(s) if s.success() => {}
+                Ok(s) => { eprintln!("Gradle ha fallado ({}), mira el error arriba. Proyecto en {}", s, dir.display()); exit(1); }
+                Err(e) => { eprintln!("No se pudo ejecutar {}: {}", gradle, e); exit(1); }
+            }
             let st = std::process::Command::new(dir.join(&exe)).current_dir(file_dir_of(file)).status();
             exit(st.map(|s| s.code().unwrap_or(0)).unwrap_or(1));
         }
@@ -414,6 +435,69 @@ fn serve_cli(args: &[String]) {
 }
 
 /// `<carpeta del .sb>/<nombre>_<destino>/<nombre>.<ext>`, creando la carpeta
+/// escribe el Rust (un `.rs`, o un proyecto de cargo si necesita dependencias) y, con `#@rs`, lo compila y ejecuta
+fn build_rs(file: &str, out: emit_rs::Output, explicit: Option<std::path::PathBuf>, header: Option<Vec<String>>) {
+    let write = |p: &std::path::Path, t: &str| std::fs::write(p, t).unwrap_or_else(|e| { eprintln!("No puedo escribir {}: {}", p.display(), e); exit(1) });
+    let cargo = !out.deps.is_empty();
+    let src = explicit.unwrap_or_else(|| {
+        let f = target_file(file, "rs", "rs");
+        if !cargo { return f; }
+        let dir = f.parent().unwrap().join("src");
+        std::fs::create_dir_all(&dir).unwrap_or_else(|e| { eprintln!("No puedo crear {}: {}", dir.display(), e); exit(1) });
+        dir.join("main.rs")
+    });
+    let source = std::fs::canonicalize(file).map(|p| p.to_string_lossy().trim_start_matches(r"\\?\").to_string()).unwrap_or_else(|_| file.to_string());
+    write(&src, &out.code.replace("__SB_SOURCE__", &format!("{:?}", source)));
+    let manifest = src.parent().and_then(|d| d.parent()).map(|d| d.join("Cargo.toml"));
+    // con ventana, todos los programas comparten `target/rs_apps` para compilar `spkui` una sola vez
+    let name: String = std::path::Path::new(file).file_stem().map(|s| s.to_string_lossy().chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' }).collect()).unwrap_or_default();
+    let name = format!("sb_{}", name);
+    let shared = out.ui.then(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target").join("rs_apps"));
+    if cargo {
+        // mismas versiones que las de spk
+        if let (true, Some(dir)) = (out.ui, manifest.as_ref().and_then(|m| m.parent())) {
+            let lock = dir.join("Cargo.lock");
+            if !lock.exists() { let _ = std::fs::copy(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.lock"), lock); }
+        }
+        let toml = format!("[package]\nname = \"{}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\n{}\n\n[profile.release]\noverflow-checks = true\n\n[workspace]\n", name, out.deps.join("\n"));
+        match &manifest { Some(m) if src.ends_with("src/main.rs") => write(m, &toml), _ => eprintln!("Aviso: necesita estas dependencias de cargo:\n{}", out.deps.join("\n")) }
+    }
+    let Some(header) = header else { println!("Rust generado en {}", src.display()); return; };
+    let mut c;
+    let exe;
+    if cargo {
+        c = std::process::Command::new("cargo");
+        c.args(["build", "--release", "--manifest-path"]).arg(manifest.as_ref().unwrap());
+        let target = match &shared {
+            Some(t) => { c.env("CARGO_TARGET_DIR", t); t.clone() }
+            None => manifest.as_ref().unwrap().with_file_name("target"),
+        };
+        exe = target.join("release").join(format!("{}{}", name, std::env::consts::EXE_SUFFIX));
+    } else {
+        exe = src.with_extension(std::env::consts::EXE_EXTENSION);
+        c = std::process::Command::new("rustc");
+        c.args(["--edition", "2021", "-O", "-C", "overflow-checks=on", "-o"]).arg(&exe).arg(&src);
+    }
+    eprintln!("Compilando el Rust{}...", if cargo { " con cargo (la primera vez puede tardar varios minutos)" } else { "" });
+    match c.status() {
+        Ok(s) if s.success() => {}
+        Ok(_) => { eprintln!("No se ha podido compilar {}", src.display()); exit(1) }
+        Err(e) => { eprintln!("No encuentro rustc/cargo ({}). El código está en {}", e, src.display()); exit(1) }
+    }
+    // el ejecutable se deja junto al `.sb`
+    let beside = std::path::Path::new(file).with_extension(std::env::consts::EXE_EXTENSION);
+    let exe = match if beside == std::path::Path::new(file) { Ok(0) } else { std::fs::copy(&exe, &beside) } {
+        Ok(n) if n > 0 => beside,
+        Ok(_) => exe,
+        Err(e) => { eprintln!("Aviso: no puedo dejar el ejecutable en {} ({}); ¿está abierto?", beside.display(), e); exe }
+    };
+    eprintln!("Ejecutable: {}", exe.display());
+    if header.iter().any(|w| w == "norun") { return; }
+    let exe = std::fs::canonicalize(&exe).unwrap_or(exe);
+    let status = std::process::Command::new(&exe).args(native::args()).status();
+    match status { Ok(s) => exit(s.code().unwrap_or(1)), Err(e) => { eprintln!("No puedo ejecutar {}: {}", exe.display(), e); exit(1) } }
+}
+
 fn target_file(file: &str, target: &str, ext: &str) -> std::path::PathBuf {
     let src = std::path::Path::new(file);
     let name = src.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "programa".into());
@@ -843,7 +927,7 @@ fn main() {
             eprintln!("Uso: spk [run|check|interp] archivo.sb [argumentos...]");
             exit(2)
         }
-        [c, f, rest @ ..] if matches!(c.as_str(), "run" | "check" | "interp" | "kt" | "ktn" | "cs" | "ts" | "js" | "html") => (c.clone(), f.clone(), rest.to_vec()),
+        [c, f, rest @ ..] if matches!(c.as_str(), "run" | "check" | "interp" | "rs" | "kt" | "ktn" | "cs" | "ts" | "js" | "html") => (c.clone(), f.clone(), rest.to_vec()),
         [f, rest @ ..] => ("run".to_string(), f.clone(), rest.to_vec()),
     };
     // .wsk sin página (solo un `.sb` + `assets/`): se extrae y se ejecuta el programa como `spk run programa.sb`

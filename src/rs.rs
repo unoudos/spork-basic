@@ -62,6 +62,11 @@ pub fn add_cflags(f: &str) {
     for w in f.split_whitespace() { if !g.cflags.iter().any(|b| b == w) { g.cflags.push(w.to_string()); g.built = false; } }
 }
 
+/// para el emisor de Rust: (grupo, bloques `rs{}`, dependencias `#@crate`, ¿tiene bloques `c{}`?)
+pub fn sources() -> Vec<(String, Vec<String>, Vec<String>, bool)> {
+    ST.lock().unwrap().groups.iter().map(|g| (g.name.clone(), g.blocks.clone(), g.crates.clone(), !g.cblocks.is_empty())).collect()
+}
+
 pub fn has_group(name: &str) -> bool { ST.lock().unwrap().groups.iter().any(|g| g.name == name && (!g.blocks.is_empty() || !g.cblocks.is_empty())) }
 
 fn ensure(s: &mut State, gi: usize) {
