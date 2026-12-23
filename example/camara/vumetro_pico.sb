@@ -1,3 +1,4 @@
+#@kt-and
 import ui
 
 ui.window("Vúmetro", 640, 560)

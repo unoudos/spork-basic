@@ -1,0 +1,21 @@
+// fs.write_bytes(ruta, [int]) y fs.write_png(ruta, ancho, alto, [int] rgb): escriben bytes, no solo texto
+import fs
+
+fn main() {
+    fs.write_bytes("escribir_bytes_tmp.bin", [72, 111, 108, 97, 0, 255, 300, -5])   // 300 y -5 se recortan a 255 y 0
+    print(fs.read_bytes("escribir_bytes_tmp.bin", 0, 20))
+    print(fs.size("escribir_bytes_tmp.bin"))
+    fs.write_bytes("escribir_bytes_tmp.bin", [])                                     // vacío: crea un archivo de 0 bytes
+    print(fs.size("escribir_bytes_tmp.bin"))
+    fs.remove("escribir_bytes_tmp.bin")
+
+    fs.write_png("escribir_bytes_tmp.png", 2, 2, [255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255])
+    print(fs.size("escribir_bytes_tmp.png"))
+    print(fs.read_bytes("escribir_bytes_tmp.png", 0, 33))                            // firma PNG + IHDR
+    print(fs.read_bytes("escribir_bytes_tmp.png", 33, 100))                          // IDAT + IEND (incluye los CRC)
+    fs.remove("escribir_bytes_tmp.png")
+
+    var bad = false
+    try { fs.write_png("escribir_bytes_tmp.png", 2, 2, [1, 2, 3]) } catch e { bad = true }
+    print("tamaño que no cuadra da error:", bad)
+}

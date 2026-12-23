@@ -1,4 +1,3 @@
-#@html min
 fn clamp(int v, int lo, int hi) -> int {
     if v < lo { return lo }
     if v > hi { return hi }
@@ -63,11 +62,11 @@ fn main() {
             bdy = 2
         }
 
-        draw_clear("black")
-        draw_text(330, 35, "P1: " + str(p1) + "    P2: " + str(p2), "white")
-        draw_rect(10, py, 10, 60, "white")
-        draw_rect(780, ay, 10, 60, "white")
-        draw_circle(bx, by, 8, "white")
+        draw_clear("white")
+        draw_text(330, 35, "P1: " + str(p1) + "    P2: " + str(p2), "black")
+        draw_rect(10, py, 10, 60, "black")
+        draw_rect(780, ay, 10, 60, "black")
+        draw_circle(bx, by, 8, "black")
         wait(16)
     }
 }

@@ -1,4 +1,4 @@
-#@htv
+#@rs
 // Semillas (phyllotaxis) animadas: 9 líneas de Python con numpy, aquí en spk.
 // Cada semilla es un anillo pequeño; t = tiempo, k = la "patada" que respira.
 

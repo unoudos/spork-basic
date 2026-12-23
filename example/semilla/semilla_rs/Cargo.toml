@@ -1,0 +1,12 @@
+[package]
+name = "sb_semilla"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+spk_ui = { path = 'C:/00/spork-basic/rs/ui' }
+
+[profile.release]
+overflow-checks = true
+
+[workspace]

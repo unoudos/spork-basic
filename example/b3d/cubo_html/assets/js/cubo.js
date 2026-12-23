@@ -40,7 +40,9 @@ const nat_text_from_base64 = s => { const t = s.trim(), q = t.replace(/=+$/, '')
 const nat_time_millis = () => BigInt(Date.now()), nat_time_now = () => Date.now() / 1000;
 function nat_time_sleep(s) { sb_flush(); const end = Date.now() + Number(s) * 1000; if (typeof SharedArrayBuffer !== 'undefined' && !SB_WEB) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.max(0, end - Date.now())); } else while (Date.now() < end); }
 function ui_wait(ms) { nat_time_sleep(Number(ms) / 1000); }
+const SB_FILES = new Map();   // ruta -> URL en memoria de lo descargado con net.download
 function sb_asset(u) {
+  if (typeof u === 'string') { const f = SB_FILES.get(u) || SB_FILES.get('assets/' + u); if (f) return f; }
   const A = typeof SB_ASSETS === 'object' ? SB_ASSETS : null;
   if (!A || typeof u !== 'string') return u;
   if (A[u]) return A[u];
@@ -67,6 +69,7 @@ const sbui = (() => {
   let ctx = cv.getContext('2d'), svg = null;   // svg: modo vectorial (`window(..., svg)`)
   // tamaño que ve el programa; el lienzo puede tener S.res veces más píxeles para que al agrandar no se vea borroso
   const LW = () => S.fixed ? S.fixed.w : cv.width, LH = () => S.fixed ? S.fixed.h : cv.height;
+  const PIX = new Map();   // ui.pixels: un lienzo aparte por id
   let ops = null, replay = () => false;   // dibujos desde el último ui.clear, para repetirlos al cambiar de resolución
   const sharp = k => {
     if (svg) return;
@@ -94,6 +97,16 @@ const sbui = (() => {
     placeLayer(); sharp(k); };
   // con `center` los controles se desplazan en bloque junto con lo dibujado
   // el color de ui.clear cubre también lo que sobra alrededor de la ventana
+  // tema de los controles según el color de fondo (ui.clear): fondo claro → tema claro, oscuro → oscuro; no pisa un ui.theme("light"/"dark") explícito
+  const autoTheme = c => {
+    if (S.themeSet || S.lastClear === c) return; S.lastClear = c;
+    try {
+      const t = document.createElement('canvas').getContext('2d'); t.fillStyle = '#000'; t.fillStyle = c; const v = t.fillStyle;
+      let r, g, b; if (v[0] === '#') { r = parseInt(v.slice(1, 3), 16); g = parseInt(v.slice(3, 5), 16); b = parseInt(v.slice(5, 7), 16); } else { const m = v.match(/[\d.]+/g); if (!m) return; r = +m[0]; g = +m[1]; b = +m[2]; }
+      const name = (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? 'light' : 'dark';
+      for (const e of [document.documentElement, document.body]) { e.classList.remove('sz-dark', 'sz-light'); e.classList.add('sz-' + name); e.setAttribute('data-theme', name); }
+    } catch (e) {}
+  };
   const margins = c => { S.bg = c; for (const e of [document.documentElement, document.body]) e.style.setProperty('background', c, 'important'); };
   const placeLayer = () => { const k = S.fixed ? S.k || 1 : 1; layer.style.transform = (k !== 1 ? 'scale(' + k + ') ' : '') + (S.cx || S.cy ? 'translate(' + S.cx + 'px,' + S.cy + 'px)' : ''); };
   // con ui.row/col/grid manda el diseño automático: la página ocupa la ventana en vez de tener tamaño fijo
@@ -129,8 +142,21 @@ const sbui = (() => {
     window(t, w, h) { document.title = t; w = Number(w); h = Number(h); if (w > 0 && h > 0 && !fluid()) { S.fixed = { w, h }; cv.width = w; cv.height = h; S.res = 1; ops = []; lfont = ''; if (svg) { svg.setAttribute('width', w); svg.setAttribute('height', h); } center(); } },
     wait: ms => new Promise(r => setTimeout(r, Math.max(0, Number(ms)))),
     // con ventana de tamaño fijo, el color de ui.clear cubre también lo que sobre alrededor
-    clear(c) { ST = null; ctx.fillStyle = c; ctx.fillRect(0, 0, LW(), LH()); if (S.fixed && S.bg !== c) margins(c); },
+    clear(c) { ST = null; autoTheme(c); ctx.fillStyle = c; ctx.fillRect(0, 0, LW(), LH()); if (S.fixed && S.bg !== c) margins(c); },
     rect(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(Number(x), Number(y), Number(w), Number(h)); },
+    // buffer de píxeles (ui.pixels): se escribe por filas (RGB en base64) y se dibuja ampliado k veces, sin suavizar
+    pixels(id, x, y, w, h, k, row, b64) {
+      id = Number(id); w = Number(w); h = Number(h);
+      let b = PIX.get(id);
+      if (!b || b.w !== w || b.h !== h) { const c = document.createElement('canvas'); c.width = w; c.height = h; b = { c, g: c.getContext('2d'), w, h }; PIX.set(id, b); }
+      b.x = Number(x); b.y = Number(y); b.k = Math.max(1, Number(k) || 1);
+      if (b64) {
+        const t = atob(b64), n = Math.floor(t.length / (3 * w));
+        if (n > 0) { const im = b.g.createImageData(w, n); for (let i = 0, j = 0; i < w * n; i++) { im.data[j++] = t.charCodeAt(i * 3); im.data[j++] = t.charCodeAt(i * 3 + 1); im.data[j++] = t.charCodeAt(i * 3 + 2); im.data[j++] = 255; } b.g.putImageData(im, 0, Number(row)); }
+      }
+      api.pixdraw(id);
+    },
+    pixdraw(id) { const b = PIX.get(Number(id)); if (!b) return; const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false; ctx.drawImage(b.c, b.x, b.y, b.w * b.k, b.h * b.k); ctx.imageSmoothingEnabled = sm; },
     circle(x, y, r, c) { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(Number(x), Number(y), Number(r), 0, 6.2832); ctx.fill(); },
     line(x1, y1, x2, y2, c) { ctx.strokeStyle = c; ctx.beginPath(); ctx.moveTo(Number(x1), Number(y1)); ctx.lineTo(Number(x2), Number(y2)); ctx.stroke(); },
     // figura con estilo (módulos draw y ui): 0 = rectángulo, 1 = elipse (centro, ancho, alto), 2 = línea; "" = sin relleno / sin borde
@@ -158,16 +184,19 @@ const sbui = (() => {
   };
   // se apunta cada dibujo; ui.clear empieza la lista de nuevo (con la fuente que haya puesta)
   const raw = {};
-  for (const n of ['clear', 'rect', 'circle', 'line', 'shape', 'text', 'textCenter', 'font', 'stack', 'stackText', 'stackImage', 'stackSpace', 'stackUi', 'stackEnd', 'sprite', 'spriteEx', 'image']) {
+  for (const n of ['clear', 'rect', 'circle', 'line', 'shape', 'text', 'textCenter', 'font', 'stack', 'stackText', 'stackImage', 'stackSpace', 'stackUi', 'stackEnd', 'sprite', 'spriteEx', 'image', 'pixdraw']) {
     const f = raw[n] = api[n];
     api[n] = (...a) => {
       if (S.cmode) {   // con `center` solo se apunta; se pinta todo junto, ya centrado, en el siguiente fotograma
-        if (n === 'clear') { S.bg2 = a[0]; ops = [['font', [family]]]; if (S.fixed && S.bg !== a[0]) margins(a[0]); }
-        else { if (n === 'font') f(...a); ops.push([n, a]); if (ops.length > 5000) ops.shift(); }
+        if (n === 'clear') { S.bg2 = a[0]; autoTheme(a[0]); ops = [['font', [family]]]; if (S.fixed && S.bg !== a[0]) margins(a[0]); }
+        else { if (n === 'font') f(...a); if (n === 'pixdraw') { const i = ops.findIndex(o => o[0] === 'pixdraw' && o[1][0] === a[0]); if (i >= 0) ops.splice(i, 1); } ops.push([n, a]); if (ops.length > 5000) ops.shift(); }
         S.dirty = true; return;
       }
       if (n === 'clear') ops = svg ? null : [['font', [family]]];
-      if (ops) { if (ops.length < 5000) ops.push([n, a]); else ops = null; }   // sin ui.clear no se guarda sin límite
+      if (ops) {
+        if (n === 'pixdraw') { const i = ops.findIndex(o => o[0] === 'pixdraw' && o[1][0] === a[0]); if (i >= 0) ops.splice(i, 1); }
+        if (ops.length < 5000) ops.push([n, a]); else ops = null;
+      }   // sin ui.clear no se guarda sin límite
       return f(...a);
     };
   }

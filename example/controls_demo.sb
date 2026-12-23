@@ -27,8 +27,7 @@ Controles renderizados con spork.min.css.\n")
             if len(nombre) == 0 {
                 nombre = "Mundo"
             }
-            var string msg = "Hola " + nombre + " (clic #" + str(clicks) + ")
-"
+            var string msg = "Hola " + nombre + " (clic #" + str(clicks) + ")"
             var string previo = ui_get_text(area)
             ui_set_text(area, previo + msg)
         }

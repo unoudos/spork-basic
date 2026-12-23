@@ -1,0 +1,802 @@
+// Astro Storm — shoot'em up vertical en spork-basic
+// Arrastra el dedo (o el ratón) para mover la nave; dispara sola. También las flechas.
+//   spk astrostorm.sb          ventana normal
+//   spk html astrostorm.sb     página web (móvil)
+import ui
+import game
+import text as t
+
+let S = 2                  // cada "píxel" del juego mide 2 píxeles de ventana
+let W = 224
+let H = 384
+let TOP = 22
+let BOT = H - 26
+let SPD = 0.7
+
+let K_DRON = 0
+let K_BUZO = 1
+let K_OLA = 2
+let K_TORRE = 3
+let K_CAJA = 4
+let K_JEFE = 5
+
+struct Ent {
+    int kind
+    float x
+    float y
+    float vx
+    float vy
+    int w
+    int h
+    int hp
+    int sc
+    int age
+    int delay
+    int fl
+    int cd
+    float x0
+    float amp
+    float ph
+    int grp
+    bool dead
+    bool dying
+}
+struct Bala { float x, float y, float vx, float vy, bool dead }
+struct Cap { int tipo, float x, float y, float ph, bool dead }
+struct Chispa { float x, float y, float vx, float vy, int vida, int max }
+struct Placa { float x, float y, int w, int h, bool dead }
+
+// ---------- utilidades de dibujo ----------
+fn rc(int x, int y, int w, int h, string c) { ui.rect(x * S, y * S, w * S, h * S, c) }
+fn tx(int x, int y, string s, int tam, string c) { ui.text_size(x * S, y * S, s, tam * S, c) }
+fn txc(int y, string s, int tam, string c) { ui.text_center(y * S, s, tam * S, c) }
+fn limita(float v, float lo, float hi) -> float {
+    if v < lo { return lo }
+    if v > hi { return hi }
+    return v
+}
+fn rnd(float a, float b) -> float { return a + float(random(10000)) / 10000.0 * (b - a) }
+fn ri(int a, int b) -> int { return a + random(b - a + 1) }
+fn modulo(int a, int n) -> int { return ((a % n) + n) % n }
+
+// ---------- sprites: mitad izquierda, se espeja y se guarda como tiras [x, y, largo, color] ----------
+let PAL = ["#f4f4ff", "#aab4c8", "#5d6a8a", "#3f74ff", "#1b2f9c", "#46e6ff", "#ff4040",
+           "#962020", "#ff9a2a", "#ffe14a", "#58e878", "#208040", "#c060ff", "#602a9a"]
+let CLAVES = "wgGbBcrRoykKpP"
+
+fn compila([string] filas) -> [int] {
+    var [int] r = []
+    var hw = 0
+    for f in filas { if len(f) > hw { hw = len(f) } }
+    var y = 0
+    for f in filas {
+        let mitad = repeat(".", hw - len(f)) + f
+        var fila = mitad
+        var i = hw - 2
+        while i >= 0 { fila = fila + substr(mitad, i, 1)  i -= 1 }
+        let n = len(fila)
+        var x = 0
+        while x < n {
+            let c = substr(fila, x, 1)
+            if c == "." { x += 1  continue }
+            var j = x
+            while j < n && substr(fila, j, 1) == c { j += 1 }
+            push(r, x)  push(r, y)  push(r, j - x)  push(r, find(CLAVES, c))
+            x = j
+        }
+        y += 1
+    }
+    return r
+}
+
+let S_NAVE = compila([".......y", ".......w", "......wg", "......wg", ".....wgc", ".....wgc", "....bwgg",
+    "...bbwgg", "..bbbwgG", ".bbBbwgG", ".bBBbbgG", "bBB.bbgG", "bB..bBBG", "r...bB.G"])
+let S_DRON = compila(["....kk", "..kkKK", ".kKKww", "kKKKwr", "kKKKKK", ".KK.KK", "..K..K"])
+let S_BUZO = compila(["rR...", "rrR.R", ".rrRr", ".rwwr", "..rwr", "..rrr", "...rr", "....r"])
+let S_OLA = compila([".....c", "...bbc", "..bBBb", ".bBcwb", "bBBBcb", "bB.BBB", "b..B.."])
+let S_JEFE = compila(["..........gggG", "........ggGGGG", "......ggGGppPP", "....ggGGppPPrr", "..ggGGppPPrrRc",
+    "ggGGppPPrrRRcw", "gGGppPPrrRRccw", "GGppPPrrRRRcww", "GppPPrrRRRccwc", "ppPPrrRR..RRcw",
+    "pPP.rrR.....Rc", "P...rR......RR"])
+
+// dibuja un sprite centrado en (cx, cy); flash = true lo pinta de blanco (golpe)
+fn sprite([int] s, int w, int h, int cx, int cy, int esc, bool flash) {
+    let x0 = cx - w * esc / 2
+    let y0 = cy - h * esc / 2
+    var i = 0
+    while i < len(s) {
+        var col = "white"
+        if !flash { col = PAL[s[i + 3]] }
+        rc(x0 + s[i] * esc, y0 + s[i + 1] * esc, s[i + 2] * esc, esc, col)
+        i += 4
+    }
+}
+
+// ---------- estado del juego ----------
+var estado = "titulo"      // titulo | juego | fin
+var puntos = 0
+var record = 0
+var vidas = 3
+var creditos = 3
+var vuelta = 0
+var T = 0
+var scroll = 0.0
+var extra = 30000
+var cuenta = 9
+var cuentaT = 0
+var jefe_t = 0
+var aviso = 0
+var sig_aire = 90
+var sig_suelo = 30
+var jefe_vivo = false
+var jefe_max = 1
+var sonido = true
+
+var px = 112.0
+var py = 320.0
+var tx_ = 112.0
+var ty_ = 320.0
+var vivo = true
+var nivel = 1
+var enfria = 0
+var inmune = 0
+var escudo = 0
+var renace = 0
+var energia = 0.0
+
+var arrastre = false
+var ax = 0
+var ay = 0
+var sx = 0.0
+var sy = 0.0
+var toque = false          // true solo en el fotograma en que empieza la pulsación
+
+var [Ent] E = []
+var [Bala] PB = []
+var [Bala] EB = []
+var [Cap] PU = []
+var [Chispa] FX = []
+var [Placa] PL = []
+var [int] grp_vivos = []
+var [int] grp_roto = []
+var [float] est_x = []
+var [float] est_y = []
+var [float] est_v = []
+let COOL = [0, 9, 9, 8, 7]
+let FCOL = ["#ffffff", "#ffe14a", "#ff9a2a", "#ff4040", "#802020"]
+
+for i in 0..70 {
+    push(est_x, rnd(0.0, float(W)))
+    push(est_y, rnd(float(TOP), float(BOT)))
+    push(est_v, rnd(0.12, 0.5))
+}
+
+fn nueva(int kind, float x, float y, int w, int h, int hp, int sc) -> Ent {
+    return Ent { kind: kind, x: x, y: y, vx: 0.0, vy: 0.0, w: w, h: h, hp: hp, sc: sc, age: 0, delay: 0, fl: 0, cd: 0, x0: x, amp: 0.0, ph: 0.0, grp: -1, dead: false, dying: false }
+}
+
+fn reinicia(bool todo) {
+    E = []  PB = []  EB = []  PU = []  FX = []  PL = []
+    grp_vivos = []  grp_roto = []
+    jefe_vivo = false  jefe_t = 0  aviso = 0  sig_aire = 90  sig_suelo = 20
+    if todo { puntos = 0  vidas = 3  vuelta = 0  creditos = 3  extra = 30000 }
+    px = 112.0  py = float(BOT - 40)  tx_ = px  ty_ = py
+    vivo = true  nivel = 1  inmune = 120  escudo = 0  energia = 0.0  enfria = 0  renace = 0
+}
+
+fn suma(int n) {
+    puntos += n
+    if puntos > record { record = puntos }
+    while puntos >= extra { vidas += 1  extra += 70000 }
+}
+
+fn sube_energia(float n) {
+    if escudo > 0 || !vivo { return }
+    energia += n
+    if energia >= 20.0 { energia = 0.0  escudo = 480 }
+}
+
+fn explota(float x, float y, int tam) {
+    var n = 8
+    var vel = 1.2
+    if tam == 2 { n = 16  vel = 2.0 }
+    if tam == 3 { n = 36  vel = 3.0 }
+    for i in 0..n {
+        let a = rnd(0.0, 6.283)
+        let v = rnd(0.2, 1.0) * vel
+        let vida = ri(14, 30) + tam * 4
+        push(FX, Chispa { x: x, y: y, vx: cos(a) * v, vy: sin(a) * v, vida: vida, max: vida })
+    }
+}
+
+fn bala_enem(float x, float y, float ang, float v) {
+    if len(EB) < 160 {
+        push(EB, Bala { x: x, y: y, vx: cos(ang) * v, vy: sin(ang) * v, dead: false })
+    }
+}
+fn apunta(float x, float y, float v) { bala_enem(x, y, atan2(py - y, px - x), v) }
+
+fn tiro(float dx, float vx) {
+    push(PB, Bala { x: px + dx, y: py - 8.0, vx: vx, vy: -6.2, dead: false })
+}
+fn dispara() {
+    if nivel == 1 { tiro(0.0, 0.0) } else if nivel == 2 { tiro(-3.0, 0.0)  tiro(3.0, 0.0) } else if nivel == 3 { tiro(0.0, 0.0)  tiro(-5.0, -0.7)  tiro(5.0, 0.7) } else { tiro(-3.0, 0.0)  tiro(3.0, 0.0)  tiro(-7.0, -1.0)  tiro(7.0, 1.0)  tiro(-10.0, -2.0)  tiro(10.0, 2.0) }
+}
+
+fn muere() {
+    vivo = false
+    explota(px, py, 3)
+    if sonido { ui.tone(110, 150) }
+    EB = []
+    vidas -= 1
+    if nivel > 1 { nivel -= 1 }
+    escudo = 0  energia = 0.0  renace = 100
+    if vidas < 0 { estado = "fin"  cuenta = 9  cuentaT = 0 }
+}
+
+// ---------- generadores ----------
+fn plaza() {
+    let w = ri(70, 120)
+    let h = ri(80, 150)
+    let x = ri(-10, W - w + 10)
+    let y = TOP - h
+    push(PL, Placa { x: float(x), y: float(y), w: w, h: h, dead: false })
+    var hay_caja = false
+    for i in 0..ri(1, 3) {
+        let ex = float(x + ri(14, w - 14))
+        let ey = float(y + ri(14, h - 14))
+        if !hay_caja && random(100) < 40 {
+            hay_caja = true
+            push(E, nueva(K_CAJA, ex, ey, 16, 16, 4, 200))
+        } else {
+            var e = nueva(K_TORRE, ex, ey, 12, 12, 3, 300)
+            e.cd = ri(60, 140)
+            push(E, e)
+        }
+    }
+}
+
+fn formacion() {
+    let x0 = float(ri(60, W - 60))
+    let amp = float(ri(20, 50))
+    let ph = rnd(0.0, 6.28)
+    let g = len(grp_vivos)
+    push(grp_vivos, 5)
+    push(grp_roto, 0)
+    for i in 0..5 {
+        var e = nueva(K_OLA, x0, float(TOP - 10), 11, 7, 1, 200)
+        e.amp = amp  e.ph = ph  e.delay = i * 12  e.grp = g
+        e.vy = 1.4 + float(vuelta) * 0.1
+        e.cd = ri(40, 120)
+        push(E, e)
+    }
+}
+
+fn drones() {
+    let sx0 = ri(24, W - 24 - 90)
+    let ph = rnd(0.0, 3.0)
+    for i in 0..4 {
+        var e = nueva(K_DRON, float(sx0 + i * 30), float(TOP - 10 - i * 14), 11, 7, 1, 100)
+        e.amp = 14.0  e.ph = ph + float(i) * 0.8
+        e.vy = 1.0 + float(vuelta) * 0.08
+        e.cd = ri(30, 90)
+        push(E, e)
+    }
+}
+
+fn buzos() {
+    for i in 0..ri(2, 3) {
+        var e = nueva(K_BUZO, float(ri(24, W - 24)), float(TOP - 10 - i * 24), 9, 8, 1, 150)
+        e.vy = 1.3
+        push(E, e)
+    }
+}
+
+fn jefe() {
+    var e = nueva(K_JEFE, 112.0, float(TOP - 30), 50, 22, 140 + 50 * vuelta, 0)
+    e.cd = 90
+    e.fl = 0
+    e.amp = 200.0            // amp hace de segundo contador de disparos del jefe
+    jefe_max = e.hp
+    jefe_vivo = true
+    push(E, e)
+}
+
+fn director() {
+    sig_suelo -= 1
+    if sig_suelo <= 0 { plaza()  sig_suelo = ri(140, 240) }
+    if aviso > 0 {
+        aviso -= 1
+        if aviso == 0 { jefe() }
+        return
+    }
+    if jefe_vivo { return }
+    jefe_t += 1
+    if jefe_t > 60 * 42 { aviso = 160  return }
+    sig_aire -= 1
+    if sig_aire <= 0 {
+        let r = random(100)
+        if r < 35 { formacion() } else if r < 60 { drones() } else if r < 85 { buzos() } else { formacion() }
+        sig_aire = max(40, ri(80, 140) - vuelta * 10)
+    }
+}
+
+// ---------- lógica ----------
+fn mata(int i) {
+    let e = E[i]
+    if e.kind == K_JEFE { E[i].dying = true  E[i].age = 0  return }
+    E[i].dead = true
+    suma(e.sc)
+    let grande = e.kind == K_TORRE || e.kind == K_CAJA
+    if grande { explota(e.x, e.y, 2)  sube_energia(1.0) } else { explota(e.x, e.y, 1)  sube_energia(0.3) }
+    if e.kind == K_CAJA { push(PU, Cap { tipo: 0, x: e.x, y: e.y, ph: 0.0, dead: false }) }
+    if e.kind == K_TORRE && random(100) < 20 { push(PU, Cap { tipo: 1, x: e.x, y: e.y, ph: 0.0, dead: false }) }
+    if e.grp >= 0 {
+        grp_vivos[e.grp] -= 1
+        if grp_vivos[e.grp] == 0 && grp_roto[e.grp] == 0 {
+            push(PU, Cap { tipo: 1, x: e.x, y: e.y, ph: 0.0, dead: false })
+            suma(1000)
+        }
+    }
+}
+
+fn actualiza_jefe(int i) {
+    let e = E[i]
+    if e.dying {
+        E[i].age += 1
+        E[i].y += 0.15
+        if e.age % 4 == 0 { explota(e.x + rnd(-24.0, 24.0), e.y + rnd(-10.0, 10.0), ri(1, 2)) }
+        if e.age > 80 {
+            explota(e.x, e.y, 3)
+            suma(5000)
+            for k in 0..3 { push(PU, Cap { tipo: min(k, 1), x: e.x + float((k - 1) * 14), y: e.y, ph: float(k), dead: false }) }
+            E[i].dead = true  jefe_vivo = false  vuelta += 1  jefe_t = 0  EB = []
+        }
+        return
+    }
+    E[i].age += 1
+    if e.y < float(TOP + 38) { E[i].y += 0.6  return }
+    E[i].x = 112.0 + sin(float(e.age) * 0.014) * float(W / 2 - 40)
+    let furia = e.hp < jefe_max / 2
+    E[i].cd -= 1
+    if E[i].cd <= 0 {
+        let a = atan2(py - e.y, px - e.x)
+        var n = 3
+        if furia { n = 5 }
+        for k in 0..n { bala_enem(e.x, e.y + 8.0, a + (float(k) - float(n - 1) / 2.0) * 0.22, 1.5 + float(vuelta) * 0.12) }
+        E[i].cd = 75
+        if furia { E[i].cd = 50 }
+    }
+    E[i].amp -= 1.0
+    if E[i].amp <= 0.0 {
+        var n = 10
+        if furia { n = 16 }
+        let o = rnd(0.0, 6.28)
+        for k in 0..n { bala_enem(e.x, e.y + 8.0, o + float(k) * 6.283 / float(n), 1.0 + float(vuelta) * 0.1) }
+        E[i].amp = 210.0
+        if furia { E[i].amp = 150.0 }
+    }
+}
+
+fn actualiza() {
+    T += 1
+    scroll += SPD
+    for i in 0..len(est_y) {
+        est_y[i] += est_v[i]
+        if est_y[i] > float(BOT) { est_y[i] = float(TOP)  est_x[i] = rnd(0.0, float(W)) }
+    }
+    if estado == "juego" { director() }
+    if estado == "fin" {
+        cuentaT += 1
+        if creditos > 0 {
+            if cuentaT % 60 == 0 { cuenta -= 1  if cuenta < 0 { estado = "titulo" } }
+        } else if cuentaT > 200 { estado = "titulo" }
+    }
+
+    // jugador
+    if vivo {
+        if ui.key_down("left") { tx_ -= 3.0 }
+        if ui.key_down("right") { tx_ += 3.0 }
+        if ui.key_down("up") { ty_ -= 3.0 }
+        if ui.key_down("down") { ty_ += 3.0 }
+        tx_ = limita(tx_, 8.0, float(W - 8))
+        ty_ = limita(ty_, float(TOP + 10), float(BOT - 8))
+        px += limita((tx_ - px) * 0.45, -6.0, 6.0)
+        py += limita((ty_ - py) * 0.45, -6.0, 6.0)
+        if inmune > 0 { inmune -= 1 }
+        if escudo > 0 { escudo -= 1 }
+        if estado == "juego" {
+            enfria -= 1
+            if enfria <= 0 { dispara()  enfria = COOL[nivel] }
+        }
+    } else if estado == "juego" {
+        renace -= 1
+        if renace <= 0 { vivo = true  px = 112.0  py = float(BOT - 30)  tx_ = px  ty_ = py  inmune = 170 }
+    }
+
+    // balas del jugador
+    for i in 0..len(PB) {
+        PB[i].x += PB[i].vx
+        PB[i].y += PB[i].vy
+        if PB[i].y < float(TOP - 6) || PB[i].x < -6.0 || PB[i].x > float(W + 6) { PB[i].dead = true  continue }
+        for j in 0..len(E) {
+            let e = E[j]
+            if e.dead || e.delay > 0 || e.dying { continue }
+            if abs(PB[i].x - e.x) < float(e.w) / 2.0 + 2.0 && abs(PB[i].y - e.y) < float(e.h) / 2.0 + 3.0 {
+                PB[i].dead = true
+                E[j].hp -= 1
+                E[j].fl = 3
+                if E[j].hp <= 0 { mata(j) }
+                break
+            }
+        }
+    }
+
+    for p in 0..len(PL) {
+        PL[p].y += SPD
+        if PL[p].y > float(BOT + 4) { PL[p].dead = true }
+    }
+
+    // enemigos
+    for i in 0..len(E) {
+        if E[i].dead { continue }
+        if E[i].fl > 0 { E[i].fl -= 1 }
+        let k = E[i].kind
+        if k == K_JEFE { actualiza_jefe(i)  continue }
+        if k == K_CAJA { E[i].y += SPD } else if k == K_TORRE {
+            E[i].y += SPD
+            E[i].cd -= 1
+            if estado == "juego" && E[i].y > float(TOP + 8) && E[i].y < float(BOT - 30) && E[i].cd <= 0 {
+                apunta(E[i].x, E[i].y, 1.1 + float(vuelta) * 0.1)
+                E[i].cd = max(50, ri(90, 170) - vuelta * 10)
+            }
+        } else if k == K_DRON {
+            E[i].age += 1
+            E[i].y += E[i].vy
+            E[i].x = E[i].x0 + sin(float(E[i].age) * 0.05 + E[i].ph) * E[i].amp
+            if E[i].age == E[i].cd && estado == "juego" { apunta(E[i].x, E[i].y + 4.0, 1.3 + float(vuelta) * 0.1) }
+        } else if k == K_OLA {
+            if E[i].delay > 0 { E[i].delay -= 1  continue }
+            E[i].age += 1
+            E[i].y += E[i].vy
+            E[i].x = E[i].x0 + sin(float(E[i].age) * 0.045 + E[i].ph) * E[i].amp
+            if E[i].age == E[i].cd && estado == "juego" && random(100) < 60 { apunta(E[i].x, E[i].y + 4.0, 1.3 + float(vuelta) * 0.1) }
+        } else if k == K_BUZO {
+            E[i].age += 1
+            if E[i].age < 45 { E[i].y += E[i].vy } else {
+                if E[i].age == 45 {
+                    let a = atan2(py - E[i].y, px - E[i].x)
+                    E[i].vx = cos(a) * 2.8
+                    E[i].vy = max(1.0, sin(a) * 2.8)
+                }
+                E[i].x += E[i].vx
+                E[i].y += E[i].vy
+            }
+        }
+        let e = E[i]
+        if k == K_CAJA || k == K_TORRE {
+            if e.y > float(BOT + 20) { E[i].dead = true }
+            continue
+        }
+        if e.y > float(BOT + 20) || e.x < -30.0 || e.x > float(W + 30) {
+            E[i].dead = true
+            if e.grp >= 0 { grp_roto[e.grp] = 1 }
+            continue
+        }
+        // choque con la nave
+        if vivo && inmune <= 0 && e.y > float(TOP - 4) && abs(e.x - px) < float(e.w) / 2.0 + 3.0 && abs(e.y - py) < float(e.h) / 2.0 + 3.0 {
+            if escudo > 0 { mata(i) } else { muere() }
+        }
+    }
+
+    // balas enemigas
+    for i in 0..len(EB) {
+        EB[i].x += EB[i].vx
+        EB[i].y += EB[i].vy
+        if EB[i].x < -10.0 || EB[i].x > float(W + 10) || EB[i].y < float(TOP - 10) || EB[i].y > float(BOT + 10) { EB[i].dead = true  continue }
+        if vivo {
+            if escudo > 0 {
+                if abs(EB[i].x - px) < 12.0 && abs(EB[i].y - py) < 12.0 { EB[i].dead = true }
+            } else if inmune <= 0 && abs(EB[i].x - px) < 3.0 && abs(EB[i].y - py) < 3.5 {
+                muere()          // vacía EB: hay que salir del bucle
+                break
+            }
+        }
+    }
+
+    // cápsulas
+    for i in 0..len(PU) {
+        PU[i].y += 0.9
+        PU[i].ph += 0.08
+        PU[i].x += sin(PU[i].ph) * 0.3
+        if PU[i].y > float(BOT + 10) { PU[i].dead = true  continue }
+        if vivo && abs(PU[i].x - px) < 11.0 && abs(PU[i].y - py) < 12.0 {
+            PU[i].dead = true
+            if PU[i].tipo == 0 {
+                if nivel < 4 { nivel += 1 } else { suma(3000) }
+                suma(500)
+            } else {
+                sube_energia(6.0)
+                suma(300)
+            }
+            if sonido { ui.tone(1200, 40) }
+        }
+    }
+
+    for i in 0..len(FX) {
+        FX[i].x += FX[i].vx
+        FX[i].y += FX[i].vy
+        FX[i].vx *= 0.97
+        FX[i].vy *= 0.97
+        FX[i].vida -= 1
+    }
+
+    // limpiar lo muerto
+    var [Bala] pb2 = []
+    for b in PB { if !b.dead { push(pb2, b) } }
+    PB = pb2
+    var [Bala] eb2 = []
+    for b in EB { if !b.dead { push(eb2, b) } }
+    EB = eb2
+    var [Ent] e2 = []
+    for e in E { if !e.dead { push(e2, e) } }
+    E = e2
+    var [Cap] pu2 = []
+    for c in PU { if !c.dead { push(pu2, c) } }
+    PU = pu2
+    var [Chispa] fx2 = []
+    for f in FX { if f.vida > 0 { push(fx2, f) } }
+    FX = fx2
+    var [Placa] pl2 = []
+    for p in PL { if !p.dead { push(pl2, p) } }
+    PL = pl2
+}
+
+// ---------- dibujo ----------
+fn vigas() {
+    let off = int(scroll)
+    let Q = 104
+    let x0 = modulo(off - TOP, Q)
+    let largo = BOT - TOP
+    for paso in 0..3 {
+        if paso == 0 { ui.stroke(27, 36, 56)   ui.stroke_weight(8 * S) }
+        if paso == 1 { ui.stroke(74, 90, 122)  ui.stroke_weight(6 * S) }
+        if paso == 2 { ui.stroke(143, 160, 192) ui.stroke_weight(2 * S) }
+        for k in 0..6 {
+            var x = x0 + k * Q
+            if paso == 2 { x -= 1 }
+            ui.line(x * S, TOP * S, (x - largo) * S, BOT * S)
+        }
+    }
+    // tornillos en los cruces
+    let j0 = (TOP - 8 - off) / 52
+    let j1 = (BOT + 8 - off) / 52 + 1
+    for j in j0..j1 {
+        let wy = j * 52
+        let sy2 = wy + off
+        for k in -1..6 {
+            let x = k * Q - wy
+            if x > -8 && x < W + 8 {
+                rc(x - 6, sy2 - 6, 12, 12, "#1b2438")
+                rc(x - 5, sy2 - 5, 10, 10, "#5a6c8e")
+                rc(x - 4, sy2 - 4, 5, 5, "#93a6c8")
+                rc(x + 1, sy2 + 1, 4, 4, "#33415f")
+            }
+        }
+    }
+}
+
+fn dibuja_placa(Placa p) {
+    let x = int(p.x)
+    let y = int(p.y)
+    rc(x, y, p.w, p.h, "#1f2f4a")
+    rc(x, y, p.w, 2, "#3a5784")
+    rc(x, y, 2, p.h, "#3a5784")
+    rc(x, y + p.h - 2, p.w, 2, "#121c32")
+    rc(x + p.w - 2, y, 2, p.h, "#121c32")
+    rc(x + 5, y + 5, p.w - 10, p.h - 10, "#2a4468")
+    rc(x + 8, y + 8, p.w - 16, p.h - 16, "#223a5a")
+    var yy = y + 12
+    while yy < y + p.h - 10 { rc(x + 10, yy, p.w - 20, 1, "#4b6a96")  yy += 14 }
+}
+
+fn dibuja_suelo(Ent e) {
+    let x = int(e.x)
+    let y = int(e.y)
+    if e.kind == K_CAJA {
+        var c1 = "#1d4a28"
+        var c2 = "#6fd080"
+        var c3 = "#3a8a4a"
+        if e.fl > 0 { c1 = "white"  c2 = "white"  c3 = "white" }
+        rc(x - 8, y - 8, 16, 16, c1)
+        rc(x - 8, y - 8, 16, 2, c2)
+        rc(x - 8, y - 8, 2, 16, c2)
+        rc(x - 6, y - 6, 12, 12, c3)
+        tx(x - 4, y - 6, "W", 10, "#e8ffe8")
+    } else {
+        var c1 = "#59657f"
+        if e.fl > 0 { c1 = "white" }
+        rc(x - 7, y - 6, 14, 12, "#10182a")
+        rc(x - 6, y - 7, 12, 14, "#10182a")
+        rc(x - 6, y - 5, 12, 10, c1)
+        rc(x - 5, y - 6, 10, 12, c1)
+        rc(x - 4, y - 4, 6, 3, "#8d9bb8")
+        let a = atan2(py - e.y, px - e.x)
+        for i in 2..9 { rc(int(e.x + cos(a) * float(i)) - 1, int(e.y + sin(a) * float(i)) - 1, 2, 2, "#dfe7f7") }
+        rc(x - 1, y - 1, 2, 2, "#ff4040")
+    }
+}
+
+fn dibuja_nave() {
+    if !vivo { return }
+    if inmune > 0 && (T / 4) % 2 == 1 { return }
+    let x = int(px)
+    let y = int(py)
+    rc(x - 1, y + 7, 3, 2 + T % 4, "#ff9a2a")
+    rc(x, y + 7, 1, 1 + (T / 2) % 4, "#ffe14a")
+    sprite(S_NAVE, 15, 14, x, y, S, false)
+    if escudo > 0 && (escudo > 120 || (T / 4) % 2 == 0) {
+        var col = "#46e6ff"
+        if (T / 2) % 2 == 0 { col = "white" }
+        for i in 0..20 {
+            let a = float(i) * 0.314 + float(T) * 0.08
+            rc(x + int(cos(a) * 13.0), y + int(sin(a) * 13.0), 2, 2, col)
+        }
+    }
+}
+
+fn dibuja_mundo() {
+    ui.clear("#05060f")
+    for i in 0..len(est_x) {
+        var c = "#454e80"
+        var tam = 1
+        if est_v[i] > 0.35 { c = "#cfd8ff"  tam = 2 } else if est_v[i] > 0.22 { c = "#7f8ac0" }
+        rc(int(est_x[i]), int(est_y[i]), tam, tam, c)
+    }
+    vigas()
+    for p in PL { dibuja_placa(p) }
+    for e in E { if e.kind == K_CAJA || e.kind == K_TORRE { dibuja_suelo(e) } }
+    for u in PU {
+        let x = int(u.x)
+        let y = int(u.y)
+        let b = (T / 8) % 2 == 0
+        var c = "#2450c8"
+        var l = "E"
+        if u.tipo == 0 { c = "#d84a10"  l = "P" }
+        if b { if u.tipo == 0 { c = "#ff7a2a" } else { c = "#4a80ff" } }
+        rc(x - 6, y - 6, 12, 12, "white")
+        rc(x - 5, y - 5, 10, 10, c)
+        tx(x - 3, y - 5, l, 9, "white")
+    }
+    for e in E {
+        if e.delay > 0 { continue }
+        let f = e.fl > 0
+        let x = int(e.x)
+        let y = int(e.y)
+        if e.kind == K_DRON { sprite(S_DRON, 11, 7, x, y, S, f) } else if e.kind == K_BUZO { sprite(S_BUZO, 9, 8, x, y, S, f) } else if e.kind == K_OLA { sprite(S_OLA, 11, 7, x, y, S, f) } else if e.kind == K_JEFE { sprite(S_JEFE, 27, 12, x, y, 2 * S, f) }
+    }
+    for b in PB {
+        rc(int(b.x), int(b.y) - 2, 1, 4, "#f4f4ff")
+        rc(int(b.x) - 1, int(b.y), 3, 1, "#ffe14a")
+    }
+    dibuja_nave()
+    for b in EB {
+        let x = int(b.x)
+        let y = int(b.y)
+        rc(x - 1, y - 2, 2, 4, "#ff9a2a")
+        rc(x - 2, y - 1, 4, 2, "#ff9a2a")
+        rc(x - 1, y - 1, 2, 2, "#ffe14a")
+    }
+    for f in FX {
+        let k = float(f.max - f.vida) / float(f.max)
+        var tam = 1
+        if k < 0.33 { tam = 3 } else if k < 0.66 { tam = 2 }
+        rc(int(f.x), int(f.y), tam, tam, FCOL[min(4, int(k * 5.0))])
+    }
+    for e in E {
+        if e.kind == K_JEFE && !e.dying {
+            rc(W / 2 - 52, TOP + 3, 104, 4, "#330000")
+            rc(W / 2 - 51, TOP + 4, max(0, 102 * e.hp / jefe_max), 2, "#ff4040")
+        }
+    }
+    if aviso > 0 {
+        if (T / 8) % 2 == 0 { txc(H / 2 - 28, "WARNING", 14, "#ff3030") }
+        txc(H / 2, "BOSS APPROACHING", 7, "#ff9a2a")
+    }
+}
+
+fn dibuja_hud() {
+    rc(0, 0, W, TOP, "black")
+    rc(0, BOT, W, H - BOT, "black")
+    rc(0, TOP - 1, W, 1, "#1a2038")
+    rc(0, BOT, W, 1, "#1a2038")
+    tx(6, 2, "1UP", 6, "#ff6060")
+    tx(6, 9, t.pad_left(str(puntos), 6, "0"), 11, "white")
+    txc(2, "HIGH SCORE", 6, "#ff6060")
+    txc(9, t.pad_left(str(record), 6, "0"), 11, "white")
+    // energía
+    tx(3, BOT + 3, "E", 7, "#ff4040")
+    var seg = int(energia)
+    if escudo > 0 { seg = (escudo * 20 + 479) / 480 }
+    for i in 0..20 {
+        var c = "#232338"
+        if i < seg { c = "#e8e8ff"  if escudo > 0 { c = "#46e6ff" } }
+        rc(12 + i * 10, BOT + 4, 7, 5, c)
+    }
+    // armas y vidas
+    for i in 0..4 {
+        let x = 5 + i * 15
+        let y = BOT + 12
+        var borde = "#3a3560"
+        if i < nivel { borde = "#8a7ad8" }
+        rc(x, y, 13, 12, borde)
+        rc(x + 1, y + 1, 11, 10, "black")
+        if i < nivel { sprite(S_NAVE, 15, 14, x + 6, y + 6, 1, false) }
+    }
+    for i in 0..min(max(vidas, 0), 6) { sprite(S_NAVE, 15, 14, 78 + i * 11, BOT + 18, 1, false) }
+    let cr = "CREDIT " + str(creditos)
+    tx(W - 4 - len(cr) * 4, BOT + 16, cr, 6, "white")
+}
+
+fn dibuja_titulo() {
+    ui.fill(0, 0, 0, 115)
+    ui.no_stroke()
+    ui.rect(0, TOP * S, W * S, (BOT - TOP) * S)
+    let bob = int(sin(float(T) * 0.05) * 2.0)
+    txc(60 + bob, "ASTRO", 40, "#46e6ff")
+    txc(104 + bob, "STORM", 40, "#ff9a2a")
+    txc(150, "SHOOT EM UP VERTICAL", 7, "#aab4c8")
+    sprite(S_NAVE, 15, 14, W / 2, 190 + int(sin(float(T) * 0.07) * 3.0), 2 * S, false)
+    if (T / 32) % 2 == 0 { txc(232, "TOCA PARA EMPEZAR", 11, "#ffe14a") }
+    txc(268, "ARRASTRA PARA MOVER", 7, "white")
+    txc(280, "DISPARO AUTOMATICO", 7, "white")
+    txc(292, "FLECHAS TAMBIEN", 7, "#8a96b8")
+    txc(316, "CAJA W = ARMA   E = ENERGIA", 7, "#58e878")
+}
+
+fn dibuja_fin() {
+    ui.fill(0, 0, 0, 140)
+    ui.no_stroke()
+    ui.rect(0, TOP * S, W * S, (BOT - TOP) * S)
+    txc(96, "GAME OVER", 20, "#ff4040")
+    txc(130, "SCORE " + str(puntos), 8, "white")
+    if creditos > 0 {
+        txc(158, "CONTINUAR?", 12, "#ffe14a")
+        txc(178, str(max(cuenta, 0)), 40, "white")
+        if (T / 32) % 2 == 0 { txc(236, "TOCA PARA CONTINUAR", 7, "#46e6ff") }
+    } else {
+        txc(176, "SIN CREDITOS", 12, "#ff9a2a")
+    }
+}
+
+// ---------- entrada ----------
+fn entrada() {
+    toque = false
+    if game.pressed() {
+        let mx = ui.mouse_x() / S
+        let my = ui.mouse_y() / S
+        if !arrastre {
+            arrastre = true  toque = true
+            ax = mx  ay = my  sx = px  sy = py
+        }
+        tx_ = sx + float(mx - ax) * 1.3
+        ty_ = sy + float(my - ay) * 1.3
+    } else {
+        arrastre = false
+    }
+    if toque {
+        if estado == "titulo" { reinicia(true)  estado = "juego" } else if estado == "fin" && cuentaT > 30 && creditos > 0 { creditos -= 1  vidas = 3  reinicia(false)  estado = "juego" }
+    }
+}
+
+// ---------- programa principal ----------
+ui.window("Astro Storm", W * S, H * S)
+ui.font("Consolas")
+loop {
+    entrada()
+    actualiza()
+    dibuja_mundo()
+    dibuja_hud()
+    if estado == "titulo" { dibuja_titulo() }
+    if estado == "fin" { dibuja_fin() }
+    let dt = game.frame(60)
+}

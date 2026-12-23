@@ -1,3 +1,4 @@
+#@kt-nativo
 // Temas: claro/oscuro y colores de acento (spork.css).
 //   ui.theme("light") o ui.theme("dark")                    -> aspecto
 //   ui.theme("verde" | "azul" | "ambar" | "azulado")         -> color de acento
