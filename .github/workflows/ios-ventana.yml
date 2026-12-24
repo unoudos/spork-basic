@@ -9,6 +9,8 @@ jobs:
   simulador:
     runs-on: macos-15
     timeout-minutes: 45
+    permissions:
+      contents: write
     env:
       IPHONEOS_DEPLOYMENT_TARGET: "15.0"
     steps:
@@ -87,6 +89,22 @@ jobs:
           }
           EOF
 
+      - name: Mensajes de diagnostico
+        run: |
+          python3 - <<'EOF'
+          p = 'ventana/app/src/nativeMain/kotlin/host_native.kt'
+          s = open(p).read()
+          def cambia(a, b):
+              global s
+              assert a in s, a
+              s = s.replace(a, b, 1)
+          cambia('fun eval(js: String) { Spkui.eval(js) }', 'private var vistos = 0\n    fun eval(js: String) { val r = Spkui.eval(js); if (vistos++ < 12) sb_errln("DIAG eval " + r + " " + js.take(90)) }')
+          cambia('while (!SbUi.wanted)', 'sb_errln("DIAG programa lanzado")\n        while (!SbUi.wanted)')
+          cambia('Spkui.run(html,', 'sb_errln("DIAG abriendo ventana, html=" + html.length)\n            Spkui.run(html,')
+          cambia('private fun handle(n: String, d: String) {', 'private fun handle(n: String, d: String) {\n        sb_errln("DIAG mensaje " + n)')
+          open(p, 'w').write(s)
+          EOF
+
       - name: Enlazar la app
         working-directory: ventana/app
         run: SPKUI_A="$GITHUB_WORKSPACE/spkui/target/aarch64-apple-ios-sim/release/libspkui.a" gradle --no-daemon linkReleaseExecutableIosSimulatorArm64
@@ -122,6 +140,32 @@ jobs:
           xcrun simctl spawn "$UDID" launchctl list > out/procesos.txt
           cat out/stdout.log out/stderr.log || true
           grep dev.spork.ventana out/procesos.txt | grep -qv '^-' || { echo "La app se ha cerrado"; exit 1; }
+
+      - name: Control, la app de prueba de spkui
+        if: always()
+        run: |
+          xcrun simctl spawn booted log show --last 3m --predicate 'process == "Ventana"' --style compact | tail -200 > out/sistema.log || true
+          xcrun simctl terminate booted dev.spork.ventana || true
+          C=out/Control.app
+          mkdir -p "$C"
+          printf '%s\n' 'extern void spkui_ios_main(void);' 'int main(void) { @autoreleasepool { spkui_ios_main(); } return 0; }' > out/main.m
+          xcrun -sdk iphonesimulator clang -target arm64-apple-ios15.0-simulator -fobjc-arc out/main.m spkui/target/aarch64-apple-ios-sim/release/libspkui.a -framework UIKit -framework Foundation -framework WebKit -framework CoreGraphics -framework CoreFoundation -framework CoreServices -framework Security -framework SystemConfiguration -framework QuartzCore -lobjc -liconv -lresolv -lc++ -o "$C/Ventana"
+          sed 's/dev.spork.ventana/dev.spork.control/' out/Ventana.app/Info.plist > "$C/Info.plist"
+          xcrun simctl install booted "$C"
+          xcrun simctl launch booted dev.spork.control
+          sleep 30
+          xcrun simctl io booted screenshot out/control.png
+
+      - name: Guardar capturas en la rama
+        if: always()
+        run: |
+          mkdir -p resultado
+          cp out/*.png out/*.log resultado/
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add -f resultado
+          git commit -m "resultado de la prueba de ventana"
+          git push
 
       - uses: actions/upload-artifact@v7
         if: always()
