@@ -160,6 +160,44 @@ jobs:
           PY
           python3 volcado.py
 
+      - name: Crear el WebView tras el arranque (como Tauri)
+        run: |
+          cat > orden.py <<'PY'
+          p = 'spkui/src/lib.rs'
+          s = open(p).read()
+          def cambia(a, b):
+              global s
+              assert s.count(a) == 1, a
+              s = s.replace(a, b)
+          cambia('    let webview = WebViewBuilder::new_with_web_context(&mut web_ctx)\n',
+                 '    #[cfg(target_os = "ios")]\n'
+                 '    let web_ctx: &\'static mut wry::WebContext = Box::leak(Box::new(web_ctx));\n'
+                 '    #[cfg(not(target_os = "ios"))]\n'
+                 '    let web_ctx = &mut web_ctx;\n'
+                 '    let builder = WebViewBuilder::new_with_web_context(web_ctx)\n')
+          cambia('        .with_url(&format!("http://127.0.0.1:{}/", port))\n        .build_any(&window)?;\n',
+                 '        .with_url(&format!("http://127.0.0.1:{}/", port));\n'
+                 '    // iOS: como Tauri, el WebView se crea cuando la app ya ha arrancado\n'
+                 '    #[cfg(not(target_os = "ios"))]\n'
+                 '    let webview_hueco = Some(builder.build_any(&window)?);\n'
+                 '    #[cfg(target_os = "ios")]\n'
+                 '    let (mut webview_hueco, mut pendiente) = (None::<wry::WebView>, Some(builder));\n')
+          a = 'let _exit_code = event_loop.run_return(move |event, _, control_flow| {\n'
+          cambia(a, a +
+                 '        #[cfg(target_os = "ios")]\n'
+                 '        if let Event::NewEvents(tao::event::StartCause::Init) = &event {\n'
+                 '            if let Some(b) = pendiente.take() {\n'
+                 '                match b.build_any(&window) {\n'
+                 '                    Ok(w) => { eprintln!("DIAG ios webview creado tras el arranque"); webview_hueco = Some(w); }\n'
+                 '                    Err(e) => eprintln!("DIAG ios webview error {e}"),\n'
+                 '                }\n'
+                 '            }\n'
+                 '        }\n'
+                 '        let Some(webview) = webview_hueco.as_ref() else { return };\n')
+          open(p, 'w').write(s)
+          PY
+          python3 orden.py
+
       - name: Compilar libspkui.a
         working-directory: spkui
         run: cargo rustc --release --lib --target aarch64-apple-ios-sim --crate-type staticlib
