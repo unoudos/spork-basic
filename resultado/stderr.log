@@ -1,5 +1,8 @@
 DIAG programa lanzado
 DIAG abriendo ventana, html=44763
+DIAG tao escena conectada
+DIAG tao ventanas sin escena: 1
+DIAG tao ventana sin_escena=false oculta=false 390x700
 DIAG mensaje hr
 DIAG eval 0 sbui.window("Hola iOS",390,700);sbui.create("label",20,80,340,30,"Hola desde spork en iOS"
 DIAG eval 0 sbui.setText(4,"El programa .sb lleva 1 s");
