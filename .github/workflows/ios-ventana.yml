@@ -182,18 +182,38 @@ jobs:
                  '    let webview_hueco = Some(builder.build_any(&window)?);\n'
                  '    #[cfg(target_os = "ios")]\n'
                  '    let (mut webview_hueco, mut pendiente) = (None::<wry::WebView>, Some(builder));\n')
+          cambia('    let window = wb.build(&event_loop).unwrap();\n',
+                 '    // iOS: como Tauri, ventana y WebView se crean cuando la app ya ha arrancado, a pantalla completa\n'
+                 '    #[cfg(not(target_os = "ios"))]\n'
+                 '    let ventana_hueco = Some(wb.build(&event_loop).unwrap());\n'
+                 '    #[cfg(target_os = "ios")]\n'
+                 '    let (mut ventana_hueco, mut ventana_pendiente) = {\n'
+                 '        wb.window.inner_size = None;\n'
+                 '        (None::<tao::window::Window>, Some(wb))\n'
+                 '    };\n')
+          cambia('    {\n        let (px, py) = window.outer_position()',
+                 '    #[cfg(not(target_os = "ios"))]\n'
+                 '    {\n        let window = ventana_hueco.as_ref().unwrap();\n        let (px, py) = window.outer_position()')
+          cambia('    let webview_hueco = Some(builder.build_any(&window)?);\n',
+                 '    let webview_hueco = Some(builder.build_any(ventana_hueco.as_ref().unwrap())?);\n')
           a = 'let _exit_code = event_loop.run_return(move |event, _, control_flow| {\n'
-          cambia(a, a +
+          cambia(a, 'let _exit_code = event_loop.run_return(move |event, _destino, control_flow| {\n'
                  '        #[cfg(target_os = "ios")]\n'
                  '        if let Event::NewEvents(tao::event::StartCause::Init) = &event {\n'
-                 '            if let Some(b) = pendiente.take() {\n'
-                 '                match b.build_any(&window) {\n'
-                 '                    Ok(w) => { eprintln!("DIAG ios webview creado tras el arranque"); webview_hueco = Some(w); }\n'
-                 '                    Err(e) => eprintln!("DIAG ios webview error {e}"),\n'
+                 '            if let (Some(wb), Some(b)) = (ventana_pendiente.take(), pendiente.take()) {\n'
+                 '                match wb.build(_destino) {\n'
+                 '                    Ok(v) => {\n'
+                 '                        match b.build_any(&v) {\n'
+                 '                            Ok(w) => { eprintln!("DIAG ios ventana y webview creados tras el arranque"); webview_hueco = Some(w); }\n'
+                 '                            Err(e) => eprintln!("DIAG ios webview error {e}"),\n'
+                 '                        }\n'
+                 '                        ventana_hueco = Some(v);\n'
+                 '                    }\n'
+                 '                    Err(e) => eprintln!("DIAG ios ventana error {e}"),\n'
                  '                }\n'
                  '            }\n'
                  '        }\n'
-                 '        let Some(webview) = webview_hueco.as_ref() else { return };\n')
+                 '        let (Some(window), Some(webview)) = (ventana_hueco.as_ref(), webview_hueco.as_ref()) else { return };\n')
           open(p, 'w').write(s)
           PY
           python3 orden.py
@@ -301,7 +321,7 @@ jobs:
             <key>LSRequiresIPhoneOS</key><true/>
             <key>MinimumOSVersion</key><string>15.0</string>
             <key>UILaunchScreen</key><dict/>
-            <key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
+            <key>UILaunchScreen</key><dict/><key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
             <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
           </dict></plist>
           EOF
