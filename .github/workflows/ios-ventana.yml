@@ -117,6 +117,49 @@ jobs:
           open(p, 'w').write(s)
           EOF
 
+      - name: Volcado de vistas y pagina
+        run: |
+          cat > volcado.py <<'PY'
+          def cambia(p, a, b):
+              s = open(p).read()
+              assert s.count(a) == 1, a
+              open(p, 'w').write(s.replace(a, b))
+          p = 'spkui/src/lib.rs'
+          a = 'let _exit_code = event_loop.run_return(move |event, _, control_flow| {\n'
+          cambia(p, a, a + '''
+          #[cfg(target_os = "ios")]
+          {
+              static T: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+              static HECHO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+              if T.get_or_init(std::time::Instant::now).elapsed().as_secs() >= 6 && !HECHO.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                  diag_ios(&webview);
+              }
+          }
+          ''')
+          open(p, 'a').write('''
+          #[cfg(target_os = "ios")]
+          fn diag_ios(wv: &wry::WebView) {
+              use objc2::msg_send;
+              use objc2::runtime::AnyObject;
+              use wry::WebViewExtIOS;
+              let w = wv.webview();
+              let ptr = &*w as *const _ as *const AnyObject;
+              unsafe {
+                  let win: *const AnyObject = msg_send![ptr, window];
+                  eprintln!("DIAG ios webview_sin_ventana={}", win.is_null());
+                  let obj = if win.is_null() { ptr } else { win };
+                  let d: *const AnyObject = msg_send![obj, recursiveDescription];
+                  let u: *const std::ffi::c_char = msg_send![d, UTF8String];
+                  eprintln!("DIAG ios arbol {}", std::ffi::CStr::from_ptr(u).to_string_lossy());
+              }
+              let js = "JSON.stringify([innerWidth,innerHeight,document.readyState,getComputedStyle(document.body).backgroundColor,document.body.innerText.slice(0,120)])";
+              let _ = wv.evaluate_script_with_callback(js, |r| eprintln!("DIAG ios pagina {r}"));
+          }
+          ''')
+          cambia('spkui/Cargo.toml', '[features]\n', '[target.\'cfg(target_os = "ios")\'.dependencies]\nobjc2 = "0.6"\n\n[features]\n')
+          PY
+          python3 volcado.py
+
       - name: Compilar libspkui.a
         working-directory: spkui
         run: cargo rustc --release --lib --target aarch64-apple-ios-sim --crate-type staticlib
