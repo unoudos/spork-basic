@@ -1,3 +1,27 @@
 DIAG tao escena conectada
 DIAG tao ventanas sin escena: 1
 DIAG tao ventana sin_escena=false oculta=false 800x600
+DIAG ios webview_sin_ventana=false
+DIAG ios arbol <TaoUIWindow: 0x1078081e0; baseClass = UIWindow; frame = (0 0; 800 600); gestureRecognizers = <NSArray: 0x600000214e60>; layer = <UIWindowLayer: 0x600000c003c0>>
+   | <UITransitionView: 0x10780a7e0; frame = (0 0; 800 600); autoresize = W+H; layer = <CALayer: 0x60000022a6e0>>
+   |    | <UIDropShadowView: 0x10780c500; frame = (0 0; 800 600); autoresize = W+H; layer = <CALayer: 0x60000022af80>>
+   |    |    | <TaoUIView0: 0x107808060; frame = (0 0; 800 600); autoresize = W+H; backgroundColor = <UIDynamicSystemColor: 0x60000170d880; name = systemBackgroundColor>; layer = <CALayer: 0x60000020a000>>
+   |    |    |    | <wry::wkwebview::class::wry_web_view::WryWebView0.58.2: 0x106818e00; frame = (0 0; 800 600); opaque = NO; autoresize = W+H; backgroundColor = <UIDynamicSystemColor: 0x60000170d880; name = systemBackgroundColor>; layer = <CALayer: 0x600000213420>>
+   |    |    |    |    | <WKScrollView: 0x10681f000; baseClass = UIScrollView; frame = (0 0; 800 600); clipsToBounds = YES; gestureRecognizers = <NSArray: 0x600000c16d90>; backgroundColor = kCGColorSpaceModelRGB 0 0 0 0 ; layer = <CALayer: 0x600000208aa0>; contentOffset: {0, -62}; contentSize: {800, 547}; adjustedContentInset: {62, 0, 34, 0}>
+   |    |    |    |    |    | <WKContentView: 0x10702ae00; frame = (0 0; 800 547); anchorPoint = (0, 0); opaque = NO; gestureRecognizers = <NSArray: 0x600000c17300>; backgroundColor = <UIDynamicSystemColor: 0x60000170d880; name = systemBackgroundColor>; layer = <CALayer: 0x6000002139a0>>
+   |    |    |    |    |    |    | <UIView: 0x106607190; frame = (0 0; 800 547); anchorPoint = (0, 0); clipsToBounds = YES; layer = <CALayer: 0x60000020ed20>>
+   |    |    |    |    |    |    |    | <UIView: 0x106606e10; frame = (0 0; 800 547); autoresize = W+H; layer = <CALayer: 0x60000020ca20>>
+   |    |    |    |    |    |    |    |    | <WKCompositingView: 0x107820c50; frame = (0 0; 800 547); layer = <WKCompositingLayer: 0x60000021aa20> layerID = 1 "drawing area root 4-11"> layerID = 1 "drawing area root 4-11"
+   |    |    |    |    |    |    |    |    |    | <WKCompositingView: 0x107822ab0; frame = (0 0; 800 547); anchorPoint = (0, 0); layer = <WKCompositingLayer: 0x600000221d40> layerID = 20 "content root"> layerID = 20 "content root"
+   |    |    |    |    |    |    |    |    |    |    | <WKCompositingView: 0x10780f230; frame = (0 0; 800 547); anchorPoint = (0, 0); layer = <WKCompositingLayer: 0x600000220280> layerID = 22 "RenderView 0x111008770"> layerID = 22 "RenderView 0x111008770"
+   |    |    |    |    |    |    |    |    |    |    |    | <WKCompositingView: 0x107822930; frame = (0 0; 0 0); layer = <WKCompositingLayer: 0x600000222fa0> layerID = 24 "TileGrid container"> layerID = 24 "TileGrid container"
+   |    |    |    |    |    |    |    |    |    |    |    |    | <WKCompositingLayer: 0x600000221320> layerID = 32 "tile at 0,0" (layer)
+   |    |    |    |    |    |    |    |    |    |    |    |    | <WKCompositingLayer: 0x600000207420> layerID = 35 "tile at 0,512" (layer)
+   |    |    |    |    |    |    |    |    |    |    |    | <WKCompositingView: 0x107822c30; frame = (0 0; 0 0); anchorPoint = (0, 0); layer = <WKCompositingLayer: 0x60000021ea60> layerID = 25 "Page TiledBacking containment"> layerID = 25 "Page TiledBacking containment"
+   |    |    |    |    |    |    | <WKVisibilityPropagationView: 0x106607a40; frame = (0 0; 0 0); layer = <CALayer: 0x60000020c7c0>>
+   |    |    |    |    |    | <UIView: 0x1067115c0; frame = (0 0; 0 0); anchorPoint = (0, 0); opaque = NO; layer = <CALayer: 0x60000022e580>>
+   |    |    |    |    |    | <_UIScrollViewScrollIndicator: 0x106616420; frame = (794 3; 3 488.333); alpha = 0; autoresize = LM; layer = <CALayer: 0x60000025c000>>
+   |    |    |    |    |    |    | <UIView: 0x1066165d0; frame = (0 0; 3 488.333); backgroundColor = UIExtendedGrayColorSpace 0 0.5; layer = <CALayer: 0x60000025c020>>
+   |    |    |    |    |    | <_UIScrollViewScrollIndicator: 0x1066160f0; frame = (3 498; 791 3); alpha = 0; autoresize = TM; layer = <CALayer: 0x600000257f60>>
+   |    |    |    |    |    |    | <UIView: 0x1066162a0; frame = (0 0; 791 3); backgroundColor = UIExtendedGrayColorSpace 0 0.5; layer = <CALayer: 0x600000257f80>>
+DIAG ios pagina "[800,538,\"complete\",\"rgba(0, 0, 0, 0)\",\"spkui en el móvil\\n\\nEste HTML lo sirve el núcleo Rust de spkui.\\n\\nLlamar a Rust\\nRust en ios saluda a la página (llamada 1)\"]"
