@@ -1,0 +1,133 @@
+# Ventana de un .sb en el simulador de iOS: spk ktn + Kotlin/Native + spkui (rama movil) enlazada dentro de la app.
+name: ventana iOS (simulador)
+on:
+  workflow_dispatch:
+  push:
+    branches: [ios-ventana]
+
+jobs:
+  simulador:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { repository: unoudos/spkui, ref: movil, path: spkui }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: aarch64-apple-ios-sim }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.14.3" }
+
+      - name: Compilar libspkui.a
+        working-directory: spkui
+        run: cargo rustc --release --lib --target aarch64-apple-ios-sim --crate-type staticlib
+
+      - name: Generar el proyecto con spk
+        run: |
+          cargo build --release --no-default-features
+          mkdir ventana
+          cat > ventana/ventana.sb <<'EOF'
+          import ui
+
+          ui.window("Hola iOS", 390, 700)
+          let titulo = ui.label(20, 80, 340, 30, "Hola desde spork en iOS")
+          let boton = ui.button(20, 130, 160, 44, "Saludar")
+          let msg = ui.label(20, 195, 340, 30, "sin pulsar")
+          let reloj = ui.label(20, 240, 340, 30, "")
+
+          var vueltas = 0
+          var veces = 0
+          while true {
+              if ui.clicked(boton) {
+                  veces += 1
+                  ui.set_text(msg, "Saludo número #{veces}")
+              }
+              vueltas += 1
+              if vueltas % 50 == 0 {
+                  ui.set_text(reloj, "El programa .sb lleva #{vueltas / 50} s")
+                  print("vivo #{vueltas / 50}")
+              }
+              ui.wait(20)
+          }
+          EOF
+          ./target/release/spk ktn ventana/ventana.sb -o ventana/app
+          cd ventana/app
+          rm -rf src/linuxX64Main src/mingwX64Main
+          mkdir -p src/iosSimulatorArm64Main/kotlin
+          cp ../../ios-prueba/src/nativeMain/kotlin/runtime_native.kt ../../ios-prueba/src/nativeMain/kotlin/native_compat.kt src/nativeMain/kotlin/
+          cp ../../ios-prueba/src/iosSimulatorArm64Main/kotlin/actual_ios.kt src/iosSimulatorArm64Main/kotlin/
+          cat > src/iosSimulatorArm64Main/kotlin/spkui_ios.kt <<'EOF'
+          import kotlinx.cinterop.*
+          import platform.posix.*
+
+          // En iOS spkui va enlazada dentro de la app (libspkui.a): se busca en el propio ejecutable.
+          actual val spkui_isWindows = false
+          actual fun spkui_libName() = "libspkui.a"
+          actual fun spkui_loadLib(path: String): COpaquePointer? = (-2L).toCPointer<CPointed>()   // RTLD_DEFAULT
+          actual fun spkui_symbol(lib: COpaquePointer, name: String): COpaquePointer? = dlsym(lib, name)
+          EOF
+          cat > build.gradle.kts <<'EOF'
+          plugins { kotlin("multiplatform") version "2.2.20" }
+          repositories { mavenCentral() }
+          kotlin {
+              compilerOptions {
+                  optIn.addAll("kotlinx.cinterop.ExperimentalForeignApi", "kotlin.time.ExperimentalTime", "kotlin.experimental.ExperimentalNativeApi", "kotlin.io.encoding.ExperimentalEncodingApi", "kotlin.concurrent.atomics.ExperimentalAtomicApi")
+              }
+              val lib = System.getenv("SPKUI_A") ?: "libspkui.a"
+              val marcos = listOf("UIKit", "Foundation", "WebKit", "CoreGraphics", "CoreFoundation", "CoreServices",
+                  "Security", "SystemConfiguration", "QuartzCore").flatMap { listOf("-framework", it) }
+              iosSimulatorArm64 { binaries { executable {
+                  baseName = "ventana"; entryPoint = "main"
+                  linkerOpts(listOf("-force_load", lib, "-export_dynamic") + marcos + listOf("-lobjc", "-liconv", "-lresolv", "-lc++"))
+              } } }
+          }
+          EOF
+
+      - name: Enlazar la app
+        working-directory: ventana/app
+        run: SPKUI_A="$GITHUB_WORKSPACE/spkui/target/aarch64-apple-ios-sim/release/libspkui.a" gradle --no-daemon linkReleaseExecutableIosSimulatorArm64
+
+      - name: Montar y arrancar en el simulador
+        run: |
+          APP=out/Ventana.app
+          mkdir -p "$APP"
+          cp ventana/app/build/bin/iosSimulatorArm64/releaseExecutable/ventana.kexe "$APP/Ventana"
+          cat > "$APP/Info.plist" <<'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>CFBundleIdentifier</key><string>dev.spork.ventana</string>
+            <key>CFBundleExecutable</key><string>Ventana</string>
+            <key>CFBundleName</key><string>ventana</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleVersion</key><string>1</string>
+            <key>CFBundleShortVersionString</key><string>0.1</string>
+            <key>LSRequiresIPhoneOS</key><true/>
+            <key>MinimumOSVersion</key><string>15.0</string>
+            <key>UILaunchScreen</key><dict/>
+            <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+          </dict></plist>
+          EOF
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; print(next(d["udid"] for r,l in json.load(sys.stdin)["devices"].items() if "iOS" in r for d in l if d["name"].startswith("iPhone")))')
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl launch --stdout="$PWD/out/stdout.log" --stderr="$PWD/out/stderr.log" "$UDID" dev.spork.ventana
+          sleep 30
+          xcrun simctl io "$UDID" screenshot out/captura.png
+          xcrun simctl spawn "$UDID" launchctl list > out/procesos.txt
+          cat out/stdout.log out/stderr.log || true
+          grep dev.spork.ventana out/procesos.txt | grep -qv '^-' || { echo "La app se ha cerrado"; exit 1; }
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ios-ventana
+          path: |
+            out/captura.png
+            out/*.log
+            ~/Library/Logs/DiagnosticReports/Ventana*
