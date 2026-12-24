@@ -16,13 +16,77 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
-        with: { repository: unoudos/spkui, ref: movil, path: spkui }
+        with: { repository: unoudos/spkui, ref: main, path: spkui }
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: aarch64-apple-ios-sim }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.14.3" }
+
+      - name: Subir spkui a tao 0.38.0
+        working-directory: spkui
+        run: |
+          cat > ../sube_tao.py <<'PY'
+          # Sube spkui a tao 0.38.0 (con wry, muda, rfd y gtk). Ejecutar dentro de la carpeta de spkui.
+          import io, shutil, tarfile, urllib.request
+          V = '0.38.0'
+
+          def cambia(p, a, b):
+              s = open(p, encoding='utf-8', newline='').read()
+              if '\r\n' in s:
+                  a, b = a.replace('\n', '\r\n'), b.replace('\n', '\r\n')
+              assert s.count(a) == 1, (p, a)
+              open(p, 'w', encoding='utf-8', newline='').write(s.replace(a, b))
+
+          req = urllib.request.Request(f'https://static.crates.io/crates/tao/tao-{V}.crate', headers={'User-Agent': 'spkui'})
+          datos = urllib.request.urlopen(req).read()
+          shutil.rmtree('movil/tao')
+          with tarfile.open(fileobj=io.BytesIO(datos), mode='r:gz') as t:
+              t.extractall('movil')
+          shutil.move(f'movil/tao-{V}', 'movil/tao')
+          shutil.rmtree('movil/tao/examples', ignore_errors=True)
+
+          ios = 'movil/tao/src/platform_impl/ios/'
+          guarda = ('  // spkui: antes de UIApplicationMain no existe la aplicación (ventana creada antes de `run`)\n'
+                    '  if !crate::platform_impl::platform::scene::app_exists() {\n'
+                    '    return None;\n'
+                    '  }\n')
+          for firma in ('pub unsafe fn unitialized_scene() -> Option<Retained<UIWindowScene>> {\n',
+                        'pub unsafe fn first_window_scene() -> Option<Retained<UIWindowScene>> {\n'):
+              cambia(ios + 'app_state.rs', firma, firma + guarda)
+          cambia(ios + 'scene.rs',
+                 '// true when the app enabled `UIApplicationSupportsMultipleScenes`',
+                 '// spkui: `sharedApplication` es nil hasta que corre `UIApplicationMain`; objc2 entra en pánico si lo es\n'
+                 'pub unsafe fn app_exists() -> bool {\n'
+                 '  let app: *mut objc2::runtime::AnyObject = msg_send![class!(UIApplication), sharedApplication];\n'
+                 '  !app.is_null()\n'
+                 '}\n\n'
+                 '// true when the app enabled `UIApplicationSupportsMultipleScenes`')
+          cambia(ios + 'scene.rs', 'pub unsafe fn app_supports_multiple_scenes() -> bool {\n',
+                 'pub unsafe fn app_supports_multiple_scenes() -> bool {\n'
+                 '  // spkui: ver app_exists\n'
+                 '  if !app_exists() {\n'
+                 '    return false;\n'
+                 '  }\n')
+
+          for a, b in (('tao          = "0.37"', 'tao          = "0.38"'),
+                       ('wry          = { version = "0.57"', 'wry          = { version = "0.58"'),
+                       ('gtk = "0.18"', 'gtk = "0.19"'),
+                       ('muda         = "0.15"  ', 'muda         = "0.22"  '),
+                       ('rfd          = "0.12"', 'rfd          = "0.18"'),
+                       ('# tao 0.37.3 con', '# tao 0.38.0 con')):
+              cambia('Cargo.toml', a, b)
+          cambia('movil/LEEME.md', 'tao 0.37.3', 'tao 0.38.0')
+          cambia('src/lib.rs', 'muda::MenuEvent::set_event_handler(Some(move |e: muda::MenuEvent| {',
+                 'muda::MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |e: muda::MenuEvent| {')
+          cambia('src/lib.rs', 'let _ = proxy_menu.lock().unwrap().send_event(());\n        }));\n',
+                 'let _ = proxy_menu.lock().unwrap().send_event(());\n        })));\n')
+          cambia('src/stubs_movil.rs', "pub fn set_event_handler<F: Fn(MenuEvent) + Send + Sync + 'static>(_: Option<F>) {}",
+                 'pub fn set_event_handler(_: Option<std::sync::Arc<dyn Fn(MenuEvent) + Send + Sync>>) {}')
+          print(f'spkui: tao {V} puesto')
+          PY
+          python3 ../sube_tao.py
 
       - name: Parche de tao para iOS
         run: |
@@ -189,12 +253,14 @@ jobs:
       - name: Guardar capturas en la rama
         if: always()
         run: |
+          git fetch origin ios-ventana
+          git reset origin/ios-ventana
           mkdir -p resultado
           cp out/*.png out/*.log resultado/
           git config user.name github-actions
           git config user.email github-actions@users.noreply.github.com
           git add -f resultado
-          git commit -m "resultado de la prueba de ventana"
+          git commit -m "resultado de la prueba de ventana (tao 0.38.0)"
           git push
 
       - uses: actions/upload-artifact@v7
