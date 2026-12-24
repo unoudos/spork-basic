@@ -1,0 +1,15 @@
+DIAG programa lanzado
+DIAG abriendo ventana, html=44763
+DIAG mensaje hr
+DIAG eval 0 sbui.window("Hola iOS",390,700);sbui.create("label",20,80,340,30,"Hola desde spork en iOS"
+DIAG eval 0 sbui.setText(4,"El programa .sb lleva 1 s");
+DIAG eval 0 sbui.setText(4,"El programa .sb lleva 2 s");
+DIAG eval 0 sbui.setText(4,"El programa .sb lleva 3 s");
+DIAG eval 0 sbui.setText(4,"El programa .sb lleva 4 s");
+DIAG eval 0 sbui.setText(4,"El programa .sb lleva 5 s");
+DIAG eval 0 sbui.setText(4,"El programa .sb lleva 6 s");
+DIAG eval 0 sbui.setText(4,"El programa .sb lleva 7 s");
+DIAG eval 0 sbui.setText(4,"El programa .sb lleva 8 s");
+DIAG eval 0 sbui.setText(4,"El programa .sb lleva 9 s");
+DIAG eval 0 sbui.setText(4,"El programa .sb lleva 10 s");
+DIAG eval 0 sbui.setText(4,"El programa .sb lleva 11 s");
