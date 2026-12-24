@@ -528,6 +528,8 @@ print(rs.suma(2, 40))
 
 Necesita Rust instalado. Las dependencias se piden con `#@crate nombre = "versión"`.
 
+Al ejecutar `programa.sb`, los bloques `rs{}` y `c{}` del programa principal dejan la DLL a su lado: `programa.dll` (`.so` en Linux); si hay de los dos, la de C es `programa_c.dll`. Solo se recompila si cambia el código, y no se pisa una DLL con ese nombre que no haya hecho spk. Sus funciones usan la convención interna de spk, así que la DLL es para spk, no para llamarla desde otros lenguajes.
+
 ### Bloques en C
 
 Lo mismo que `rs { }`, pero con C. Necesita `gcc`, `clang` o `cc` en el PATH (o el que indiques en la variable `SPK_CC`). Compila en segundos y no usa cargo.
@@ -1381,7 +1383,7 @@ Kotlin, HTML, HTV y HTX escriben en su propia carpeta junto al `.sb` (`programa_
 | Directiva | Resultado |
 |---|---|
 | `#@kt` | Kotlin para la JVM; compila con `kotlinc` y ejecuta (runtime aparte, en `SbRuntime.kt`) |
-| `#@kt-and` / `#@kt-and run` | Kotlin para Android / además crea el proyecto Gradle y lo lanza en el emulador |
+| `#@kt-and` / `#@kt-and run` (o `#@and`) | Kotlin para Android / además crea el proyecto Gradle y lo lanza en el emulador |
 | `#@kt compose` | Ventana de Jetpack Compose en el PC, sin emulador (necesita `gradle`) |
 | `#@kt-and compose` | Como `#@kt-and`, pero la ventana es Jetpack Compose, sin WebView (experimental) |
 | `#@ts`, `#@js` | TypeScript / JavaScript, ejecutado con Bun o Node |
@@ -1390,7 +1392,33 @@ Kotlin, HTML, HTV y HTX escriben en su propia carpeta junto al `.sb` (`programa_
 | `#@rs` | genera Rust, lo compila con `rustc` (o `cargo`) y lo ejecuta; `#@rs norun` solo compila (experimental) |
 | `#@spk3d` | guion para Spk3d |
 
-**Rust (`spk rs` / `#@rs`, experimental).** Traduce el programa a Rust. Sin dependencias sale un `.rs` que compila `rustc`; si usa `re`, hora local o `#@crate`, sale un proyecto de `cargo`. Admite tipos básicos, arrays, diccionarios, structs, `ref`, globales, funciones como valor y anónimas, `try/catch` y `fail`, `@memo`, `rs{}`, `json`, `xml`, `text`, `math`, `fs`, `os`, `time` y `random`. Los programas con ventana (ventana, dibujo, widgets, sonido, teclado y ratón) usan `rs/ui`, que es el mismo código de ventana de `spk` compilado como biblioteca: la primera vez tarda varios minutos (compila `spkui`), y el ejecutable se copia junto al `.sb`. No admite `ui.pixels`, `mix`, micrófono, GPS, `net`, `sql`, `storage`, `serial`, `audio`, `fs.write_png` ni bloques `c{}`, `js{}`, `kt{}` o `html{}`: da un error al generar. Algún mensaje de error de ejecución puede no coincidir con el de spk. Ejemplo: `example/emit_rs/rs_basico.sb`.
+**Rust (`spk rs` / `#@rs`, experimental).** Traduce el programa a Rust. Sin dependencias sale un `.rs` que compila `rustc`; si usa `re`, hora local o `#@crate`, sale un proyecto de `cargo`. Admite tipos básicos, arrays, diccionarios, structs, `ref`, globales, funciones como valor y anónimas, `try/catch` y `fail`, `@memo`, `rs{}`, `json`, `xml`, `text`, `math`, `fs`, `os`, `time` y `random`. `mix`, el micrófono (`audio.mic_*`) y `ui.pixels` también van por esa biblioteca, con o sin ventana. Los programas con ventana (ventana, dibujo, widgets, sonido, teclado y ratón) usan `rs/ui`, que es el mismo código de ventana de `spk` compilado como biblioteca: la primera vez tarda varios minutos (compila `spkui`), y el ejecutable se copia junto al `.sb`. No admite GPS, `net`, `sql`, `storage`, `serial`, `audio`, `fs.write_png` ni bloques `c{}`, `js{}`, `kt{}` o `html{}`: da un error al generar. Algún mensaje de error de ejecución puede no coincidir con el de spk. Ejemplo: `example/emit_rs/rs_basico.sb`.
+
+**Rust directo en `#@rs`.** Aquí `rs{}` no crea ninguna DLL: el código entra tal cual en el Rust generado.
+
+- Un bloque con solo declaraciones (`use`, `fn`, `struct`, `impl`…) va fuera de `main`. Sus `pub fn` con tipos `i64`, `f64`, `bool`, `String` o `&str` se llaman desde spk; el resto se usa desde otros bloques `rs{}`.
+- Un bloque con sentencias se copia donde está escrito y ve las variables locales con su nombre (`int` es `i64`, `float` es `f64`, `string` es `String`). Solo puede cambiar las declaradas con `var`. Lo que declare con `let` no se ve desde spk.
+- Las librerías se piden con `#@crate` y se usan en cualquier bloque.
+
+```
+#@rs
+#@crate itoa = "1"
+
+var total = 0
+rs {
+    let mut b = itoa::Buffer::new();
+    println!("{}", b.format(40));
+    total = 42;
+}
+print(total)
+```
+
+Un programa con bloques de sentencias solo funciona en `#@rs` / `spk rs`, no en el intérprete. Las globales no se ven por su nombre dentro de `rs{}`.
+
+**Kotlin directo en `#@kt`.** `kt{}` se copia donde está escrito; sus líneas `import` se suben al principio del archivo y un bloque que solo declare `fun`, `class`, `object`… va fuera de las funciones (no ve las variables locales). Las librerías se piden así:
+
+- `#@jar ruta.jar` (relativa al `.sb`): se compila con `kotlinc`.
+- `#@maven grupo:artefacto:versión`: necesita `gradle`; con `#@kt` crea `nombre_gradle/`. También vale en `#@kt compose` y `#@kt-and`.
 
 No todo está disponible en todos los destinos:
 
@@ -1412,7 +1440,7 @@ En una página (`#@html`, `#@htv`):
 - `fs.mkdir` no hace nada, y `fs.is_dir` siempre da `false`.
 - Abierta con spk, `net` puede pedir a cualquier web. En un navegador normal, el servidor tiene que permitirlo (CORS).
 
-El icono de la ventana es `icon.ico` o `icon.png`, junto al programa o en `assets/`. Si no hay ninguno, sale el rayo de spkui.
+El icono de la ventana es `icon.ico` o `icon.png`, junto al programa o en `assets/`. Si no hay ninguno, sale el rayo de spkui. El mismo icono se usa solo en el APK de `#@kt-and` y, en Windows, dentro del `.exe` de `spk rs` cuando el programa se compila con cargo (con ventana o con `#@crate`). Basta con uno de los dos archivos: un `.ico` sirve para el APK si lleva dentro una imagen PNG, y un `.png` sirve para el `.exe` si mide 256x256 o menos.
 
 ### Opciones de publicación de una página (todas opcionales)
 

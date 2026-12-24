@@ -113,10 +113,16 @@ fn execute(cmd: &str, file: &str) {
         wasm::run_target(file);
         return;
     }
+    if matches!(cmd, "run" | "interp") { rs::set_main(std::path::Path::new(file)); }
+    let directo = cmd == "rs" || (matches!(cmd, "run" | "check")
+        && std::fs::read_to_string(file).is_ok_and(|c| c.lines().next().and_then(|l| l.split_whitespace().next()) == Some("#@rs")));
+    if directo { rs::set_direct(); }
     let prog = compile(file);
 
     // `#@kt` en la primera línea: el programa se genera como Kotlin y (si hay kotlinc) se compila y ejecuta
     let first = std::fs::read_to_string(file).ok().and_then(|c| c.lines().next().map(|l| l.trim().to_string())).unwrap_or_default();
+    // `#@and` es lo mismo que `#@kt-and`, con las mismas opciones (`compose`, `norun`)
+    let first = match first.strip_prefix("#@and") { Some(r) if r.is_empty() || r.starts_with(char::is_whitespace) => format!("#@kt-and{}", r), _ => first };
     // `#@kt-native` (o `#@kt-nativo`): Kotlin/Native sin JVM; hace lo mismo que `spk ktn` y además compila con Gradle y ejecuta
     let hdr_native = cmd == "run" && ["#@kt-native", "#@kt-nativo"].iter().any(|h| first == *h || first.starts_with(&format!("{} ", h)));
     let cmd = if hdr_native { "ktn" } else { cmd };
@@ -161,20 +167,39 @@ fn execute(cmd: &str, file: &str) {
         return;
     }
     if kt_directive {
-        let (runtime, code) = emit_kt::emit_split(&prog, false).unwrap_or_else(|e| { eprintln!("Error al generar Kotlin:\n{}", e); exit(1) });
+        let libs = KtLibs::read(file);
+        // con `#@maven` las librerías (y las suyas) las descarga Gradle
+        if !libs.maven.is_empty() {
+            gradle_jvm(file, &prog, &libs, !first.split_whitespace().any(|w| w == "norun"));
+            return;
+        }
+        let (runtime, mut code) = emit_kt::emit_split(&prog, false).unwrap_or_else(|e| { eprintln!("Error al generar Kotlin:\n{}", e); exit(1) });
+        // con `#@jar` la clase de entrada se llama por su nombre (`java -jar` no admite más classpath)
+        if !libs.jars.is_empty() { code.insert_str(0, "@file:JvmName(\"SbMain\")\n"); }
+        let cp = std::env::join_paths(&libs.jars).unwrap_or_default();
         let kt = target_file(file, "kt", "kt");
         let jar = kt.with_extension("jar");
         std::fs::write(&kt, code).unwrap_or_else(|e| { eprintln!("No puedo escribir {}: {}", kt.display(), e); exit(1) });
         let rt = write_runtime(&kt, "SbRuntime.kt", &runtime);
         let kc = find_kotlinc();
-        let built = std::process::Command::new(&kc).arg(&kt).arg(&rt).args(["-nowarn", "-include-runtime", "-d"]).arg(&jar).status();
+        let mut kcmd = std::process::Command::new(&kc);
+        kcmd.arg(&kt).arg(&rt).args(["-nowarn", "-include-runtime", "-d"]).arg(&jar);
+        if !libs.jars.is_empty() { kcmd.arg("-cp").arg(&cp); }
+        let built = kcmd.status();
         match built {
             Ok(st) if st.success() => {
                 let dir = std::path::Path::new(file).parent().map(|d| if d.as_os_str().is_empty() { std::path::PathBuf::from(".") } else { d.to_path_buf() }).unwrap_or_else(|| ".".into());
                 let dir = std::fs::canonicalize(&dir).map(|c| c.to_string_lossy().trim_start_matches(r"\\?\").to_string()).unwrap_or_else(|_| dir.to_string_lossy().to_string());
                 let mut jc = std::process::Command::new("java");
                 // el GC en serie va el doble de rápido que G1 en programas que crean muchos structs (sin coste en los demás)
-                jc.arg("-XX:+UseSerialGC").arg("-jar").arg(&jar).args(std::env::args().skip(3)).env("SPK_ASSET_DIR", dir);
+                jc.arg("-XX:+UseSerialGC");
+                if libs.jars.is_empty() { jc.arg("-jar").arg(&jar); }
+                else {
+                    let mut all = vec![std::path::absolute(&jar).unwrap_or_else(|_| jar.clone())];
+                    all.extend(libs.jars.iter().cloned());
+                    jc.arg("-cp").arg(std::env::join_paths(all).unwrap_or_default()).arg("SbMain");
+                }
+                jc.args(std::env::args().skip(3)).env("SPK_ASSET_DIR", dir);
                 if let Ok(me) = std::env::current_exe() { jc.env("SPK_EXE", me); }
                 let st = jc.status();
                 exit(st.ok().and_then(|s| s.code()).unwrap_or(1));
@@ -436,6 +461,60 @@ fn serve_cli(args: &[String]) {
 
 /// `<carpeta del .sb>/<nombre>_<destino>/<nombre>.<ext>`, creando la carpeta
 /// escribe el Rust (un `.rs`, o un proyecto de cargo si necesita dependencias) y, con `#@rs`, lo compila y ejecuta
+const BUILD_ICON: &str = r#"fn main() {
+    println!("cargo:rerun-if-changed=app.ico");
+    #[cfg(windows)]
+    {
+        let mut res = winres::WindowsResource::new();
+        res.set_icon("app.ico");
+        if let Err(e) = res.compile() {
+            println!("cargo:warning=no se pudo incrustar el icono: {e}");
+        }
+    }
+}
+"#;
+
+/// Icono del programa (`icon.png` / `icon.ico` junto al `.sb` o en `assets/`), como (PNG, ICO).
+/// Si solo está uno de los dos, el otro sale de él cuando se puede.
+fn app_icons(src: &std::path::Path) -> (Option<Vec<u8>>, Option<Vec<u8>>) {
+    let read = |names: [&str; 2]| names.iter().find_map(|n| std::fs::read(src.with_file_name(n)).ok());
+    let png = read(["icon.png", "assets/icon.png"]).filter(|p| p.starts_with(b"\x89PNG") && p.len() > 24);
+    let ico = read(["icon.ico", "assets/icon.ico"]);
+    let from_ico = || ico.as_deref().and_then(png_in_ico);
+    let from_png = || png.as_deref().and_then(ico_of_png);
+    (png.clone().or_else(from_ico), ico.clone().or_else(from_png))
+}
+
+/// la imagen PNG más grande que lleve un `.ico`
+fn png_in_ico(ico: &[u8]) -> Option<Vec<u8>> {
+    let le = |i: usize, n: usize| ico.get(i..i + n).map(|b| b.iter().rev().fold(0usize, |a, &x| a * 256 + x as usize));
+    (0..le(4, 2)?)
+        .filter_map(|k| {
+            let e = 6 + 16 * k;
+            let (len, at) = (le(e + 8, 4)?, le(e + 12, 4)?);
+            let data = ico.get(at..at.checked_add(len)?)?;
+            let width = match le(e, 1)? { 0 => 256, w => w };
+            data.starts_with(b"\x89PNG").then_some((width, data))
+        })
+        .max_by_key(|(w, _)| *w)
+        .map(|(_, d)| d.to_vec())
+}
+
+/// envuelve un PNG de hasta 256x256 en un `.ico`
+fn ico_of_png(png: &[u8]) -> Option<Vec<u8>> {
+    let dim = |i: usize| png.get(i..i + 4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
+    let (w, h) = (dim(16)?, dim(20)?);
+    if w > 256 || h > 256 {
+        eprintln!("Aviso: icon.png mide {}x{}; para el icono del .exe usa uno de 256x256 o menos, o un icon.ico", w, h);
+        return None;
+    }
+    let mut ico = vec![0, 0, 1, 0, 1, 0, w as u8, h as u8, 0, 0, 1, 0, 32, 0];
+    ico.extend((png.len() as u32).to_le_bytes());
+    ico.extend(22u32.to_le_bytes());
+    ico.extend_from_slice(png);
+    Some(ico)
+}
+
 fn build_rs(file: &str, out: emit_rs::Output, explicit: Option<std::path::PathBuf>, header: Option<Vec<String>>) {
     let write = |p: &std::path::Path, t: &str| std::fs::write(p, t).unwrap_or_else(|e| { eprintln!("No puedo escribir {}: {}", p.display(), e); exit(1) });
     let cargo = !out.deps.is_empty();
@@ -459,7 +538,18 @@ fn build_rs(file: &str, out: emit_rs::Output, explicit: Option<std::path::PathBu
             let lock = dir.join("Cargo.lock");
             if !lock.exists() { let _ = std::fs::copy(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.lock"), lock); }
         }
-        let toml = format!("[package]\nname = \"{}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\n{}\n\n[profile.release]\noverflow-checks = true\n\n[workspace]\n", name, out.deps.join("\n"));
+        let mut toml = format!("[package]\nname = \"{}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\n{}\n\n[profile.release]\noverflow-checks = true\n\n[workspace]\n", name, out.deps.join("\n"));
+        // en Windows el icono va dentro del .exe
+        if let (Some(dir), true) = (manifest.as_ref().and_then(|m| m.parent()), src.ends_with("src/main.rs")) {
+            let _ = std::fs::remove_file(dir.join("build.rs"));
+            let _ = std::fs::remove_file(dir.join("app.ico"));
+            if let Some(ico) = app_icons(std::path::Path::new(file)).1 {
+                if std::fs::write(dir.join("app.ico"), ico).is_ok() {
+                    write(&dir.join("build.rs"), BUILD_ICON);
+                    toml += "\n[target.'cfg(windows)'.build-dependencies]\nwinres = \"0.1\"\n";
+                }
+            }
+        }
         match &manifest { Some(m) if src.ends_with("src/main.rs") => write(m, &toml), _ => eprintln!("Aviso: necesita estas dependencias de cargo:\n{}", out.deps.join("\n")) }
     }
     let Some(header) = header else { println!("Rust generado en {}", src.display()); return; };
@@ -640,6 +730,65 @@ fn android_libs() -> Option<std::path::PathBuf> {
 
 fn is_generated_kt(f: &std::path::Path) -> bool { std::fs::read_to_string(f).map(|t| t.starts_with("// Generado por `spk`")).unwrap_or(false) }
 
+/// librerías de Kotlin del programa: `#@jar ruta.jar` (relativa al `.sb`) y `#@maven grupo:artefacto:versión`
+struct KtLibs { jars: Vec<std::path::PathBuf>, maven: Vec<String> }
+
+impl KtLibs {
+    fn read(file: &str) -> KtLibs {
+        let src = std::fs::read_to_string(file).unwrap_or_default();
+        let dir = std::path::Path::new(file).parent().map(|d| d.to_path_buf()).unwrap_or_default();
+        let mut l = KtLibs { jars: vec![], maven: vec![] };
+        for line in src.lines().map(str::trim) {
+            if let Some(j) = line.strip_prefix("#@jar ") {
+                let p = dir.join(j.trim().trim_matches('"'));
+                if !p.is_file() { eprintln!("#@jar: no existe {}", p.display()); exit(1) }
+                l.jars.push(std::path::absolute(&p).unwrap_or(p));
+            } else if let Some(m) = line.strip_prefix("#@maven ") {
+                let m = m.trim().trim_matches('"');
+                if m.split(':').count() < 3 || !m.chars().all(|c| c.is_ascii_alphanumeric() || ".:-_+@".contains(c)) { eprintln!("#@maven: se espera grupo:artefacto:versión, no «{}»", m); exit(1) }
+                l.maven.push(m.to_string());
+            }
+        }
+        l
+    }
+
+    /// líneas para el bloque `dependencies` de Gradle
+    fn gradle(&self) -> String {
+        let jars = self.jars.iter().map(|j| format!("    implementation(files(\"{}\"))\n", j.to_string_lossy().replace('\\', "/").replace('$', "\\$")));
+        let maven = self.maven.iter().map(|m| format!("    implementation(\"{}\")\n", m));
+        jars.chain(maven).collect()
+    }
+}
+
+/// `#@kt` con `#@maven`: proyecto Gradle de consola o ventana (spkui), sin Compose
+fn gradle_jvm(file: &str, prog: &ast::Program, libs: &KtLibs, run: bool) {
+    let (runtime, code) = emit_kt::emit_split(prog, false).unwrap_or_else(|e| { eprintln!("Error al generar Kotlin:\n{}", e); exit(1) });
+    let src = std::path::Path::new(file);
+    let name: String = src.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "app".into());
+    let dir = src.with_file_name(format!("{}_gradle", name));
+    let w = |rel: &str, body: &str| { let f = dir.join(rel); if let Some(p) = f.parent() { let _ = std::fs::create_dir_all(p); } std::fs::write(&f, body).unwrap_or_else(|e| { eprintln!("No puedo escribir {}: {}", f.display(), e); exit(1) }); };
+    w("settings.gradle.kts", "pluginManagement {\n    repositories { mavenCentral(); gradlePluginPortal() }\n}\ndependencyResolutionManagement {\n    repositories { mavenCentral(); google() }\n}\nrootProject.name = \"spk-kt\"\n");
+    w("gradle.properties", "org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8\n");
+    w("build.gradle.kts", &format!("plugins {{\n    kotlin(\"jvm\") version \"2.2.10\"\n    application\n}}\n\ndependencies {{\n{}}}\n\napplication {{\n    mainClass.set(\"SbMain\")\n}}\n", libs.gradle()));
+    w("src/main/kotlin/Program.kt", &format!("@file:JvmName(\"SbMain\")\n{}", code));
+    w("src/main/kotlin/SbRuntime.kt", &runtime);
+    println!("Proyecto Gradle en {}", dir.display());
+    if !run { return; }
+    let Some(gradle) = find_gradle() else {
+        eprintln!("`#@maven` necesita `gradle` (en el PATH o en GRADLE_HOME) para descargar las librerías. El proyecto está en {}", dir.display());
+        exit(1)
+    };
+    println!("Compilando con Gradle (la primera vez descarga dependencias y tarda)…");
+    let assets = std::path::absolute(src).ok().and_then(|p| p.parent().map(|d| d.to_path_buf())).unwrap_or_else(|| ".".into());
+    // las comillas protegen los argumentos con espacios; `run` los pasa al programa
+    let args: Vec<String> = std::env::args().skip(3).map(|a| format!("'{}'", a.replace('\'', ""))).collect();
+    let mut c = std::process::Command::new(&gradle);
+    c.arg("-p").arg(&dir).args(["run", "--quiet", "--console=plain"]).env("SPK_ASSET_DIR", assets);
+    if !args.is_empty() { c.arg(format!("--args={}", args.join(" "))); }
+    if let Ok(me) = std::env::current_exe() { c.env("SPK_EXE", me); }
+    exit(c.status().ok().and_then(|s| s.code()).unwrap_or(1));
+}
+
 const MAIN_DESKTOP: &str = include_str!("../kt/MainDesktop.kt");
 const NATIVE_RUNTIME: &str = include_str!("../kt/native/runtime_native.kt");
 const NATIVE_COMPAT: &str = include_str!("../kt/native/native_compat.kt");
@@ -661,10 +810,11 @@ fn desktop_compose(file: &str, prog: &ast::Program, run: bool) {
     let pack = |code: &str| format!("package app.spork\n\n{}", code);
     w("settings.gradle.kts", "pluginManagement {\n    repositories { google(); mavenCentral(); gradlePluginPortal() }\n}\ndependencyResolutionManagement {\n    repositories { google(); mavenCentral() }\n}\nrootProject.name = \"spk-compose\"\n");
     w("gradle.properties", "org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8\n");
+    let libs = KtLibs::read(file).gradle();
     let (plugins, deps) = if has_ui {
         ("    id(\"org.jetbrains.kotlin.plugin.compose\") version \"2.2.10\"\n    id(\"org.jetbrains.compose\") version \"1.8.2\"\n",
-         "dependencies {\n    implementation(compose.desktop.currentOs)\n    implementation(compose.material3)\n}\n\n")
-    } else { ("", "") };
+         format!("dependencies {{\n    implementation(compose.desktop.currentOs)\n    implementation(compose.material3)\n{}}}\n\n", libs))
+    } else { ("", if libs.is_empty() { String::new() } else { format!("dependencies {{\n{}}}\n\n", libs) }) };
     w("build.gradle.kts", &format!("plugins {{\n    kotlin(\"jvm\") version \"2.2.10\"\n{}    application\n}}\n\n{}application {{\n    mainClass.set(\"app.spork.MainKt\")\n}}\n", plugins, deps));
     w("src/main/kotlin/app/spork/Program.kt", &pack(&code));
     w("src/main/kotlin/app/spork/SbRuntime.kt", &pack(&runtime));
@@ -719,6 +869,7 @@ fn android_run(file: &str, source: &str, kt_code: &str, runtime: &str, has_ui: b
         (format!("    defaultConfig {{ ndk {{ abiFilters += listOf({}) }} }}\n    buildFeatures {{ buildConfig = true }}\n", abis.iter().map(|a| format!("\"{}\"", a)).collect::<Vec<_>>().join(", ")),
          "    implementation(\"androidx.core:core-ktx:1.15.0\")\n    implementation(\"androidx.appcompat:appcompat:1.7.0\")\n    implementation(\"androidx.webkit:webkit:1.12.1\")\n    implementation(\"androidx.lifecycle:lifecycle-process:2.8.7\")\n")
     } else { (features.to_string(), deps) };
+    let deps = format!("{}{}", deps, KtLibs::read(file).gradle());
     w("gradle.properties", "org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8\nandroid.useAndroidX=true\nkotlin.code.style=official\nandroid.nonTransitiveRClass=true\nandroid.defaults.buildfeatures.resvalues=true\nandroid.sdk.defaultTargetSdkToCompileSdkIfUnset=false\nandroid.enableAppCompileTimeRClass=false\nandroid.usesSdkInManifest.disallowed=false\nandroid.uniquePackageNames=false\nandroid.dependency.useConstraints=true\nandroid.r8.strictFullModeForKeepRules=false\nandroid.r8.optimizedResourceShrinking=false\nandroid.builtInKotlin=false\nandroid.newDsl=false\n");
     w("local.properties", &format!("sdk.dir={}\n", sdk.to_string_lossy().replace('\\', "\\\\").replace(':', "\\:")));
     w("app/build.gradle.kts", &format!("plugins {{\n    id(\"com.android.application\")\n    id(\"org.jetbrains.kotlin.android\")\n{}}}\n\nandroid {{\n    namespace = \"app.spork\"\n    compileSdk = 36\n    defaultConfig {{\n        applicationId = \"{}\"\n        minSdk = 26\n        targetSdk = 36\n        versionCode = 1\n        versionName = \"1.0\"\n    }}\n    compileOptions {{\n        sourceCompatibility = JavaVersion.VERSION_17\n        targetCompatibility = JavaVersion.VERSION_17\n    }}\n{}}}\n\nkotlin {{\n    compilerOptions {{\n        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)\n    }}\n}}\n\ndependencies {{\n{}}}\n", plugin_app, app_id, features, deps));
@@ -750,7 +901,22 @@ fn android_run(file: &str, source: &str, kt_code: &str, runtime: &str, has_ui: b
     let changes = if background { "orientation|screenSize|keyboardHidden|keyboard|smallestScreenSize|screenLayout|uiMode|density\" android:launchMode=\"singleTask" } else { "orientation|screenSize|keyboardHidden" };
     for p in perms { media.push_str(&format!("    <uses-permission android:name=\"android.permission.{}\" />\n", p)); }
     if uses("camera") { media.push_str("    <uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />\n"); }
-    w("app/src/main/AndroidManifest.xml", &format!("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <uses-permission android:name=\"android.permission.INTERNET\" />\n{}    <application android:label=\"{}\" android:allowBackup=\"false\"{} android:theme=\"{}\">\n        <activity android:name=\"app.spork.MainActivity\" android:exported=\"true\" android:configChanges=\"{}\">\n            <intent-filter>\n                <action android:name=\"android.intent.action.MAIN\" />\n                <category android:name=\"android.intent.category.LAUNCHER\" />\n            </intent-filter>\n{}        </activity>\n{}    </application>\n</manifest>\n", media, name.replace('&', "y").replace('<', ""),
+    // el icono de la app: el mismo `icon.png` / `icon.ico` que usa la ventana
+    let res_icon = dir.join("app/src/main/res/drawable-nodpi/ic_launcher.png");
+    let _ = std::fs::remove_file(&res_icon);
+    let (png, ico) = app_icons(src);
+    let launcher = match png {
+        Some(png) => {
+            let _ = std::fs::create_dir_all(res_icon.with_file_name(""));
+            if let Err(e) = std::fs::write(&res_icon, png) { eprintln!("No puedo escribir el icono {}: {}", res_icon.display(), e); exit(1) }
+            " android:icon=\"@drawable/ic_launcher\""
+        }
+        None => {
+            if ico.is_some() { eprintln!("Aviso: icon.ico no lleva ninguna imagen PNG; para el icono del APK pon también un icon.png"); }
+            ""
+        }
+    };
+    w("app/src/main/AndroidManifest.xml", &format!("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n    <uses-permission android:name=\"android.permission.INTERNET\" />\n{}    <application android:label=\"{}\" android:allowBackup=\"false\"{}{} android:theme=\"{}\">\n        <activity android:name=\"app.spork.MainActivity\" android:exported=\"true\" android:configChanges=\"{}\">\n            <intent-filter>\n                <action android:name=\"android.intent.action.MAIN\" />\n                <category android:name=\"android.intent.category.LAUNCHER\" />\n            </intent-filter>\n{}        </activity>\n{}    </application>\n</manifest>\n", media, name.replace('&', "y").replace('<', ""), launcher,
         // con ui.web la página puede conectar con un servidor de la red local (`ws://`, `http://`), que va sin cifrar
         if spkui || kt_code.contains("sbui_ui_web(") { " android:usesCleartextTraffic=\"true\"" } else { "" },
         if spkui { "@style/Theme.AppCompat.NoActionBar" } else { "@android:style/Theme.Material.Light.NoActionBar" },

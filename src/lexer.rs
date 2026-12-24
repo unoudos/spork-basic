@@ -51,7 +51,9 @@ pub fn lex(src: &str) -> Result<Vec<Token>, String> {
                         let x = c[m];
                         if x == '\n' { line += 1; }
                         // cadenas y comentarios del código nativo: las llaves de dentro no cuentan
-                        if x == '"' || x == '\'' || x == '`' {
+                        // en Rust, `'a` es un tiempo de vida, no el principio de un carácter
+                        let lifetime = word == "rs" && x == '\'' && c.get(m + 1) != Some(&'\\') && c.get(m + 2) != Some(&'\'');
+                        if !lifetime && (x == '"' || x == '\'' || x == '`') {
                             code.push(x); m += 1;
                             while m < c.len() && c[m] != x { if c[m] == '\\' && m + 1 < c.len() { code.push(c[m]); m += 1; } if c[m] == '\n' { line += 1; } code.push(c[m]); m += 1; }
                             if m < c.len() { code.push(c[m]); m += 1; }

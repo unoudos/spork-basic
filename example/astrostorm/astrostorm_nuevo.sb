@@ -1,4 +1,4 @@
-
+#@and
 // Astro Storm — shoot'em up vertical en spork-basic
 // Arrastra el dedo (o el ratón) para mover la nave; dispara sola. También las flechas.
 //   spk astrostorm.sb          ventana normal
@@ -85,6 +85,19 @@ let S_JEFE = compila(["..........gggG", "........ggGGGG", "......ggGGppPP", "...
     "ggGGppPPrrRRcw", "gGGppPPrrRRccw", "GGppPPrrRRRcww", "GppPPrrRRRccwc", "ppPPrrRR..RRcw",
     "pPP.rrR.....Rc", "P...rR......RR"])
 
+// los otros cuatro jefes (mismo tamaño que S_JEFE)
+let S_CANGREJO = compila(["rr............", "rrr...........", "r.rr......oooo", "...rr...oooooo", "...rrrooooyyoo",
+    "....rooooywwyo", "..rrrrRRooyyoo", ".rr..rRRRRoooo", "rr..rr.RRRRRRR", "r..rr..rr.RRRR", "...r..rr..r...", "......r...r..."])
+let S_MEDUSA = compila([".........ccccc", ".......ccccccc", ".....cccbbbbbb", "....ccbbbwwbbb", "...ccbbbwwwwbb",
+    "...cbbbbbwwbbb", "...cBBBBBBBBBB", "...B.BB.BB.BBB", "...c..c..c..cc", "..c..c..c..c..", "..c...c..c...c", ".c....c.c....c"])
+let S_AVISPON = compila(["ww.......kk...", "wwww......kk..", ".wwwww...yyyyy", "..wwwwwwyyrryy", "...wwwwwyyrryy",
+    ".....wwKKKKKKK", ".......yyyyyyy", ".......KKKKKKK", "........yyyyyy", ".........KKKKK", "...........yyy", ".............y"])
+let S_CALAVERA = compila([".......wwwwwww", ".....wwwwwwwww", "....wwwwwwwwww", "...wwwwwwwwwww", "pp.wPPPPwwwwww",
+    "ppwwPrrPwwwwww", ".pwwPPPPwwwwPP", "..pwwwwwwwwwPP", "....wwwwwwwwww", ".....wwgwgwgwg", ".....ww.w.w.w.", "......gggggggg"])
+let JEFES = ["NODRIZA", "CANGREJO", "MEDUSA", "AVISPON", "CALAVERA"]
+let JEFES_NIVEL = 5       // cada cuántos jefes sube el nivel
+let JEFES_META = 20       // jefes que hay que vencer para ganar (y se sigue)
+
 // dibuja un sprite centrado en (cx, cy); flash = true lo pinta de blanco (golpe)
 fn sprite([int] s, int w, int h, int cx, int cy, int esc, bool flash) {
     let x0 = cx - w * esc / 2
@@ -99,12 +112,21 @@ fn sprite([int] s, int w, int h, int cx, int cy, int esc, bool flash) {
 }
 
 // ---------- estado del juego ----------
+var bombas = 3
+var destello = 0          // fotogramas que dura el fogonazo de la bomba
+var toque_t = -100        // para detectar el doble toque
+var toque_x = 0
+var toque_y = 0
+var espacio = false
 var estado = "titulo"      // titulo | juego | fin
 var puntos = 0
 var record = 0
 var vidas = 3
 var creditos = 3
-var vuelta = 0
+var vuelta = 0            // jefes vencidos
+var fase = 1              // nivel del juego (`nivel` es el del arma)
+var rotulo = 0            // fotogramas que queda el aviso de nivel
+var fiesta = 0            // fotogramas que queda el "has ganado"
 var T = 0
 var scroll = 0.0
 var extra = 30000
@@ -165,7 +187,8 @@ fn reinicia(bool todo) {
     E = []  PB = []  EB = []  PU = []  FX = []  PL = []
     grp_vivos = []  grp_roto = []
     jefe_vivo = false  jefe_t = 0  aviso = 0  sig_aire = 90  sig_suelo = 20
-    if todo { puntos = 0  vidas = 3  vuelta = 0  creditos = 3  extra = 30000 }
+    rotulo = 0  fiesta = 0  bombas = 3  destello = 0  toque_t = -100
+    if todo { puntos = 0  vidas = 3  vuelta = 0  fase = 1  creditos = 3  extra = 30000 }
     px = 112.0  py = float(BOT - 40)  tx_ = px  ty_ = py
     vivo = true  nivel = 1  inmune = 120  escudo = 0  energia = 0.0  enfria = 0  renace = 0
 }
@@ -208,6 +231,10 @@ fn tiro(float dx, float vx) {
 fn dispara() {
     if nivel == 1 { tiro(0.0, 0.0) } else if nivel == 2 { tiro(-3.0, 0.0)  tiro(3.0, 0.0) } else if nivel == 3 { tiro(0.0, 0.0)  tiro(-5.0, -0.7)  tiro(5.0, 0.7) } else { tiro(-3.0, 0.0)  tiro(3.0, 0.0)  tiro(-7.0, -1.0)  tiro(7.0, 1.0)  tiro(-10.0, -2.0)  tiro(10.0, 2.0) }
 }
+
+// música: "8-bit Epic Space Shooter Music" de HydroGene (CC0), en assets/musica.mp3
+// https://opengameart.org/content/8-bit-epic-space-shooter-music
+fn musica() { if sonido { ui.play_sound_loop_volume("assets/musica.mp3", 40) } }
 
 fn muere() {
     vivo = false
@@ -252,7 +279,7 @@ fn formacion() {
     for i in 0..5 {
         var e = nueva(K_OLA, x0, float(TOP - 10), 11, 7, 1, 200)
         e.amp = amp  e.ph = ph  e.delay = i * 12  e.grp = g
-        e.vy = 1.4 + float(vuelta) * 0.1
+        e.vy = 1.4 + float(dureza()) * 0.1
         e.cd = ri(40, 120)
         push(E, e)
     }
@@ -264,7 +291,7 @@ fn drones() {
     for i in 0..4 {
         var e = nueva(K_DRON, float(sx0 + i * 30), float(TOP - 10 - i * 14), 11, 7, 1, 100)
         e.amp = 14.0  e.ph = ph + float(i) * 0.8
-        e.vy = 1.0 + float(vuelta) * 0.08
+        e.vy = 1.0 + float(dureza()) * 0.08
         e.cd = ri(30, 90)
         push(E, e)
     }
@@ -278,8 +305,11 @@ fn buzos() {
     }
 }
 
+// dificultad de 0 a 8: sube con los primeros jefes y con los primeros niveles, y ahí se queda
+fn dureza() -> int { return min(vuelta, 4) + min(fase - 1, 4) }
+
 fn jefe() {
-    var e = nueva(K_JEFE, 112.0, float(TOP - 30), 50, 22, 140 + 50 * vuelta, 0)
+    var e = nueva(K_JEFE, 112.0, float(TOP - 30), 50, 22, 140 + 50 * dureza(), 0)
     e.cd = 90
     e.fl = 0
     e.amp = 200.0            // amp hace de segundo contador de disparos del jefe
@@ -303,7 +333,7 @@ fn director() {
     if sig_aire <= 0 {
         let r = random(100)
         if r < 35 { formacion() } else if r < 60 { drones() } else if r < 85 { buzos() } else { formacion() }
-        sig_aire = max(40, ri(80, 140) - vuelta * 10)
+        sig_aire = max(40, ri(80, 140) - dureza() * 10)
     }
 }
 
@@ -325,6 +355,40 @@ fn mata(ref Ent e) {
     }
 }
 
+fn abanico(float x, float y, int n, float paso, float v) {
+    let a = atan2(py - y, px - x)
+    for k in 0..n { bala_enem(x, y, a + (float(k) - float(n - 1) / 2.0) * paso, v) }
+}
+
+fn anillo(float x, float y, int n, float v) {
+    let o = rnd(0.0, 6.28)
+    for k in 0..n { bala_enem(x, y, o + float(k) * 6.283 / float(n), v) }
+}
+
+fn sube_fase() {
+    let antes = fase
+    fase = 1 + vuelta / JEFES_NIVEL
+    if fase != antes { rotulo = 180 }
+    if vuelta == JEFES_META { fiesta = 420  inmune = 420 }
+}
+
+// borra las balas enemigas y daña a todo lo que hay en pantalla
+fn bomba() {
+    if estado != "juego" || !vivo || bombas <= 0 || destello > 0 { return }
+    bombas -= 1
+    if sonido { ui.tone(70, 350) }
+    destello = 30
+    EB = []
+    inmune = max(inmune, 90)
+    for ref e in E {
+        if e.dead || e.dying || e.delay > 0 || e.y < float(TOP - 4) { continue }
+        e.hp -= 30
+        e.fl = 8
+        explota(e.x, e.y, 2)
+        if e.hp <= 0 { mata(e) }
+    }
+}
+
 fn actualiza_jefe(ref Ent e) {
     if e.dying {
         e.age += 1
@@ -335,30 +399,86 @@ fn actualiza_jefe(ref Ent e) {
             suma(5000)
             for k in 0..3 { push(PU, Cap { tipo: min(k, 1), x: e.x + float((k - 1) * 14), y: e.y, ph: float(k) }) }
             e.dead = true  jefe_vivo = false  vuelta += 1  jefe_t = 0  EB = []
+            sube_fase()
         }
         return
     }
     e.age += 1
     if e.y < float(TOP + 38) { e.y += 0.6  return }
-    e.x = 112.0 + sin(float(e.age) * 0.014) * float(W / 2 - 40)
     let furia = e.hp < jefe_max / 2
+    let v = 1.0 + float(dureza()) * 0.1
+    let tipo = vuelta % len(JEFES)
     e.cd -= 1
-    if e.cd <= 0 {
-        let a = atan2(py - e.y, px - e.x)
-        var n = 3
-        if furia { n = 5 }
-        for k in 0..n { bala_enem(e.x, e.y + 8.0, a + (float(k) - float(n - 1) / 2.0) * 0.22, 1.5 + float(vuelta) * 0.12) }
-        e.cd = 75
-        if furia { e.cd = 50 }
-    }
     e.amp -= 1.0
-    if e.amp <= 0.0 {
-        var n = 10
-        if furia { n = 16 }
-        let o = rnd(0.0, 6.28)
-        for k in 0..n { bala_enem(e.x, e.y + 8.0, o + float(k) * 6.283 / float(n), 1.0 + float(vuelta) * 0.1) }
-        e.amp = 210.0
-        if furia { e.amp = 150.0 }
+    if tipo == 0 {
+        // NODRIZA: abanico apuntado y anillo
+        e.x = 112.0 + sin(float(e.age) * 0.014) * float(W / 2 - 40)
+        if e.cd <= 0 {
+            var n = 3
+            if furia { n = 5 }
+            abanico(e.x, e.y + 8.0, n, 0.22, v + 0.5)
+            e.cd = 75
+            if furia { e.cd = 50 }
+        }
+        if e.amp <= 0.0 {
+            var n = 10
+            if furia { n = 16 }
+            anillo(e.x, e.y + 8.0, n, v)
+            e.amp = 210.0
+            if furia { e.amp = 150.0 }
+        }
+    } else if tipo == 1 {
+        // CANGREJO: barre deprisa y dispara recto con las dos pinzas
+        e.x = 112.0 + sin(float(e.age) * 0.024) * float(W / 2 - 44)
+        if e.cd <= 0 {
+            bala_enem(e.x - 24.0, e.y + 8.0, 1.5708, v + 0.8)
+            bala_enem(e.x + 24.0, e.y + 8.0, 1.5708, v + 0.8)
+            e.cd = 14
+            if furia { e.cd = 10 }
+        }
+        if e.amp <= 0.0 {
+            abanico(e.x, e.y + 8.0, 5, 0.3, v + 0.3)
+            e.amp = 110.0
+            if furia { e.amp = 80.0 }
+        }
+    } else if tipo == 2 {
+        // MEDUSA: sube y baja soltando una espiral
+        e.x = 112.0 + sin(float(e.age) * 0.008) * 50.0
+        e.y = float(TOP + 46) + sin(float(e.age) * 0.03) * 14.0
+        if e.cd <= 0 {
+            let g = float(e.age) * 0.047
+            bala_enem(e.x, e.y + 6.0, g, v)
+            bala_enem(e.x, e.y + 6.0, g + 3.1416, v)
+            if furia { bala_enem(e.x, e.y + 6.0, g + 1.5708, v) }
+            e.cd = 7
+        }
+    } else if tipo == 3 {
+        // AVISPON: persigue tu columna y dispara ráfagas
+        e.x += limita(px - e.x, -0.9, 0.9)
+        if e.cd <= 0 {
+            apunta(e.x, e.y + 8.0, v + 1.2)
+            e.cd = 8
+            if e.amp <= 0.0 {
+                e.cd = 60
+                if furia { e.cd = 36 }
+                e.amp = 30.0
+            }
+        }
+    } else {
+        // CALAVERA: lluvia con un hueco para colarse, y un abanico
+        e.x = 112.0 + sin(float(e.age) * 0.011) * float(W / 2 - 40)
+        if e.cd <= 0 {
+            let hueco = ri(1, 7)
+            for k in 0..10 { if k < hueco || k > hueco + 1 { bala_enem(float(12 + k * 22), float(TOP + 4), 1.5708, v) } }
+            e.cd = 105
+            if furia { e.cd = 80 }
+        }
+        if e.amp <= 0.0 {
+            var n = 3
+            if furia { n = 5 }
+            abanico(e.x, e.y + 8.0, n, 0.25, v + 0.4)
+            e.amp = 120.0
+        }
     }
 }
 
@@ -370,6 +490,9 @@ fn actualiza() {
         if est_y[i] > float(BOT) { est_y[i] = float(TOP)  est_x[i] = rnd(0.0, float(W)) }
     }
     if estado == "juego" { director() }
+    if rotulo > 0 { rotulo -= 1 }
+    if fiesta > 0 { fiesta -= 1 }
+    if destello > 0 { destello -= 1 }
     if estado == "fin" {
         cuentaT += 1
         if creditos > 0 {
@@ -391,11 +514,11 @@ fn actualiza() {
         if escudo > 0 { escudo -= 1 }
         if estado == "juego" {
             enfria -= 1
-            if enfria <= 0 { dispara()  enfria = COOL[nivel] }
+            if enfria <= 0 { dispara()  enfria = COOL[nivel]  if sonido { ui.tone(660, 20) } }
         }
     } else if estado == "juego" {
         renace -= 1
-        if renace <= 0 { vivo = true  px = 112.0  py = float(BOT - 30)  tx_ = px  ty_ = py  inmune = 170 }
+        if renace <= 0 { vivo = true  px = 112.0  py = float(BOT - 30)  tx_ = px  ty_ = py  inmune = 170  bombas = 3 }
     }
 
     // balas del jugador
@@ -430,16 +553,16 @@ fn actualiza() {
             e.y += SPD
             e.cd -= 1
             if estado == "juego" && e.y > float(TOP + 8) && e.y < float(BOT - 30) && e.cd <= 0 {
-                apunta(e.x, e.y, 1.1 + float(vuelta) * 0.1)
-                e.cd = max(50, ri(90, 170) - vuelta * 10)
+                apunta(e.x, e.y, 1.1 + float(dureza()) * 0.1)
+                e.cd = max(50, ri(90, 170) - dureza() * 10)
             }
         } else if k == K_DRON {
             e.ondula(0.05)
-            if e.age == e.cd && estado == "juego" { apunta(e.x, e.y + 4.0, 1.3 + float(vuelta) * 0.1) }
+            if e.age == e.cd && estado == "juego" { apunta(e.x, e.y + 4.0, 1.3 + float(dureza()) * 0.1) }
         } else if k == K_OLA {
             if e.delay > 0 { e.delay -= 1  continue }
             e.ondula(0.045)
-            if e.age == e.cd && estado == "juego" && random(100) < 60 { apunta(e.x, e.y + 4.0, 1.3 + float(vuelta) * 0.1) }
+            if e.age == e.cd && estado == "juego" && random(100) < 60 { apunta(e.x, e.y + 4.0, 1.3 + float(dureza()) * 0.1) }
         } else if k == K_BUZO {
             e.age += 1
             if e.age < 45 { e.y += e.vy } else {
@@ -636,10 +759,10 @@ fn dibuja_mundo() {
     }
     for e in E {
         if e.delay > 0 { continue }
-        let f = e.fl > 0
+        let f = e.fl > 0 && (e.kind != K_JEFE || T % 8 < 3)      // el jefe parpadea, sin quedarse blanco
         let x = int(e.x)
         let y = int(e.y)
-        if e.kind == K_DRON { sprite(S_DRON, 11, 7, x, y, S, f) } else if e.kind == K_BUZO { sprite(S_BUZO, 9, 8, x, y, S, f) } else if e.kind == K_OLA { sprite(S_OLA, 11, 7, x, y, S, f) } else if e.kind == K_JEFE { sprite(S_JEFE, 27, 12, x, y, 2 * S, f) }
+        if e.kind == K_DRON { sprite(S_DRON, 11, 7, x, y, S, f) } else if e.kind == K_BUZO { sprite(S_BUZO, 9, 8, x, y, S, f) } else if e.kind == K_OLA { sprite(S_OLA, 11, 7, x, y, S, f) } else if e.kind == K_JEFE { dibuja_jefe(x, y, f) }
     }
     for b in PB {
         rc(int(b.x), int(b.y) - 2, 1, 4, "#f4f4ff")
@@ -668,10 +791,29 @@ fn dibuja_mundo() {
     if aviso > 0 {
         if (T / 8) % 2 == 0 { txc(H / 2 - 28, "WARNING", 14, "#ff3030") }
         txc(H / 2, "BOSS APPROACHING", 7, "#ff9a2a")
+        txc(H / 2 + 14, JEFES[vuelta % len(JEFES)], 12, "white")
+    }
+    if fiesta > 0 {
+        txc(120, "HAS GANADO!", 22, "#ffe14a")
+        txc(152, str(JEFES_META) + " JEFES VENCIDOS", 10, "white")
+        txc(192, "by @uno_u_dos", 8, "#aab4c8")
+        if fiesta < 300 { txc(174, "...PERO SEGUIMOS JAJAJA", 9, "#46e6ff") }
+    } else if rotulo > 0 {
+        txc(120, "NIVEL " + str(fase), 20, "#46e6ff")
     }
 }
 
+fn dibuja_jefe(int x, int y, bool f) {
+    let tipo = vuelta % len(JEFES)
+    if tipo == 0 { sprite(S_JEFE, 27, 12, x, y, 2 * S, f) } else if tipo == 1 { sprite(S_CANGREJO, 27, 12, x, y, 2 * S, f) } else if tipo == 2 { sprite(S_MEDUSA, 27, 12, x, y, 2 * S, f) } else if tipo == 3 { sprite(S_AVISPON, 27, 12, x, y, 2 * S, f) } else { sprite(S_CALAVERA, 27, 12, x, y, 2 * S, f) }
+}
+
 fn dibuja_hud() {
+    if destello > 0 {
+        ui.fill(255, 255, 255, destello * 6)
+        ui.no_stroke()
+        ui.rect(0, TOP * S, W * S, (BOT - TOP) * S)
+    }
     rc(0, 0, W, TOP, "black")
     rc(0, BOT, W, H - BOT, "black")
     rc(0, TOP - 1, W, 1, "#1a2038")
@@ -680,6 +822,8 @@ fn dibuja_hud() {
     tx(6, 9, t.pad_left(str(puntos), 6, "0"), 11, "white")
     txc(2, "HIGH SCORE", 6, "#ff6060")
     txc(9, t.pad_left(str(record), 6, "0"), 11, "white")
+    tx(W - 30, 2, "NIVEL", 6, "#ff6060")
+    tx(W - 30, 9, t.pad_left(str(fase), 2, "0"), 11, "white")
     // energía
     tx(3, BOT + 3, "E", 7, "#ff4040")
     var seg = int(energia)
@@ -700,6 +844,7 @@ fn dibuja_hud() {
         if i < nivel { sprite(S_NAVE, 15, 14, x + 6, y + 6, 1, false) }
     }
     for i in 0..min(max(vidas, 0), 6) { sprite(S_NAVE, 15, 14, 78 + i * 11, BOT + 18, 1, false) }
+    tx(156, BOT + 16, "BOMBA " + str(bombas), 6, "#ffe14a")
     let cr = "CREDIT " + str(creditos)
     tx(W - 4 - len(cr) * 4, BOT + 16, cr, 6, "white")
 }
@@ -717,7 +862,10 @@ fn dibuja_titulo() {
     txc(268, "ARRASTRA PARA MOVER", 7, "white")
     txc(280, "DISPARO AUTOMATICO", 7, "white")
     txc(292, "FLECHAS TAMBIEN", 7, "#8a96b8")
+    txc(304, "2 TOQUES O ESPACIO = BOMBA", 7, "#ff9a2a")
     txc(316, "CAJA W = ARMA   E = ENERGIA", 7, "#58e878")
+    txc(340, "by @uno_u_dos", 8, "#ffe14a")
+    txc(351, "MUSICA: HYDROGENE (CC0)", 6, "#8a96b8")
 }
 
 fn dibuja_fin() {
@@ -744,14 +892,25 @@ fn entrada() {
         if !arrastre {
             arrastre = true  toque = true
             ax = mx  ay = my  sx = px  sy = py
+            if estado == "juego" {
+                if T - toque_t < 18 && abs(mx - toque_x) < 24 && abs(my - toque_y) < 24 {
+                    bomba()
+                    toque_t = -100
+                } else {
+                    toque_t = T  toque_x = mx  toque_y = my
+                }
+            }
         }
         tx_ = sx + float(mx - ax) * 1.3
         ty_ = sy + float(my - ay) * 1.3
     } else {
         arrastre = false
     }
+    let barra = ui.key_down("space")
+    if barra && !espacio { bomba() }
+    espacio = barra
     if toque {
-        if estado == "titulo" { reinicia(true)  estado = "juego" } else if estado == "fin" && cuentaT > 30 && creditos > 0 { creditos -= 1  vidas = 3  reinicia(false)  estado = "juego" }
+        if estado == "titulo" { reinicia(true)  estado = "juego"  musica() } else if estado == "fin" && cuentaT > 30 && creditos > 0 { creditos -= 1  vidas = 3  reinicia(false)  estado = "juego" }
     }
 }
 

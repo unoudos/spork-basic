@@ -69,7 +69,7 @@ pub struct Output {
     pub code: String,
     /// líneas de `[dependencies]`; si no hay, basta con `rustc`
     pub deps: Vec<String>,
-    /// usa ventana: depende de `rs/ui` y su `main` lleva `__SB_SOURCE__` (la ruta del .sb)
+    /// depende de `rs/ui` (ventana, `mix` o micrófono); con ventana su `main` lleva `__SB_SOURCE__` (la ruta del .sb)
     pub ui: bool,
 }
 
@@ -147,6 +147,59 @@ fn disjoint(a: &Expr, b: &Expr) -> bool {
         match (p, q) { (Some(f), Some(g)) if f != g => return true, (Some(_), Some(_)) => {}, _ => return false }
     }
     false
+}
+
+/// ¿el bloque `rs{}` tiene solo declaraciones (`use`, `fn`, `struct`, `impl`…)? Entonces va fuera de `main`;
+/// si tiene sentencias, se copia donde está escrito.
+fn items_only(code: &str) -> bool {
+    let c: Vec<char> = code.chars().collect();
+    let (mut i, mut depth, mut start) = (0, 0i32, true);
+    // primera palabra de la declaración abierta
+    let mut head = String::new();
+    while i < c.len() {
+        let x = c[i];
+        if x == '/' && c.get(i + 1) == Some(&'/') { while i < c.len() && c[i] != '\n' { i += 1; } continue; }
+        if x == '/' && c.get(i + 1) == Some(&'*') { i += 2; while i + 1 < c.len() && !(c[i] == '*' && c[i + 1] == '/') { i += 1; } i += 2; continue; }
+        if x.is_whitespace() { i += 1; continue; }
+        if start && depth == 0 {
+            if x == ';' { i += 1; continue; }
+            // atributos `#[...]`
+            if x == '#' {
+                let mut d = 0;
+                while i < c.len() { if c[i] == '[' { d += 1 } else if c[i] == ']' { d -= 1; if d == 0 { break; } } i += 1; }
+                i += 1;
+                continue;
+            }
+            let mut j = i;
+            let word = |j: &mut usize| { while *j < c.len() && c[*j].is_whitespace() { *j += 1; } let a = *j; while *j < c.len() && (c[*j].is_alphanumeric() || c[*j] == '_') { *j += 1; } c[a..*j].iter().collect::<String>() };
+            head = word(&mut j);
+            let ok = match head.as_str() {
+                "use" | "pub" | "fn" | "struct" | "enum" | "impl" | "trait" | "mod" | "const" | "static" | "type" | "extern" | "macro_rules" => true,
+                "unsafe" | "async" => matches!(word(&mut j).as_str(), "fn" | "impl" | "trait" | "extern"),
+                _ => false,
+            };
+            if !ok { return false; }
+            start = false;
+        }
+        match x {
+            '"' => { i += 1; while i < c.len() && c[i] != '"' { if c[i] == '\\' { i += 1; } i += 1; } }
+            '\'' if c.get(i + 1) == Some(&'\\') => { i += 2; while i < c.len() && c[i] != '\'' { i += 1; } }
+            '\'' if c.get(i + 2) == Some(&'\'') => i += 2,
+            '{' | '(' | '[' => depth += 1,
+            ')' | ']' => depth -= 1,
+            '}' => { depth -= 1; if depth == 0 && !matches!(head.as_str(), "use" | "const" | "static") { start = true; } }
+            ';' if depth == 0 => start = true,
+            _ => {}
+        }
+        i += 1;
+    }
+    true
+}
+
+/// quita la sangría común del bloque
+fn dedent(code: &str) -> String {
+    let n = code.lines().filter(|l| !l.trim().is_empty()).map(|l| l.len() - l.trim_start().len()).min().unwrap_or(0);
+    code.lines().map(|l| l.get(n..).unwrap_or_else(|| l.trim_start())).collect::<Vec<_>>().join("\n")
 }
 
 struct Em<'a> {
@@ -264,9 +317,26 @@ impl<'a> Em<'a> {
         if h.contains("chrono") { deps.push("chrono = \"0.4\"".into()); }
         let groups = self.rs_groups.clone();
         for (name, blocks, crates, _) in &groups {
-            if blocks.is_empty() || !h.contains("rs") { continue; }
-            head.push_str(&format!("mod sb_rs_{} {{\n{}\n}}\n\n", id(name), blocks.join("\n").replace("\r\n", "\n")));
-            for c in crates { if !deps.contains(c) { deps.push(c.clone()); } }
+            let items: Vec<String> = blocks.iter().filter(|b| items_only(b)).map(|b| dedent(b)).collect();
+            if !items.is_empty() {
+                if name == "rs" {
+                    // el programa principal: directo en la raíz; un mismo `use` en dos bloques se escribe una vez
+                    let mut uses = HashSet::new();
+                    for l in items.join("\n").lines() {
+                        let t = l.trim();
+                        if l.starts_with("use ") && t.ends_with(';') && !uses.insert(t.to_string()) { continue; }
+                        head.push_str(l);
+                        head.push('\n');
+                    }
+                    head.push('\n');
+                } else {
+                    head.push_str(&format!("mod sb_rs_{} {{\n{}\n}}\n\n", id(name), items.join("\n")));
+                }
+            }
+            for c in crates {
+                let krate = |d: &str| d.split('=').next().unwrap_or("").trim().to_string();
+                if !deps.iter().any(|d| krate(d) == krate(c)) { deps.push(c.clone()); }
+            }
         }
         let mut code = head + &self.out;
         if guarded {
@@ -277,10 +347,14 @@ impl<'a> Em<'a> {
             // la ventana necesita el hilo principal: el programa se entrega a `spk_ui::run`
             code = code.replacen("\nfn main() {", "\nfn sb_start() {", 1);
             code.push_str("\nfn main() {\n    spk_ui::run(__SB_SOURCE__, sb_start);\n}\n");
+        }
+        // la biblioteca hace falta con ventana y también para el sonido y el micrófono sin ella
+        let lib = ui || h.contains("lib");
+        if lib {
             let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/rs/ui").replace('\\', "/");
             deps.push(format!("spk_ui = {{ path = '{}' }}", dir));
         }
-        Output { code, deps, ui }
+        Output { code, deps, ui: lib }
     }
 
     fn line(&mut self, s: &str) {
@@ -693,6 +767,22 @@ impl<'a> Em<'a> {
         format!("spk_ui::{}(\"{}\", &[{}])", ret, n, args.join(", "))
     }
 
+    /// `mix`, micrófono y `ui.pixels`: también en `spk_ui`, con la firma de `native.rs`
+    fn lib_call(&mut self, n: &str, a: &[Expr]) -> String {
+        let Some(k) = crate::native::index(n) else { return self.err(&format!("la función '{}'", n)); };
+        self.need("lib");
+        let (params, ret) = crate::native::sig(k);
+        let args: Vec<String> = a.iter().zip(params.chars()).map(|(x, p)| match p {
+            's' => format!("spk_ui::A::S(&{})", self.borrow(x)),
+            'l' => format!("spk_ui::A::L(&{})", self.borrow(x)),
+            'b' => format!("spk_ui::A::B({})", self.ex(x)),
+            'f' => format!("spk_ui::A::F(({}) as f64)", self.ex(x)),
+            _ => format!("spk_ui::A::I({})", self.ex(x)),
+        }).collect();
+        let f = match ret { 'i' => "ni", 'f' => "nf", 'b' => "nb", 's' => "ns", 'l' => "nl", _ => "nv" };
+        format!("spk_ui::{}(\"{}\", &[{}])", f, n, args.join(", "))
+    }
+
     /// función de `rs{}`: `grupo.nombre`
     fn rs_call(&mut self, full: &str, a: &[Expr]) -> String {
         let Some((group, f)) = full.rsplit_once('.') else { return self.err("esta función de rs{}"); };
@@ -702,12 +792,14 @@ impl<'a> Em<'a> {
         let params: Vec<bool> = src.split_once(&format!("fn {}(", f)).and_then(|(_, r)| r.split_once(')')).map(|(p, _)| p.split(',').map(|x| x.contains("&str")).collect()).unwrap_or_default();
         self.need("rs");
         let args: Vec<String> = a.iter().enumerate().map(|(i, x)| if params.get(i) == Some(&true) { self.borrow(x) } else { self.ex(x) }).collect();
-        format!("sb_rs_{}::{}({})", id(group), f, args.join(", "))
+        let path = if group == "rs" { "crate".to_string() } else { format!("sb_rs_{}", id(group)) };
+        format!("{}::{}({})", path, f, args.join(", "))
     }
 
     /// funciones de los módulos: las que tienen versión `sb_<módulo>_<nombre>` en `rs/runtime.rs`
     fn native(&mut self, n: &str, a: &[Expr]) -> String {
         if n == "err.fail" && a.len() == 1 { self.need("err"); let m = self.borrow(&a[0]); return format!("sb_err_fail({})", m); }
+        if n == "ui.pixels" || n.starts_with("mix.") || n.starts_with("audio.") { return self.lib_call(n, a); }
         let name = format!("sb_{}", n.replace('.', "_"));
         let found = ["jsonfn", "xmlfn", "text", "re", "fs", "os", "time", "chrono"].iter().find(|s| {
             let src = section(s);
@@ -913,6 +1005,15 @@ impl<'a> Em<'a> {
             _ => {}
         }
         match s {
+            // `rs{}` con sentencias: se copia aquí, y ve las variables de fuera
+            Stmt::Expr(Expr { k: EK::Call(n, a), .. }) if n == "__native" && matches!(a.first(), Some(Expr { k: EK::Str(l), .. }) if l == "rs") => {
+                if let Some(Expr { k: EK::Str(code), .. }) = a.get(1) {
+                    if !items_only(code) {
+                        for l in code.lines() { self.line(l.trim_end()); }
+                        if !code.trim_end().ends_with(';') { self.line(";"); }
+                    }
+                }
+            }
             Stmt::Let { name, ty, mutable, global, init, .. } => {
                 let v = self.ex(init);
                 if *global {

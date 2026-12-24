@@ -24,6 +24,44 @@ thread_local! { static CUR: RefCell<Option<(PathBuf, String)>> = RefCell::new(No
 /// carpeta y nombre del módulo cuyo código se está leyendo (None = programa principal)
 pub fn set_origin(o: Option<(PathBuf, String)>) { CUR.with(|c| *c.borrow_mut() = o); }
 
+/// carpeta y nombre del programa principal: su `rs{}` / `c{}` deja ahí `<nombre>.dll`
+static MAIN: Mutex<Option<(PathBuf, String)>> = Mutex::new(None);
+pub fn set_main(file: &std::path::Path) {
+    let dir = file.parent().filter(|p| !p.as_os_str().is_empty()).map(|p| p.to_path_buf()).unwrap_or_else(|| PathBuf::from("."));
+    *MAIN.lock().unwrap() = file.file_stem().map(|s| (dir, s.to_string_lossy().into_owned()));
+}
+
+/// dónde dejar la dll: al lado del módulo, o al lado del programa principal
+/// (ahí no se pisa una dll que ya exista y no la haya hecho spk)
+#[cfg(not(target_arch = "wasm32"))]
+fn beside_of(origin: &Option<PathBuf>, gname: &str, suffix: &str, ext: &str) -> Option<PathBuf> {
+    if let Some(d) = origin { return Some(d.join(format!("{gname}{suffix}.{ext}"))); }
+    let (dir, stem) = MAIN.lock().unwrap().clone()?;
+    let b = dir.join(format!("{stem}{suffix}.{ext}"));
+    if b.exists() && dll_hash(&b).is_none() {
+        eprintln!("Aviso: {} ya existe y no es de spk; no la toco", b.display());
+        return None;
+    }
+    Some(b)
+}
+
+/// `#@rs` / `spk rs`: los `rs{}` van directos al Rust generado; aquí no se compila ninguna dll, solo se leen las firmas
+static DIRECT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn set_direct() { DIRECT.store(true, std::sync::atomic::Ordering::Relaxed); }
+
+/// firmas de las `pub fn` sin compilar; en modo directo, las que usan otros tipos quedan solo para el propio Rust
+#[cfg(not(target_arch = "wasm32"))]
+fn signatures(gname: &str, blocks: &[String]) -> Vec<Func> {
+    let mut v = Vec::new();
+    'f: for (name, ps, ret) in parse_fns(&blocks.join("\n\n")) {
+        let mut codes = String::new();
+        for (_, t) in &ps { match code_of(t).filter(|c| *c != 'v') { Some(c) => codes.push(c), None => continue 'f } }
+        let Some(rc) = code_of(&ret) else { continue };
+        v.push(Func { full: format!("{}.{}", gname, name), name, params: Box::leak(codes.into_boxed_str()), ret: rc, ptr: 0, free: 0 });
+    }
+    v
+}
+
 fn group<'a>(s: &'a mut State) -> &'a mut Group {
     let cur = CUR.with(|c| c.borrow().clone());
     let name = cur.as_ref().map(|c| c.1.clone()).unwrap_or_else(|| "rs".to_string());
@@ -74,7 +112,7 @@ fn ensure(s: &mut State, gi: usize) {
     s.groups[gi].built = true;
     let (name, origin, blocks, crates, cblocks, cflags) = { let g = &s.groups[gi]; (g.name.clone(), g.origin.clone(), g.blocks.clone(), g.crates.clone(), g.cblocks.clone(), { let mut f = g.cflags.clone(); if let Some(c) = &g.cc { f.insert(0, format!("\u{1}CC={}", c)); } f }) };
     #[cfg(not(target_arch = "wasm32"))]
-    let r = build_all(&name, origin, &blocks, &crates, &cblocks, &cflags);
+    let r = if DIRECT.load(std::sync::atomic::Ordering::Relaxed) && cblocks.is_empty() { Ok(signatures(&name, &blocks)) } else { build_all(&name, origin, &blocks, &crates, &cblocks, &cflags) };
     #[cfg(target_arch = "wasm32")]
     let r = { let _ = (&cblocks, &cflags); build(&name, origin, &blocks, &crates) };
     match r {
@@ -315,7 +353,7 @@ fn build(gname: &str, origin: Option<PathBuf>, blocks: &[String], crates: &[Stri
     let p = prepare(blocks, crates)?;
     let h = p.h.clone();
     let ext = if cfg!(windows) { "dll" } else if cfg!(target_os = "macos") { "dylib" } else { "so" };
-    let beside = origin.as_ref().map(|d| d.join(format!("{}.{}", gname, ext)));
+    let beside = beside_of(&origin, gname, "", ext);
     if let Some(d) = &origin { write_if_changed(&d.join(format!("{}.json", gname)), &json_of(gname, "native", &format!("{}.{}", gname, ext), &p)); }
     // ¿ya hay una dll al lado del módulo con este mismo código? entonces no hace falta cargo
     if let Some(b) = &beside { if b.exists() && dll_hash(b).as_deref() == Some(h.as_str()) { return load(gname, b, p.meta); } }
@@ -591,7 +629,7 @@ fn c_build(gname: &str, origin: Option<PathBuf>, blocks: &[String], cflags: &[St
     let lib = format!("{head}\n#line 1 \"{gname}.c\"\n{user}\n\n{shims}SPK_EXPORT const char *__spk_hash(void) {{ return \"{h}\"; }}\n");
     let ext = if cfg!(windows) { "dll" } else if cfg!(target_os = "macos") { "dylib" } else { "so" };
     let stem = if only { gname.to_string() } else { format!("{}_c", gname) };
-    let beside = origin.as_ref().map(|d| d.join(format!("{}.{}", stem, ext)));
+    let beside = beside_of(&origin, gname, if only { "" } else { "_c" }, ext);
     let pp = Prep { lib: String::new(), deps: String::new(), h: h.clone(), meta: meta.clone(), parsed };
     if let Some(d) = &origin { write_if_changed(&d.join(format!("{}.json", stem)), &json_of(gname, "native-c", &format!("{}.{}", stem, ext), &pp)); }
     if let Some(b) = &beside { if b.exists() && dll_hash(b).as_deref() == Some(h.as_str()) { return load(gname, b, meta); } }

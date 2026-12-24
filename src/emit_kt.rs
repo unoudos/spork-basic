@@ -91,6 +91,26 @@ struct Em<'a> {
     params: HashSet<String>,
     uid: usize,
     linenames: std::collections::BTreeMap<usize, String>,
+    /// de los `kt{}`: sus `import` y los bloques que solo declaran (`fun`, `class`…), que van fuera de las funciones
+    imports: Vec<String>,
+    tops: Vec<String>,
+}
+
+/// ¿el bloque `kt{}` solo declara funciones, clases o tipos? Se miran las líneas sin sangría.
+fn kt_decls(code: &[&str]) -> bool {
+    let code: Vec<&str> = code.iter().copied().filter(|l| !l.trim().is_empty()).collect();
+    let indent = |l: &str| l.len() - l.trim_start().len();
+    let base = code.iter().skip(1).map(|l| indent(l)).min().unwrap_or(0);
+    let mut decl = false;
+    for (i, l) in code.iter().enumerate() {
+        if i > 0 && indent(l) > base { continue; }
+        let t = l.trim_start();
+        if t.starts_with(['}', ')', '{', '@']) || t.starts_with("//") || t.starts_with("/*") || t.starts_with('*') { continue; }
+        let word: String = t.chars().take_while(|c| c.is_alphanumeric()).collect();
+        if !matches!(word.as_str(), "fun" | "class" | "object" | "interface" | "data" | "sealed" | "enum" | "annotation" | "typealias" | "abstract" | "open" | "private" | "internal" | "public" | "suspend" | "inline" | "operator" | "infix" | "tailrec" | "external" | "const" | "value") { return false; }
+        decl = true;
+    }
+    decl
 }
 
 fn is_place(e: &Expr) -> bool { matches!(e.k, EK::Var(_) | EK::Field(..) | EK::Index(..)) }
@@ -99,7 +119,13 @@ fn scalar(t: &Option<Type>) -> bool { matches!(t, Some(Type::Int | Type::Float |
 pub fn emit(p: &Program) -> Result<String, String> { emit_for(p, false) }
 
 /// `android`: sin `main` de JVM; el punto de entrada es `sbMain(args)` para llamarlo desde una Activity o un servicio
-pub fn emit_for(p: &Program, android: bool) -> Result<String, String> { emit_cut(p, android, false, false).map(|(code, _)| code) }
+pub fn emit_for(p: &Program, android: bool) -> Result<String, String> {
+    let (mut code, _, imports) = emit_cut(p, android, false, false)?;
+    // los `import` van antes que cualquier declaración: detrás de la primera línea
+    let at = code.find('\n').map_or(0, |i| i + 1);
+    code.insert_str(at, &imports);
+    Ok(code)
+}
 
 /// El mismo código en dos archivos: (`SbRuntime.kt`, el programa)
 pub fn emit_split(p: &Program, android: bool) -> Result<(String, String), String> { split(p, android, false, false) }
@@ -113,18 +139,18 @@ pub fn emit_split_compose(p: &Program) -> Result<(String, String), String> { spl
 pub fn emit_split_native(p: &Program) -> Result<(String, String), String> { split(p, false, false, true) }
 
 fn split(p: &Program, android: bool, compose: bool, native: bool) -> Result<(String, String), String> {
-    let (code, cut) = emit_cut(p, android, compose, native)?;
-    let program = format!("// Generado por `spk kt`. No lo edites a mano. El runtime está en SbRuntime.kt.\nimport kotlin.math.*\n{}", &code[cut..]);
+    let (code, cut, imports) = emit_cut(p, android, compose, native)?;
+    let program = format!("// Generado por `spk kt`. No lo edites a mano. El runtime está en SbRuntime.kt.\nimport kotlin.math.*\n{}{}", imports, &code[cut..]);
     Ok((code[..cut].to_string(), program))
 }
 
-/// todo el código y la posición donde acaba el runtime y empieza el programa
-fn emit_cut(p: &Program, android: bool, compose: bool, native: bool) -> Result<(String, usize), String> {
+/// todo el código, la posición donde acaba el runtime y empieza el programa, y los `import` de los `kt{}`
+fn emit_cut(p: &Program, android: bool, compose: bool, native: bool) -> Result<(String, usize, String), String> {
     let mut em = Em {
         structs: p.structs.iter().map(|s| (s.name.as_str(), s)).collect(),
         funcs: p.funcs.iter().map(|f| (f.name.as_str(), f)).collect(),
         globals: HashMap::new(),
-        out: String::new(), ind: 0, errs: vec![], scopes: vec![], params: HashSet::new(), uid: 0, linenames: Default::default(), ui: false, web_ok: android && !compose,
+        out: String::new(), ind: 0, errs: vec![], scopes: vec![], params: HashSet::new(), uid: 0, linenames: Default::default(), imports: vec![], tops: vec![], ui: false, web_ok: android && !compose,
     };
     {
         // ventana: en Android la crea la Activity (WebView); en JVM de escritorio, spkui a través de `spk __window`
@@ -159,6 +185,7 @@ fn emit_cut(p: &Program, android: bool, compose: bool, native: bool) -> Result<(
     }
     let cut = em.out.len();
     em.out.push_str("\n// ---- programa ----\n");
+    let tops_at = em.out.len();
     for s in &p.structs { em.strukt(s); }
     for s in &p.stmts {
         if let Stmt::Let { name, ty, global: true, line, .. } = s {
@@ -191,7 +218,10 @@ fn emit_cut(p: &Program, android: bool, compose: bool, native: bool) -> Result<(
     else { em.line(&format!("    sb_run {{ {} }}", body)); }
     if em.ui && !android && !native { em.line("    SbHost.waitClose()"); }
     em.line("}");
-    if em.errs.is_empty() { Ok((em.out, cut)) } else { Err(em.errs.join("\n")) }
+    let tops: String = em.tops.iter().map(|b| format!("{}\n", b)).collect();
+    em.out.insert_str(tops_at, &tops);
+    let imports: String = em.imports.iter().map(|l| format!("{}\n", l)).collect();
+    if em.errs.is_empty() { Ok((em.out, cut, imports)) } else { Err(em.errs.join("\n")) }
 }
 
 impl<'a> Em<'a> {
@@ -473,7 +503,20 @@ impl<'a> Em<'a> {
                 }
             }
             Stmt::Expr(Expr { k: EK::Call(n, a), .. }) if n == "__native" => {
-                if let [Expr { k: EK::Str(t), .. }, Expr { k: EK::Str(code), .. }] = a.as_slice() { if t == "kt" { for l in code.lines() { self.line(l); } } }
+                if let [Expr { k: EK::Str(t), .. }, Expr { k: EK::Str(code), .. }] = a.as_slice() {
+                    if t != "kt" { return; }
+                    let (imports, rest): (Vec<&str>, Vec<&str>) = code.lines().partition(|l| l.trim_start().starts_with("import "));
+                    for l in imports {
+                        let l = l.trim().trim_end_matches(';').to_string();
+                        if l != "import kotlin.math.*" && !self.imports.contains(&l) { self.imports.push(l); }
+                    }
+                    if kt_decls(&rest) {
+                        let b = rest.join("\n");
+                        if !self.tops.contains(&b) { self.tops.push(b); }
+                    } else {
+                        for l in rest { self.line(l); }
+                    }
+                }
             }
             Stmt::Expr(e) => { let v = self.ex(e); self.line(&v); }
             Stmt::If { cond, then, els } => {

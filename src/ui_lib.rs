@@ -49,11 +49,32 @@ use std::process::exit;
 use std::sync::mpsc;
 use std::time::Duration;
 
-/// argumento de una función de ventana
-pub enum A<'a> { I(i64), S(&'a str), B(bool) }
+/// argumento de una función de ventana, de `mix` o del micrófono
+pub enum A<'a> { I(i64), S(&'a str), B(bool), F(f64), L(&'a [i64]) }
+
+fn values(a: &[A]) -> Vec<Value> {
+    a.iter().map(|x| match x {
+        A::I(n) => Value::Int(*n), A::S(s) => Value::Str(std::rc::Rc::new(s.to_string())), A::B(b) => Value::Bool(*b),
+        A::F(f) => Value::Float(*f), A::L(l) => Value::Arr(std::rc::Rc::new(l.iter().map(|n| Value::Int(*n)).collect())),
+    }).collect()
+}
+
+/// funciones nativas (`mix.*`, `audio.mic_*`, `ui.pixels`): el mismo código que en `spk run`
+fn native_call(name: &str, a: &[A]) -> Value {
+    let Some(k) = native::index(name) else { panic!("la función '{}' no existe", name) };
+    match native::call(k, &values(a)) { Ok(v) => v, Err(e) => panic!("{}", e) }
+}
+pub fn nv(name: &str, a: &[A]) { native_call(name, a); }
+pub fn ni(name: &str, a: &[A]) -> i64 { match native_call(name, a) { Value::Int(n) => n, _ => 0 } }
+pub fn nf(name: &str, a: &[A]) -> f64 { match native_call(name, a) { Value::Float(n) => n, _ => 0.0 } }
+pub fn nb(name: &str, a: &[A]) -> bool { matches!(native_call(name, a), Value::Bool(true)) }
+pub fn ns(name: &str, a: &[A]) -> String { match native_call(name, a) { Value::Str(s) => s.to_string(), _ => String::new() } }
+pub fn nl(name: &str, a: &[A]) -> Vec<i64> {
+    match native_call(name, a) { Value::Arr(v) => v.iter().map(|x| match x { Value::Int(n) => *n, _ => 0 }).collect(), _ => Vec::new() }
+}
 
 fn call(name: &str, a: &[A]) -> Value {
-    let args: Vec<Value> = a.iter().map(|x| match x { A::I(n) => Value::Int(*n), A::S(s) => Value::Str(std::rc::Rc::new(s.to_string())), A::B(b) => Value::Bool(*b) }).collect();
+    let args = values(a);
     match interp::builtin_of(name).and_then(|b| interp::host_builtin(b, &args)) {
         Some(Ok(v)) => v,
         Some(Err(e)) => panic!("{}", e),
