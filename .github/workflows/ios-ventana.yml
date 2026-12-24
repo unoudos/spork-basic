@@ -24,6 +24,35 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.14.3" }
 
+      - name: Parche de tao para iOS
+        run: |
+          python3 - <<'EOF'
+          p = 'spkui/movil/tao/src/platform_impl/ios/app_state.rs'
+          s = open(p).read()
+          def cambia(a, b):
+              global s
+              assert s.count(a) == 1, a
+              s = s.replace(a, b)
+          cambia("  if !did_first_scene_connect {\n    AppState::get_mut().did_first_scene_connect = true;\n",
+                 "  eprintln!(\"DIAG tao escena conectada\");\n"
+                 "  if let Some(window_scene) = scene.downcast_ref::<UIWindowScene>() {\n"
+                 "    let previas = mem::take(&mut AppState::get_mut().scene_less_windows);\n"
+                 "    eprintln!(\"DIAG tao ventanas sin escena: {}\", previas.len());\n"
+                 "    for window in previas {\n"
+                 "      let () = msg_send![window, setWindowScene: window_scene];\n"
+                 "      let () = msg_send![window, release];\n"
+                 "    }\n"
+                 "  }\n"
+                 "  if !did_first_scene_connect {\n    AppState::get_mut().did_first_scene_connect = true;\n")
+          cambia("      let () = msg_send![window, setRootViewController: controller];\n      let () = msg_send![window, makeKeyAndVisible];\n",
+                 "      let () = msg_send![window, setRootViewController: controller];\n      let () = msg_send![window, makeKeyAndVisible];\n"
+                 "      let sc: id = msg_send![window, windowScene];\n"
+                 "      let oculta: bool = msg_send![window, isHidden];\n"
+                 "      let f: CGRect = msg_send![window, frame];\n"
+                 "      eprintln!(\"DIAG tao ventana sin_escena={} oculta={} {}x{}\", sc.is_null(), oculta, f.size.width, f.size.height);\n")
+          open(p, 'w').write(s)
+          EOF
+
       - name: Compilar libspkui.a
         working-directory: spkui
         run: cargo rustc --release --lib --target aarch64-apple-ios-sim --crate-type staticlib
@@ -153,7 +182,7 @@ jobs:
           xcrun -sdk iphonesimulator clang -target arm64-apple-ios15.0-simulator -fobjc-arc out/main.m spkui/target/aarch64-apple-ios-sim/release/libspkui.a -framework UIKit -framework Foundation -framework WebKit -framework CoreGraphics -framework CoreFoundation -framework CoreServices -framework Security -framework SystemConfiguration -framework QuartzCore -lobjc -liconv -lresolv -lc++ -o "$C/Ventana"
           sed 's/dev.spork.ventana/dev.spork.control/' out/Ventana.app/Info.plist > "$C/Info.plist"
           xcrun simctl install booted "$C"
-          xcrun simctl launch booted dev.spork.control
+          xcrun simctl launch --stderr="$PWD/out/control.log" booted dev.spork.control
           sleep 30
           xcrun simctl io booted screenshot out/control.png
 
