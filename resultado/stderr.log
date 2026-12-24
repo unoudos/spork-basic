@@ -1,36 +1,34 @@
 DIAG programa lanzado
 DIAG abriendo ventana, html=44763
 DIAG tao escena conectada
-DIAG tao ventanas sin escena: 1
-DIAG tao ventana sin_escena=false oculta=false 390x700
+DIAG tao ventanas sin escena: 0
+DIAG ios ventana y webview creados tras el arranque
+DIAG ios webview_sin_ventana=false
+DIAG ios arbol <TaoUIWindow: 0x10220e190; baseClass = UIWindow; frame = (0 0; 402 874); gestureRecognizers = <NSArray: 0x60000021d220>; layer = <UIWindowLayer: 0x600000c16070>>
+   | <UITransitionView: 0x102210ad0; frame = (0 0; 402 874); autoresize = W+H; layer = <CALayer: 0x60000021ea80>>
+   |    | <UIDropShadowView: 0x1022112b0; frame = (0 0; 402 874); autoresize = W+H; layer = <CALayer: 0x60000021f040>>
+   |    |    | <TaoUIView0: 0x10220be60; frame = (0 0; 402 874); autoresize = W+H; backgroundColor = <UIDynamicSystemColor: 0x60000170ed00; name = systemBackgroundColor>; layer = <CALayer: 0x60000021cda0>>
+   |    |    |    | <wry::wkwebview::class::wry_web_view::WryWebView0.58.2: 0x103020000; frame = (0 0; 402 874); opaque = NO; autoresize = W+H; backgroundColor = <UIDynamicSystemColor: 0x60000170ed00; name = systemBackgroundColor>; layer = <CALayer: 0x60000021f660>>
+   |    |    |    |    | <WKScrollView: 0x103841a00; baseClass = UIScrollView; frame = (0 0; 402 874); clipsToBounds = YES; gestureRecognizers = <NSArray: 0x600000c2a5b0>; backgroundColor = kCGColorSpaceModelRGB 0 0 0 0 ; layer = <CALayer: 0x600000222c40>; contentOffset: {0, -62}; contentSize: {402, 778}; adjustedContentInset: {62, 0, 34, 0}>
+   |    |    |    |    |    | <WKContentView: 0x10302ae00; frame = (0 0; 402 778.157); transform = [0.41020408272743225, 0, 0, 0.41020408272743225, 0, 0]; anchorPoint = (0, 0); opaque = NO; gestureRecognizers = <NSArray: 0x600000c1f7e0>; backgroundColor = <UIDynamicSystemColor: 0x60000170ed00; name = systemBackgroundColor>; layer = <CALayer: 0x60000021ffc0>>
+   |    |    |    |    |    |    | <UIView: 0x1023115d0; frame = (0 0; 980 1897); anchorPoint = (0, 0); clipsToBounds = YES; layer = <CALayer: 0x6000002228c0>>
+   |    |    |    |    |    |    |    | <UIView: 0x102311250; frame = (0 0; 980 1897); autoresize = W+H; layer = <CALayer: 0x600000222880>>
+   |    |    |    |    |    |    |    |    | <WKCompositingView: 0x102319610; frame = (0 0; 980 1897); layer = <WKCompositingLayer: 0x60000025cbc0> layerID = 1 "drawing area root 4-11"> layerID = 1 "drawing area root 4-11"
+   |    |    |    |    |    |    |    |    |    | <WKCompositingView: 0x102317b00; frame = (0 0; 980 1897); anchorPoint = (0, 0); clipsToBounds = YES; layer = <WKCompositingLayer: 0x60000025cc00> layerID = 3 "content root"> layerID = 3 "content root"
+   |    |    |    |    |    |    |    |    |    |    | <WKCompositingView: 0x10231c8a0; frame = (0 0; 980 1897); anchorPoint = (0, 0); layer = <WKCompositingLayer: 0x60000025cc80> layerID = 7 "RenderView 0x132008770"> layerID = 7 "RenderView 0x132008770"
+   |    |    |    |    |    |    |    |    |    |    |    | <WKCompositingView: 0x1023138f0; frame = (0 0; 0 0); transform = [2.4378108978271484, 0, 0, 2.4378108978271484, 0, 0]; layer = <WKCompositingLayer: 0x60000025ca80> layerID = 9 "TileGrid container"> layerID = 9 "TileGrid container"
+   |    |    |    |    |    |    |    |    |    |    |    |    | <WKCompositingLayer: 0x60000025cb00> layerID = 14 "tile at 0,0" (layer)
+   |    |    |    |    |    |    |    |    |    |    |    |    | <WKCompositingLayer: 0x6000002589a0> layerID = 17 "tile at 0,512" (layer)
+   |    |    |    |    |    |    |    |    |    |    |    | <WKCompositingView: 0x102317c80; frame = (0 0; 0 0); anchorPoint = (0, 0); layer = <WKCompositingLayer: 0x60000025cc40> layerID = 10 "Page TiledBacking containment"> layerID = 10 "Page TiledBacking containment"
+   |    |    |    |    |    |    | <WKVisibilityPropagationView: 0x102311750; frame = (0 0; 0 0); layer = <CALayer: 0x600000222a00>>
+   |    |    |    |    |    | <UIView: 0x102308a10; frame = (0 0; 0 0); anchorPoint = (0, 0); opaque = NO; layer = <CALayer: 0x60000021e480>>
+   |    |    |    |    |    | <_UIScrollViewScrollIndicator: 0x102316130; frame = (396 746; 3 7); alpha = 0; autoresize = LM; layer = <CALayer: 0x600000254680>>
+   |    |    |    |    |    |    | <UIView: 0x1023162e0; frame = (0 0; 3 7); backgroundColor = UIExtendedGrayColorSpace 0 0.5; layer = <CALayer: 0x6000002546a0>>
+   |    |    |    |    |    | <_UIScrollViewScrollIndicator: 0x102315e00; frame = (336 806; 7 3); alpha = 0; autoresize = TM; layer = <CALayer: 0x600000254580>>
+   |    |    |    |    |    |    | <UIView: 0x102315fb0; frame = (0 0; 7 3); backgroundColor = UIExtendedGrayColorSpace 0 0.5; layer = <CALayer: 0x6000002545a0>>
 DIAG mensaje hr
 DIAG eval 0 sbui.window("Hola iOS",390,700);sbui.create("label",20,80,340,30,"Hola desde spork en iOS"
 DIAG eval 0 sbui.setText(4,"El programa .sb lleva 1 s");
-DIAG ios webview_sin_ventana=false
-DIAG ios arbol <TaoUIWindow: 0x103908ff0; baseClass = UIWindow; frame = (0 0; 390 700); gestureRecognizers = <NSArray: 0x600000213100>; layer = <UIWindowLayer: 0x600000c0c840>>
-   | <UITransitionView: 0x103a06b00; frame = (0 0; 390 700); autoresize = W+H; layer = <CALayer: 0x600000223c60>>
-   |    | <UIDropShadowView: 0x103a0f7d0; frame = (0 0; 390 700); autoresize = W+H; layer = <CALayer: 0x60000021fe00>>
-   |    |    | <TaoUIView0: 0x103905eb0; frame = (0 0; 390 700); autoresize = W+H; backgroundColor = <UIDynamicSystemColor: 0x600001701200; name = systemBackgroundColor>; layer = <CALayer: 0x600000202260>>
-   |    |    |    | <wry::wkwebview::class::wry_web_view::WryWebView0.58.2: 0x10401a000; frame = (0 0; 390 700); opaque = NO; autoresize = W+H; backgroundColor = <UIDynamicSystemColor: 0x600001701200; name = systemBackgroundColor>; layer = <CALayer: 0x600000206fc0>>
-   |    |    |    |    | <WKScrollView: 0x104030a00; baseClass = UIScrollView; frame = (0 0; 390 700); clipsToBounds = YES; gestureRecognizers = <NSArray: 0x600000c2a130>; backgroundColor = kCGColorSpaceModelRGB 0 0 0 0 ; layer = <CALayer: 0x60000021cde0>; contentOffset: {0, -62}; contentSize: {390, 638}; adjustedContentInset: {62, 0, 0, 0}>
-   |    |    |    |    |    | <WKContentView: 0x105025e00; frame = (0 0; 390 638); anchorPoint = (0, 0); opaque = NO; gestureRecognizers = <NSArray: 0x600000c2b660>; backgroundColor = <UIDynamicSystemColor: 0x600001701200; name = systemBackgroundColor>; layer = <CALayer: 0x600000207240>>
-   |    |    |    |    |    |    | <UIView: 0x1039100c0; frame = (0 0; 390 638); anchorPoint = (0, 0); clipsToBounds = YES; layer = <CALayer: 0x60000021afc0>>
-   |    |    |    |    |    |    |    | <UIView: 0x10390fcc0; frame = (0 0; 390 638); autoresize = W+H; layer = <CALayer: 0x60000021af60>>
-   |    |    |    |    |    |    |    |    | <WKCompositingView: 0x103912cf0; frame = (0 0; 390 638); layer = <WKCompositingLayer: 0x60000022af40> layerID = 1 "drawing area root 4-11"> layerID = 1 "drawing area root 4-11"
-   |    |    |    |    |    |    |    |    |    | <WKCompositingView: 0x103b0f5c0; frame = (0 0; 390 638); anchorPoint = (0, 0); layer = <WKCompositingLayer: 0x60000025f3e0> layerID = 34 "content root"> layerID = 34 "content root"
-   |    |    |    |    |    |    |    |    |    |    | <WKCompositingView: 0x103b1c480; frame = (0 0; 390 638); anchorPoint = (0, 0); layer = <WKCompositingLayer: 0x60000025f2a0> layerID = 36 "RenderView 0x12e008490"> layerID = 36 "RenderView 0x12e008490"
-   |    |    |    |    |    |    |    |    |    |    |    | <WKCompositingView: 0x103b22ae0; frame = (0 0; 0 0); layer = <WKCompositingLayer: 0x60000025c120> layerID = 38 "TileGrid container"> layerID = 38 "TileGrid container"
-   |    |    |    |    |    |    |    |    |    |    |    |    | <WKCompositingLayer: 0x60000025f3a0> layerID = 48 "tile at 0,0" (layer)
-   |    |    |    |    |    |    |    |    |    |    |    | <WKCompositingView: 0x103b145a0; frame = (0 0; 0 0); anchorPoint = (0, 0); layer = <WKCompositingLayer: 0x60000025f340> layerID = 39 "Page TiledBacking containment"> layerID = 39 "Page TiledBacking containment"
-   |    |    |    |    |    |    |    |    |    |    |    |    | <WKCompositingView: 0x103b1bef0; frame = (17.0295 0; 355.756 638); transform = [0.91142857074737549, 0, 0, 0.91142857074737549, 0, 0]; anchorPoint = (0.000853984, 0); layer = <WKCompositingLayer: 0x60000025f300> layerID = 43 "RenderHTMLCanvas 0x12e013cd0 CANVAS 0x12e016400 id='spk-canvas'"> layerID = 43 "RenderHTMLCanvas 0x12e013cd0 CANVAS 0x12e016400 id='spk-canvas'"
-   |    |    |    |    |    |    |    |    |    |    |    |    | <WKCompositingView: 0x103b17460; frame = (17.0295 0; 355.756 638); transform = [0.91142857074737549, 0, 0, 0.91142857074737549, 0, 0]; anchorPoint = (0.000853984, 0); layer = <WKCompositingLayer: 0x60000025f360> layerID = 46 "RenderBlock (positioned) 0x12e01bdd0 DIV 0x12e00e480 id='spk-ui-layer'"> layerID = 46 "RenderBlock (positioned) 0x12e01bdd0 DIV 0x12e00e480 id='spk-ui-layer'"
-   |    |    |    |    |    |    | <WKVisibilityPropagationView: 0x103b0d8d0; frame = (0 0; 0 0); layer = <CALayer: 0x60000021e680>>
-   |    |    |    |    |    | <UIView: 0x103a111d0; frame = (0 0; 0 0); anchorPoint = (0, 0); opaque = NO; layer = <CALayer: 0x60000022ccc0>>
-   |    |    |    |    |    | <_UIScrollViewScrollIndicator: 0x103b1da00; frame = (384 600.667; 3 34.3333); alpha = 0; autoresize = LM; layer = <CALayer: 0x600000232780>>
-   |    |    |    |    |    |    | <UIView: 0x103b1dbb0; frame = (0 0; 3 34.3333); backgroundColor = UIExtendedGrayColorSpace 0 0.5; layer = <CALayer: 0x6000002327a0>>
-   |    |    |    |    |    | <_UIScrollViewScrollIndicator: 0x103b1d5a0; frame = (380 632; 7 3); alpha = 0; autoresize = TM; layer = <CALayer: 0x6000002326c0>>
-   |    |    |    |    |    |    | <UIView: 0x103b1d750; frame = (0 0; 7 3); backgroundColor = UIExtendedGrayColorSpace 0 0.5; layer = <CALayer: 0x6000002326e0>>
-DIAG ios pagina "[390,638,\"complete\",\"rgb(18, 18, 18)\",\"Hola desde spork en iOSSaludarsin pulsarEl programa .sb lleva 1 s\"]"
 DIAG eval 0 sbui.setText(4,"El programa .sb lleva 2 s");
 DIAG eval 0 sbui.setText(4,"El programa .sb lleva 3 s");
 DIAG eval 0 sbui.setText(4,"El programa .sb lleva 4 s");
