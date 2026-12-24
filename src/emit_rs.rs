@@ -767,7 +767,7 @@ impl<'a> Em<'a> {
         format!("spk_ui::{}(\"{}\", &[{}])", ret, n, args.join(", "))
     }
 
-    /// `mix`, micrófono y `ui.pixels`: también en `spk_ui`, con la firma de `native.rs`
+    /// `mix`, micrófono, `ui.pixels`, `net`, `sql`, `storage` y `fs.write_png`: también en `spk_ui`, con la firma de `native.rs`
     fn lib_call(&mut self, n: &str, a: &[Expr]) -> String {
         let Some(k) = crate::native::index(n) else { return self.err(&format!("la función '{}'", n)); };
         self.need("lib");
@@ -775,11 +775,12 @@ impl<'a> Em<'a> {
         let args: Vec<String> = a.iter().zip(params.chars()).map(|(x, p)| match p {
             's' => format!("spk_ui::A::S(&{})", self.borrow(x)),
             'l' => format!("spk_ui::A::L(&{})", self.borrow(x)),
+            'a' => format!("spk_ui::A::T(&{})", self.borrow(x)),
             'b' => format!("spk_ui::A::B({})", self.ex(x)),
-            'f' => format!("spk_ui::A::F(({}) as f64)", self.ex(x)),
+            'f' | 'n' => format!("spk_ui::A::F(({}) as f64)", self.ex(x)),
             _ => format!("spk_ui::A::I({})", self.ex(x)),
         }).collect();
-        let f = match ret { 'i' => "ni", 'f' => "nf", 'b' => "nb", 's' => "ns", 'l' => "nl", _ => "nv" };
+        let f = match ret { 'i' => "ni", 'f' => "nf", 'b' => "nb", 's' => "ns", 'l' => "nl", 'a' => "nt", _ => "nv" };
         format!("spk_ui::{}(\"{}\", &[{}])", f, n, args.join(", "))
     }
 
@@ -799,7 +800,8 @@ impl<'a> Em<'a> {
     /// funciones de los módulos: las que tienen versión `sb_<módulo>_<nombre>` en `rs/runtime.rs`
     fn native(&mut self, n: &str, a: &[Expr]) -> String {
         if n == "err.fail" && a.len() == 1 { self.need("err"); let m = self.borrow(&a[0]); return format!("sb_err_fail({})", m); }
-        if n == "ui.pixels" || n.starts_with("mix.") || n.starts_with("audio.") { return self.lib_call(n, a); }
+        const LIB: [&str; 6] = ["mix.", "audio.", "net.", "sql.", "local_storage.", "session_storage."];
+        if n == "ui.pixels" || n == "fs.write_png" || LIB.iter().any(|m| n.starts_with(m)) { return self.lib_call(n, a); }
         let name = format!("sb_{}", n.replace('.', "_"));
         let found = ["jsonfn", "xmlfn", "text", "re", "fs", "os", "time", "chrono"].iter().find(|s| {
             let src = section(s);

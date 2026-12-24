@@ -2,7 +2,7 @@
 # Las dependencias son las de ../../Cargo.toml: si cambian allí, cámbialas aquí.
 [package]
 name = "spk_ui"
-version = "0.1.0"
+version = "0.7.5"
 edition = "2021"
 build = false
 
@@ -20,7 +20,7 @@ cranelift = { version = "=0.125.3", optional = true }
 cranelift-module = { version = "=0.125.3", optional = true }
 cranelift-jit = { version = "=0.125.3", optional = true }
 cranelift-native = { version = "=0.125.3", optional = true }
-spkui = { git = "https://github.com/unoudos/spkui", tag = "v0.4.0-beta.4", optional = true }
+spkui = { git = "https://github.com/unoudos/spkui", rev = "6743ea014bfe39b0ea6c94a6df2503b6b42cf164", optional = true }
 serde_json = "1"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 ureq = { version = "2", default-features = false, features = ["tls", "native-certs"], optional = true }

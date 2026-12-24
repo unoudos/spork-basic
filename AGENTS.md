@@ -25,8 +25,8 @@ No tocar: `src/backup/`, `src/old-backup-no-tocar/`, `_to_delete/`, `target/`.
 
 ## Compilar (Windows)
 
-- Compilación única: `crea.cmd` (`cargo build --release`) y copia `spk.exe` y `spkw.exe` a `C:\spork` (falla si están en uso: cierra antes lite-editor y las ventanas de spk). Ya no hay `rapido.cmd` ni `target\rapido`.
-- `crea.cmd`: versión final.
+- Compilación única: `compila.cmd` (`cargo build --release`) y copia `spk.exe` y `spkw.exe` a `C:\spork` (falla si están en uso: cierra antes lite-editor y las ventanas de spk). Ya no hay `rapido.cmd` ni `target\rapido`.
+- `compila.cmd`: versión final.
 
 `spkui` se toma de GitHub por etiqueta (`tag` en `Cargo.toml`). Para probar el `spkui` local sin tocar nada:
 `cargo build --release --config 'patch."https://github.com/unoudos/spkui".spkui.path="../spork/spkui"'`.

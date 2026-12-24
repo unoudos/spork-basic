@@ -136,7 +136,11 @@ pub fn emit_split_compose(p: &Program) -> Result<(String, String), String> { spl
 
 /// Kotlin/Native sin JVM (`#@kt-native`): (`SbUi.kt` con la capa ui.* y la página, el programa). El runtime y el binding de spkui
 /// son archivos aparte (kt/runtime_native.kt, kt/native/*), no van en la primera parte.
-pub fn emit_split_native(p: &Program) -> Result<(String, String), String> { split(p, false, false, true) }
+pub fn emit_split_native(p: &Program) -> Result<(String, String), String> {
+    let (ui, program) = split(p, false, false, true)?;
+    // sin ventana solo queda el comentario de cabecera: no hay que escribir SbUi.kt ni el binding de spkui
+    Ok((if ui.lines().count() <= 1 { String::new() } else { ui }, program))
+}
 
 fn split(p: &Program, android: bool, compose: bool, native: bool) -> Result<(String, String), String> {
     let (code, cut, imports) = emit_cut(p, android, compose, native)?;

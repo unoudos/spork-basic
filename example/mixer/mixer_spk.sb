@@ -1,3 +1,4 @@
+#@rs
 // Spork Mix en spk puro: mezclador de dos pistas (mp3, wav, ogg, flac), sin HTML.
 // Motor: `import mix` (decodifica, calcula BPM y reproduce). Las ondas se pintan con ui.pixels.
 // Desde esta carpeta:  spk mixer_spk.sb

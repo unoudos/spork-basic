@@ -27,7 +27,9 @@
 
 Necesitas Rust (`cargo`).
 
-- `crea.cmd`: compila y copia `spk.exe` y `spkw.exe` a `C:\spork`.
+- `compila.cmd`: compila y copia `spk.exe` y `spkw.exe` a `C:\spork`.
+- `compila.sh`: lo mismo en Linux, copiando a `~/.local/bin` (o a `SPK_DESTINO`).
+- `ins-dependencias.cmd` (Windows) y `sh ins-dependencias.sh` (Linux; en macOS sin probar) instalan antes lo que hace falta: Rust, el compilador de C, WebView, Java, Kotlin, Gradle y Android Studio. Con `basico` al final, solo lo necesario para compilar `spk`.
 
 `spkw` es lo mismo que `spk` pero sin consola, para abrir apps de ventana.
 
@@ -1392,7 +1394,7 @@ Kotlin, HTML, HTV y HTX escriben en su propia carpeta junto al `.sb` (`programa_
 | `#@rs` | genera Rust, lo compila con `rustc` (o `cargo`) y lo ejecuta; `#@rs norun` solo compila (experimental) |
 | `#@spk3d` | guion para Spk3d |
 
-**Rust (`spk rs` / `#@rs`, experimental).** Traduce el programa a Rust. Sin dependencias sale un `.rs` que compila `rustc`; si usa `re`, hora local o `#@crate`, sale un proyecto de `cargo`. Admite tipos básicos, arrays, diccionarios, structs, `ref`, globales, funciones como valor y anónimas, `try/catch` y `fail`, `@memo`, `rs{}`, `json`, `xml`, `text`, `math`, `fs`, `os`, `time` y `random`. `mix`, el micrófono (`audio.mic_*`) y `ui.pixels` también van por esa biblioteca, con o sin ventana. Los programas con ventana (ventana, dibujo, widgets, sonido, teclado y ratón) usan `rs/ui`, que es el mismo código de ventana de `spk` compilado como biblioteca: la primera vez tarda varios minutos (compila `spkui`), y el ejecutable se copia junto al `.sb`. No admite GPS, `net`, `sql`, `storage`, `serial`, `audio`, `fs.write_png` ni bloques `c{}`, `js{}`, `kt{}` o `html{}`: da un error al generar. Algún mensaje de error de ejecución puede no coincidir con el de spk. Ejemplo: `example/emit_rs/rs_basico.sb`.
+**Rust (`spk rs` / `#@rs`, experimental).** Traduce el programa a Rust. Sin dependencias sale un `.rs` que compila `rustc`; si usa `re`, hora local o `#@crate`, sale un proyecto de `cargo`. Admite tipos básicos, arrays, diccionarios, structs, `ref`, globales, funciones como valor y anónimas, `try/catch` y `fail`, `@memo`, `rs{}`, `json`, `xml`, `text`, `math`, `fs`, `os`, `time` y `random`. `mix`, `audio`, `ui.pixels`, `net`, `sql`, `local_storage`, `session_storage` y `fs.write_png` también van por esa biblioteca (el mismo código que en `spk`), con o sin ventana; la primera vez que se usan tarda varios minutos en compilar. Los programas con ventana (ventana, dibujo, widgets, sonido, teclado y ratón) usan `rs/ui`, que es el mismo código de ventana de `spk` compilado como biblioteca: la primera vez tarda varios minutos (compila `spkui`), y el ejecutable se copia junto al `.sb`. No admite GPS, `serial` ni bloques `c{}`, `js{}`, `kt{}` o `html{}`: da un error al generar. Algún mensaje de error de ejecución puede no coincidir con el de spk. Ejemplo: `example/emit_rs/rs_basico.sb`.
 
 **Rust directo en `#@rs`.** Aquí `rs{}` no crea ninguna DLL: el código entra tal cual en el Rust generado.
 

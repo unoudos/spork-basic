@@ -1,0 +1,10 @@
+a 1 false
+2 1
+1 siete
+[{"x":"siete"}] 1
+siete
+error: sql: la base de datos no está abierta (¿ya hiciste sql.close?)
+hola
+[1, 2, 3]
+a%20b%26c
+82

@@ -1,0 +1,35 @@
+// net, sql, local_storage, session_storage y fs.write_png: igual con spk que con `spk rs`
+import local_storage
+import session_storage
+import sql
+import net
+import json
+import fs
+local_storage.clear()
+local_storage.set("a", "1")
+session_storage.set("s", "2")
+for k in local_storage.keys() { print(k, local_storage.get(k), local_storage.has("zz")) }
+print(session_storage.get("s"), len(session_storage.keys()))
+let db = sql.open(":memory:")
+sql.run(db, "create table t(x text)")
+let v = ["siete"]
+print(sql.exec_with(db, "insert into t values(?)", v), v[0])
+print(sql.query_with(db, "select x from t where x=?", v), sql.last_id(db))
+let filas = json.parse(sql.query(db, "select x from t"))
+print(json.to_str(filas[0]["x"]))
+sql.close(db)
+try { sql.run(db, "x") } catch e { print("error:", e) }
+let srv = net.listen(0)
+let c = net.connect("127.0.0.1", net.port(srv))
+let s = net.accept(srv)
+net.send(c, "hola\n")
+print(net.recv_line(s))
+net.send_bytes(c, [1, 2, 3])
+print(net.recv_bytes(s, 3))
+net.close(c)  net.close(s)  net.close(srv)
+print(net.encode("a b&c"))
+fs.write_png("rs_librerias.png", 2, 2, [255,0,0, 0,255,0, 0,0,255, 255,255,255])
+print(fs.size("rs_librerias.png"))
+fs.remove("rs_librerias.png")
+local_storage.clear()
+fs.remove("spork_local_storage.json")

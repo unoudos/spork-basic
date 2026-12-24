@@ -15,7 +15,7 @@ Y casi nunca hay que escribirlo: `spk` lo deduce.
 
 ## Instalar
 
-Necesitas [Rust](https://rustup.rs). En Windows, ejecuta `crea.cmd` en la carpeta del proyecto: compila y deja `spk.exe` en `C:\spork`. En Linux no hay script: ejecuta `cargo build --release` y el programa queda en `target/release/spk`. En macOS no se ha probado.
+Necesitas [Rust](https://rustup.rs). En Windows, ejecuta `compila.cmd` en la carpeta del proyecto: compila y deja `spk.exe` en `C:\spork`. En Linux, ejecuta `sh compila.sh`: compila y deja `spk` en `~/.local/bin` (otra carpeta con `SPK_DESTINO`). En macOS no se ha probado.
 
 ## Tu primer programa
 
