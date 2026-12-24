@@ -1,0 +1,4 @@
+Hola desde iOS
+plataforma: ios
+lista: [5, 2, 8, 1] mayor: 8
+suma: 4950

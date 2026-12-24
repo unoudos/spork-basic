@@ -1,0 +1,15 @@
+import os
+
+fn suma(int n) -> int {
+    var t = 0
+    for i in 1..n { t += i }
+    return t
+}
+
+print("Hola desde iOS")
+print("plataforma: #{os.platform()}")
+var lista = [5, 2, 8, 1]
+var mayor = 0
+for x in lista { if x > mayor { mayor = x } }
+print("lista: #{lista} mayor: #{mayor}")
+print("suma: #{suma(100)}")
