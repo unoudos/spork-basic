@@ -3,7 +3,14 @@
 //! en consola y no hace falta GTK/WebKitGTK en Linux; solo `window()` falla.
 
 #[cfg(feature = "gui")]
-pub use spkui::{command, eval, json, run_html, Options};
+pub use spkui::{command, eval, json, Options};
+
+/// Como `spkui::run_html`; si la página define `__spkuiDrop`, pide a spkui las rutas de los archivos soltados.
+#[cfg(feature = "gui")]
+pub fn run_html(html: &str, opts: &Options) -> Result<(), spkui::Error> {
+    if html.contains("window.__spkuiDrop") { std::env::set_var("SPKUI_DROP_PATHS", "1"); } else { std::env::remove_var("SPKUI_DROP_PATHS"); }
+    spkui::run_html(html, opts)
+}
 
 #[cfg(not(feature = "gui"))]
 pub use serde_json::json;

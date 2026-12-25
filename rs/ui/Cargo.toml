@@ -20,7 +20,7 @@ cranelift = { version = "=0.125.3", optional = true }
 cranelift-module = { version = "=0.125.3", optional = true }
 cranelift-jit = { version = "=0.125.3", optional = true }
 cranelift-native = { version = "=0.125.3", optional = true }
-spkui = { git = "https://github.com/unoudos/spkui", rev = "6743ea014bfe39b0ea6c94a6df2503b6b42cf164", optional = true }
+spkui = { git = "https://github.com/unoudos/spkui", rev = "c60fc6353fcc720a28c0921d18dc8a641d0630d6", optional = true }
 serde_json = "1"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 ureq = { version = "2", default-features = false, features = ["tls", "native-certs"], optional = true }

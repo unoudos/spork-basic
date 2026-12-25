@@ -2,6 +2,24 @@
 // ---- adaptador de spk run: traduce lo que envía Rust a llamadas de sbui ----
 const WIN_W = __WIN_W__, WIN_H = __WIN_H__;
 if (WIN_W > 0 && WIN_H > 0) sbui.window(document.title, WIN_W, WIN_H);
+// medidas y rueda para el programa: ui.value(-1) ancho, (-2) alto, (-3) rueda y (-4) desplazamiento lateral
+// (Mayús+rueda), los dos acumulados en píxeles
+(() => {
+  let rueda = 0, lado = 0;
+  const medidas = () => { SporkBridge.input(-1, String(innerWidth)); SporkBridge.input(-2, String(innerHeight)); };
+  addEventListener('resize', medidas); setInterval(medidas, 500); medidas();
+  addEventListener('wheel', e => {
+    if (e.ctrlKey) return;
+    const u = e.deltaMode === 1 ? 16 : 1;
+    if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) { lado += Math.round((e.deltaX || e.deltaY) * u); SporkBridge.input(-4, String(lado)); }
+    else { rueda += Math.round(e.deltaY * u); SporkBridge.input(-3, String(rueda)); }
+  }, { passive: true });
+})();
+// archivos soltados en la ventana: ui.get_text(-5) da "número|y|ruta" (la ruta la manda spkui; solo Windows)
+(() => {
+  let n = 0;
+  window.__spkuiDrop = (rutas, x, y) => { if (rutas.length) SporkBridge.input(-5, ++n + '|' + Math.round(y) + '|' + rutas[0]); };
+})();
 window.__drawNow = cmds => {
   for (const m of cmds) {
     try {

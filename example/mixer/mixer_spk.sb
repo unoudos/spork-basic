@@ -1,24 +1,27 @@
-#@rs
-// Spork Mix en spk puro: mezclador de dos pistas (mp3, wav, ogg, flac), sin HTML.
+// Spork Mix en spk puro: mezclador de dos pistas (mp3, wav, ogg, flac), sin HTML, con la disposición de mixer.htv.
 // Motor: `import mix` (decodifica, calcula BPM y reproduce). Las ondas se pintan con ui.pixels.
 // Desde esta carpeta:  spk mixer_spk.sb
-//   · Cargar… elige el archivo de cada pista · arrastra una onda con el ratón para alinearla
-//   · clic en la onda o en la regla: mueve el cursor · Igualar: iguala tempo y fase a la otra pista
+//   · Cargar… o suelta el archivo sobre la pista (Windows) · arrastra una onda para alinearla · clic: mueve el cursor
+//   · rueda: zoom · Mayús+rueda: desplazar · Espacio: reproducir/pausar
 import ui
 import mix
 import re
 import math
 
-global let int LX = 30            // la onda empieza aquí
-global let int LW = 940
-global let int LH = 100
-global let int RY = 48            // regla
-global let int AY = 134           // onda de A
-global let int BY = 302           // onda de B
-global let float PPS = 200.0      // valores de pico por segundo
+global let int LH = 140            // alto de cada onda
+global let float PPS = 200.0       // valores de pico por segundo
 
-global var float vs = 0.0         // segundo que hay en el borde izquierdo
-global var float pxs = 40.0       // píxeles por segundo
+// ---- tamaño de la ventana y posiciones (las calcula coloca()) ----
+global var int W = 1200
+global var int H = 720
+global var int LW = 1200
+global var int RY = 40             // regla
+global var int AY = 110            // onda de A
+global var int BY = 320            // onda de B
+global var int PIE = 470           // fila del crossfader
+
+global var float vs = -1.0         // segundo que hay en el borde izquierdo
+global var float pxs = 40.0        // píxeles por segundo
 global var bool dirty = true
 global var float tcur = 0.0
 global var int pausada = 1
@@ -34,119 +37,164 @@ global var [float] dur = [0.0, 0.0]
 global var [bool] silencio = [false, false]
 global var [int] pkA = []
 global var [int] pkB = []
+global var [int] maxpk = [1000, 1000]
 global var [int] lane = []
 
+// controles
+global var [int] l_tag = [0, 0]
 global var [int] b_carga = [0, 0]
-global var [int] b_sync = [0, 0]
-global var [int] b_fase = [0, 0]
-global var [int] b_cero = [0, 0]
+global var [int] l_nom = [0, 0]
+global var [int] l_bpm = [0, 0]
+global var [int] t_bpm = [0, 0]
 global var [int] b_mitad = [0, 0]
 global var [int] b_doble = [0, 0]
+global var [int] l_tempo = [0, 0]
 global var [int] s_rate = [0, 0]
+global var [int] l_pc = [0, 0]
+global var [int] b_cero = [0, 0]
+global var [int] l_eff = [0, 0]
+global var [int] b_sync = [0, 0]
+global var [int] b_fase = [0, 0]
+global var [int] l_rej = [0, 0]
+global var [int] b_gm = [0, 0]
+global var [int] b_gp = [0, 0]
+global var [int] b_comp = [0, 0]
+global var [int] l_vol = [0, 0]
 global var [int] s_vol = [0, 0]
-global var [int] c_mute = [0, 0]
-global var [int] l_nom = [0, 0]
-global var [int] l_info = [0, 0]
+global var [int] b_mute = [0, 0]
+global var [int] cursor = [0, 0, 0]     // líneas rojas: onda A, onda B y regla
+global var [string] bpm_txt = ["", ""]  // último texto visto en cada caja de BPM
+global var [int] rate_v = [2000, 2000]  // último valor visto en cada deslizador de tempo
+global var [int] vol_v = [100, 100]
+
+global var int l_titulo = 0
+global var int b_ini = 0
 global var int b_play = 0
+global var int b_stop = 0
+global var int l_tiempo = 0
+global var int b_zout = 0
+global var int b_zin = 0
+global var int b_fit = 0
+global var int l_iman = 0
+global var int c_iman = 0
 global var int b_tema = 0
-global var bool oscuro = true
 global var int b_paleta = 0
-// temas de color de spork.css: ui.theme("verde" | "azul" | "ambar" | "azulado") pone el acento (claro y oscuro)
-// t_fcla es el fondo claro de cada uno, para lo que se dibuja con ui.clear
+global var int l_a = 0
+global var int s_cf = 0
+global var int l_b = 0
+global var int b_centro = 0
+global var int l_ayuda = 0
+
+global var bool oscuro = true
 global var int tema = 1
 global var [string] t_nom = ["Estándar", "Verde", "Azul", "Ámbar", "Azulado"]
 global var [string] t_id = ["estandar", "verde", "azul", "ambar", "azulado"]
-global var [string] t_fcla = ["#f4f5f7", "#f4f5f7", "#f4f6fb", "#f6f4ee", "#f0f6f9"]
 global var string cFondo = "#121212"
-global var string cTexto = "#ffffff"
-global var string cSub = "#8b8f9c"
-global var string cHint = "#6a6e7c"
 global var string cRegla = "#1c1d24"
 global var string cTick = "#6a6e7c"
+global var string cTexto = "#8b8f9c"
 global var string cBorde = "#2a2c35"
-// colores de la onda (r g b): fondo, marca propia, marca propia cada 4 tiempos, marca de la otra pista
-global var [int] pl = [13, 14, 17, 70, 74, 86, 120, 124, 140, 40, 42, 50]
-global var int b_stop = 0
-global var int b_ini = 0
-global var int b_zin = 0
-global var int b_zout = 0
-global var int b_fit = 0
-global var int b_izq = 0
-global var int b_der = 0
-global var int s_cf = 0
-global var int l_tiempo = 0
+// colores de la onda (r g b): fondo, rejilla propia, compás propio, rejilla de la otra pista (se sustituye por su color)
+global var [int] pl = [16, 18, 21, 90, 94, 104, 190, 194, 204]
 
 global var bool arrastrando = false
 global var int arr_d = -1
 global var float arr_x = 0.0
 global var float arr_off = 0.0
 global var bool arr_mov = false
-global var bool ratón_ant = false
+global var bool raton_ant = false
+global var bool espacio_ant = false
 global var float cf = 0.5
 
 fn absf(float x) -> float { if x < 0.0 { return 0.0 - x } return x }
+fn otra(int d) -> int { if d == 0 { return 1 } return 0 }
 fn lane_y(int d) -> int { if d == 0 { return AY } return BY }
 fn tiempo() -> float { if pausada == 0 { return mix.time() } return tcur }
 
+// mismo crossfader que el .htv: en el centro suenan las dos a todo volumen
 fn gain(int d) -> float {
     if silencio[d] { return 0.0 }
     var c = 1.0
-    if d == 0 && cf > 0.5 { c = 1.0 - (cf - 0.5) * 2.0 }
-    if d == 1 && cf < 0.5 { c = cf * 2.0 }
+    if d == 0 && cf > 0.5 { c = math.cos((cf - 0.5) * 3.14159265) }
+    if d == 1 && cf < 0.5 { c = math.sin(cf * 3.14159265) }
     return vol[d] * c
 }
 fn aplica(int d) { mix.set(d, pista[d], off[d], rate[d], gain(d)) }
 fn aplica_todo() { aplica(0) aplica(1) }
 
+fn dos(int n) -> string { if n < 10 { return "0" + str(n) } return str(n) }
 fn fmt(float s) -> string {
     var t = s
-    if t < 0.0 { t = 0.0 }
+    var signo = ""
+    if t < 0.0 { t = 0.0 - t signo = "-" }
     let m = int(t / 60.0)
     let r = t - float(m) * 60.0
-    var rs = str(int(r))
-    if int(r) < 10 { rs = "0" + rs }
-    let cs = int((r - float(int(r))) * 100.0)
-    var cc = str(cs)
-    if cs < 10 { cc = "0" + cc }
-    return str(m) + ":" + rs + "." + cc
+    return signo + str(m) + ":" + dos(int(r)) + "." + dos(int((r - float(int(r))) * 100.0))
 }
+fn dec2(float x) -> string { return str(round(x * 100.0) / 100.0) }
 
 fn pon_info(int d) {
+    let pc = (rate[d] - 1.0) * 100.0
+    var signo = ""
+    if pc >= 0.0 { signo = "+" }
+    ui.set_text(l_pc[d], signo + dec2(pc) + "%")
     var t = ""
-    if pista[d] >= 0 && bpm[d] > 0.0 {
-        t = str(round(bpm[d] * 100.0) / 100.0) + " BPM  →  " + str(round(bpm[d] * rate[d] * 100.0) / 100.0) + " BPM   (tempo " + str(round((rate[d] - 1.0) * 10000.0) / 100.0) + " %)"
-    }
-    ui.set_text(l_info[d], t)
+    if pista[d] >= 0 && bpm[d] > 0.0 { t = "→ " + dec2(bpm[d] * rate[d]) + " bpm" }
+    ui.set_text(l_eff[d], t)
+}
+fn pon_bpm(int d) {
+    var t = ""
+    if bpm[d] > 0.0 { t = dec2(bpm[d]) }
+    bpm_txt[d] = t
+    ui.set_text(t_bpm[d], t)
+    pon_info(d)
+}
+// mueve el deslizador y apunta dónde ha quedado, para no confundirlo con un cambio del usuario
+fn pon_rate(int d) {
+    ui.prop(s_rate[d], "value", str(int(round(rate[d] * 2000.0))))
+    rate_v[d] = ui.value(s_rate[d])
 }
 
 fn carga(int d) {
     let f = mix.pick("Elige la pista " + str(d + 1), "mp3,wav,ogg,flac,m4a,aac")
-    if f == "" { return }
+    if f != "" { carga_ruta(d, f) }
+}
+fn carga_ruta(int d, string f) {
     ui.set_text(l_nom[d], "Decodificando…")
     ui.wait(1)
-    let p = mix.load(f)
-    let info = mix.info(p)
-    let pk = mix.peaks(p)
-    ui.set_text(l_nom[d], "Analizando…")
-    ui.wait(1)
-    let b = mix.bpm(p)
-    pista[d] = p
-    off[d] = 0.0
-    rate[d] = 1.0
-    bpm[d] = float(b[0]) / 100.0
-    g0[d] = float(b[1]) / 1000000.0
-    dur[d] = float(info[0]) / 1000.0
-    if d == 0 { pkA = pk } else { pkB = pk }
-    let partes = re.split("[\\\\/]", f)
-    ui.set_text(l_nom[d], partes[len(partes) - 1])
-    ui.prop(s_rate[d], "value", str(1000))
-    aplica(d)
-    pon_info(d)
+    try {
+        let p = mix.load(f)
+        let info = mix.info(p)
+        let pk = mix.peaks(p)
+        ui.set_text(l_nom[d], "Analizando…")
+        ui.wait(1)
+        let b = mix.bpm(p)
+        pista[d] = p
+        off[d] = 0.0
+        rate[d] = 1.0
+        bpm[d] = float(b[0]) / 100.0
+        g0[d] = float(b[1]) / 1000000.0
+        dur[d] = float(info[0]) / 1000.0
+        var m = 1
+        for v in pk { if v > m { m = v } }
+        maxpk[d] = m
+        if d == 0 { pkA = pk } else { pkB = pk }
+        let partes = re.split("[\\\\/]", f)
+        // el hueco del nombre es estrecho: se recorta para que no pise los botones
+        var nom = partes[len(partes) - 1]
+        if len(nom) > 14 { nom = substr(nom, 0, 13) + "…" }
+        ui.set_text(l_nom[d], nom)
+        pon_rate(d)
+        pon_bpm(d)
+        aplica(d)
+    } catch e {
+        ui.set_text(l_nom[d], "No se pudo abrir")
+        print(e)
+    }
     dirty = true
 }
 
-fn otra(int d) -> int { if d == 0 { return 1 } return 0 }
-
+// mueve la pista a para que sus beats (o compases) caigan sobre los de b
 fn alinea(int a, int b, float p) {
     let ga = off[a] + g0[a] / rate[a]
     let gb = off[b] + g0[b] / rate[b]
@@ -155,17 +203,35 @@ fn alinea(int a, int b, float p) {
     if x > p / 2.0 { x = x - p }
     off[a] = off[a] - x
 }
-
+fn emparejables(int d) -> bool {
+    let o = otra(d)
+    return pista[d] >= 0 && pista[o] >= 0 && bpm[d] > 0.0 && bpm[o] > 0.0
+}
 fn igualar(int d, bool solo_fase) {
     let o = otra(d)
-    if pista[d] < 0 || pista[o] < 0 || bpm[d] <= 0.0 || bpm[o] <= 0.0 { return }
+    if !emparejables(d) { return }
     if !solo_fase {
         rate[d] = max(0.5, min(2.0, bpm[o] * rate[o] / bpm[d]))
-        ui.prop(s_rate[d], "value", str(int(round(rate[d] * 1000.0))))
+        pon_rate(d)
     }
     alinea(d, o, 60.0 / (bpm[o] * rate[o]))
     aplica(d)
     pon_info(d)
+    dirty = true
+}
+fn iman(int d) {
+    let modo = ui.get_text(c_iman)
+    if modo == "ninguno" || !emparejables(d) { return }
+    let o = otra(d)
+    var p = 60.0 / (bpm[o] * rate[o])
+    if modo == "a compás" { p = p * 4.0 }
+    alinea(d, o, p)
+}
+fn compas_aqui(int d) {
+    if pista[d] < 0 || bpm[d] <= 0.0 { return }
+    let pt = 60.0 / bpm[d]
+    let tau = (tiempo() - off[d]) * rate[d]
+    g0[d] = g0[d] + round((tau - g0[d]) / pt) * pt
     dirty = true
 }
 
@@ -188,42 +254,102 @@ fn seek(float t) {
     mix.seek(v)
     dirty = true
 }
-fn zoom(float f) {
-    let centro = vs + float(LW) / pxs / 2.0
+// zoom dejando quieto el instante que hay en el píxel cx
+fn zoom(float f, float cx) {
+    let tm = vs + cx / pxs
     pxs = max(2.0, min(800.0, pxs * f))
-    vs = centro - float(LW) / pxs / 2.0
-    if vs < 0.0 { vs = 0.0 }
+    vs = tm - cx / pxs
     dirty = true
 }
 fn total() -> float { return max(10.0, max(off[0] + dur[0] / rate[0], off[1] + dur[1] / rate[1])) }
 
+// ---- colocación: como en el .htv, de izquierda a derecha y saltando de línea si no cabe ----
+fn pon(int id, int x, int y, int ancho) {
+    ui.prop(id, "left", str(x))
+    ui.prop(id, "top", str(y))
+    ui.prop(id, "width", str(ancho))
+}
+// ids con -1 = separación entre grupos; un grupo que no cabe baja entero; devuelve la y que queda debajo
+fn fila([int] ids, [int] anchos, int y0) -> int {
+    var x = 10
+    var y = y0
+    for i in 0..len(ids) {
+        if ids[i] < 0 {
+            x += 12
+            var grupo = 0
+            var j = i + 1
+            while j < len(ids) {
+                if ids[j] < 0 { break }
+                grupo += anchos[j] + 6
+                j += 1
+            }
+            if x + grupo > W - 4 { x = 10 y += 34 }
+        } else {
+            if x + anchos[i] > W - 4 && x > 10 { x = 10 y += 34 }
+            var baja = 0
+            if ids[i] == s_rate[0] || ids[i] == s_rate[1] || ids[i] == s_vol[0] || ids[i] == s_vol[1] || ids[i] == c_iman { baja = 5 }
+            pon(ids[i], x, y + baja, anchos[i])
+            x += anchos[i] + 6
+        }
+    }
+    return y + 34
+}
+fn coloca() {
+    LW = W
+    var y = fila([l_titulo, b_ini, b_play, b_stop, l_tiempo, -1, b_zout, b_zin, b_fit, -1, l_iman, c_iman], [84, 36, 48, 36, 100, 0, 34, 34, 80, 0, 40, 110], 6)
+    pon(b_tema, W - 46, 6, 36)
+    pon(b_paleta, W - 130, 6, 78)
+    RY = y
+    y = RY + 26
+    for d in 0..2 {
+        y = fila([l_tag[d], b_carga[d], l_nom[d], -1, l_bpm[d], t_bpm[d], b_mitad[d], b_doble[d], -1, l_tempo[d], s_rate[d], l_pc[d], b_cero[d], l_eff[d], -1, b_sync[d], b_fase[d], -1, l_rej[d], b_gm[d], b_gp[d], b_comp[d], -1, l_vol[d], s_vol[d], b_mute[d]], [22, 76, 120, 0, 30, 74, 36, 36, 0, 46, 90, 54, 28, 90, 0, 94, 80, 0, 48, 30, 30, 100, 0, 24, 90, 32], y + 6)
+        if d == 0 { AY = y } else { BY = y }
+        y += LH + 2
+    }
+    PIE = y + 8
+    let cx = (W - 440) / 2
+    pon(l_a, cx, PIE, 14)
+    pon(s_cf, cx + 20, PIE + 5, 320)
+    pon(l_b, cx + 346, PIE, 14)
+    pon(b_centro, cx + 366, PIE, 74)
+    pon(l_ayuda, 10, PIE + 36, W - 20)
+    if len(lane) != LW * LH * 3 { lane = lane_de(LW * LH * 3) }
+}
+fn lane_de(int n) -> [int] {
+    var [int] v = []
+    for i in 0..n { push(v, 0) }
+    return v
+}
+
 // ---- dibujo de una onda en el buffer `lane` (LW × LH) ----
 fn dibuja(int d) {
-    let y0 = lane_y(d)
     var cr = 63
     var cg = 182
     var cb = 255
-    if d == 1 { cr = 255 cg = 154 cb = 60 }
-    // marcas de la rejilla propia (beats) y de la otra pista
-    var [int] marca = []
-    for x in 0..LW { push(marca, 0) }
-    var [int] marca2 = []
-    for x in 0..LW { push(marca2, 0) }
+    var orr = 255
+    var og = 154
+    var ob = 60
+    if d == 1 { cr = 255 cg = 154 cb = 60 orr = 63 og = 182 ob = 255 }
+    // columnas con línea de rejilla: 1 = beat, 2 = compás
+    var [int] propia = []
+    var [int] ajena = []
+    for x in 0..LW { push(propia, 0) push(ajena, 0) }
     for k in 0..2 {
-        let q = if_d(k, d)
+        var q = d
+        if k == 1 { q = otra(d) }
         if pista[q] >= 0 && bpm[q] > 0.0 {
             let pm = 60.0 / (bpm[q] * rate[q])
             let m0 = off[q] + g0[q] / rate[q]
             let fin = off[q] + dur[q] / rate[q]
-            if pm * pxs >= 3.0 {
+            if pm * pxs * 4.0 >= 6.0 {
                 var k0 = int(math.ceil((max(vs, off[q]) - m0) / pm))
                 let k1 = int(math.floor((min(vs + float(LW) / pxs, fin) - m0) / pm))
                 while k0 <= k1 {
                     let x = int((m0 + float(k0) * pm - vs) * pxs)
-                    if x >= 0 && x < LW {
-                        var v = 1
-                        if k0 % 4 == 0 { v = 2 }
-                        if q == d { marca[x] = v } else { marca2[x] = v }
+                    var v = 1
+                    if k0 % 4 == 0 { v = 2 }
+                    if x >= 0 && x < LW && (pm * pxs >= 3.0 || v == 2) {
+                        if q == d { propia[x] = v } else { ajena[x] = v }
                     }
                     k0 += 1
                 }
@@ -232,231 +358,318 @@ fn dibuja(int d) {
     }
     let mid = LH / 2
     let tiene = pista[d] >= 0
-    let ph = (tiempo() - vs) * pxs
-    let phx = int(ph)
-    var idx = 0
-    var [int] col = []
+    var n = len(pkA)
+    if d == 1 { n = len(pkB) }
     for x in 0..LW {
         var h = -1
+        var dentro = false
         if tiene {
-            let t0 = vs + float(x) / pxs
-            let a = (t0 - off[d]) * rate[d]
-            let b = (t0 + 1.0 / pxs - off[d]) * rate[d]
+            let a = (vs + float(x) / pxs - off[d]) * rate[d]
+            let b = a + rate[d] / pxs
             if b >= 0.0 && a <= dur[d] {
+                dentro = true
                 var ia = int(max(0.0, a) * PPS)
                 var ib = int(min(dur[d], b) * PPS)
                 if ib < ia { ib = ia }
                 var m = 0
                 var k = ia
-                let n = if_len(d)
                 while k <= ib && k < n {
-                    let v = pico(d, k)
+                    var v = 0
+                    if d == 0 { v = pkA[k] } else { v = pkB[k] }
                     if v > m { m = v }
                     k += 1
                 }
-                h = m * (mid - 4) / 1000
+                h = m * (mid - 4) / maxpk[d]
             }
         }
+        var fr = pl[0]
+        var fg = pl[1]
+        var fb = pl[2]
+        if dentro { fr = (fr * 14 + cr) / 15 fg = (fg * 14 + cg) / 15 fb = (fb * 14 + cb) / 15 }
+        let mp = propia[x]
+        let ma = ajena[x]
         for y in 0..LH {
-            var r = pl[0]
-            var g = pl[1]
-            var bb = pl[2]
+            var r = fr
+            var g = fg
+            var bb = fb
             if h >= 0 && y >= mid - h && y <= mid + h { r = cr g = cg bb = cb }
-            else if marca[x] > 0 { r = pl[3] g = pl[4] bb = pl[5] if marca[x] == 2 { r = pl[6] g = pl[7] bb = pl[8] } }
-            else if marca2[x] > 0 { r = pl[9] g = pl[10] bb = pl[11] }
-            if x == phx { r = 255 g = 59 bb = 59 }
-            lane[(y * LW + x) * 3] = r
-            lane[(y * LW + x) * 3 + 1] = g
-            lane[(y * LW + x) * 3 + 2] = bb
+            else if tiene && ma > 0 && y % 6 < 2 { r = orr g = og bb = ob }
+            if mp == 2 { r = pl[6] g = pl[7] bb = pl[8] }
+            else if mp == 1 && y > LH * 35 / 100 && y < LH * 65 / 100 { r = pl[3] g = pl[4] bb = pl[5] }
+            let i = (y * LW + x) * 3
+            lane[i] = r
+            lane[i + 1] = g
+            lane[i + 2] = bb
         }
     }
-    ui.pixels(1 + d, LX, y0, LW, LH, 1, 0, lane)
+    ui.pixels(1 + d, 0, lane_y(d), LW, LH, 1, 0, lane)
 }
-fn if_d(int k, int d) -> int { if k == 0 { return d } return otra(d) }
-fn if_len(int d) -> int { if d == 0 { return len(pkA) } return len(pkB) }
-fn pico(int d, int k) -> int { if d == 0 { return pkA[k] } return pkB[k] }
 
-// regla de tiempo: una tira de 26 px con marcas cada tantos segundos
 fn regla() {
     let pasos = [0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 120.0, 300.0, 600.0]
     var st = 600.0
     for p in pasos { if p * pxs >= 80.0 && st == 600.0 { st = p } }
-    ui.rect(LX, RY, LW, 20, cRegla)
+    ui.rect(0, RY, W, 26, cRegla)
     var t = math.ceil(vs / st) * st
-    while t < vs + float(LW) / pxs {
-        let x = LX + int((t - vs) * pxs)
-        ui.line(x, RY + 12, x, RY + 20, cTick)
-        ui.text_size(x + 3, RY + 12, fmt(t), 10, cSub)
+    while t < vs + float(W) / pxs {
+        let x = int((t - vs) * pxs)
+        ui.line(x, RY + 18, x, RY + 26, cTick)
+        ui.text_size(x + 4, RY + 14, fmt(t), 11, cTexto)
         t += st
     }
 }
 
-// todos los botones con el estilo "outlined" de spork.css (como el .htv)
-fn estilo_botones() {
-    for i in [b_play, b_stop, b_ini, b_zin, b_zout, b_fit, b_izq, b_der] { ui.prop(i, "variant", "outlined") }
-    for d in 0..2 {
-        for i in [b_carga[d], b_sync[d], b_fase[d], b_cero[d], b_mitad[d], b_doble[d]] { ui.prop(i, "variant", "outlined") }
-    }
-}
-
-// colores según el tema (oscuro / claro)
-fn paleta() {
-    if oscuro {
-        cFondo = "#121212" cTexto = "#ffffff" cSub = "#8b8f9c" cHint = "#6a6e7c"
-        cRegla = "#1c1d24" cTick = "#6a6e7c" cBorde = "#2a2c35"
-        pl = [13, 14, 17, 70, 74, 86, 120, 124, 140, 40, 42, 50]
-    } else {
-        cFondo = t_fcla[tema] cTexto = "#1b1c22" cSub = "#5b6070" cHint = "#7a7f8e"
-        cRegla = "#e3e5ea" cTick = "#8a8f9e" cBorde = "#c9ccd6"
-        pl = [238, 240, 244, 200, 204, 214, 150, 154, 168, 224, 226, 232]
-    }
-}
-
-// todo lo que se pinta (no son controles): fondo, títulos y marcos
-fn fondo() {
+// repinta todo lo dibujado (ui.clear vacía el lienzo)
+fn repinta() {
     ui.clear(cFondo)
-    ui.text_size(30, 30, "Spork Mix", 20, cTexto)
-    ui.text_size(760, 30, "A", 14, "#3fb6ff")
-    ui.text_size(868, 30, "B", 14, "#ff9a3c")
-    for d in 0..2 {
-        var yb = 76
-        var nom = "A"
-        if d == 1 { yb = 244 nom = "B" }
-        ui.text_size(30, yb + 16, nom, 18, cTexto)
-        ui.text_size(30, yb + 44, "Tempo", 12, cSub)
-        ui.text_size(310, yb + 44, "Vol", 12, cSub)
-    }
-    ui.text_size(30, 430, "Arrastra una onda para alinearla · clic en la onda o la regla mueve el cursor · Igualar iguala tempo y fase a la otra pista", 12, cHint)
-    ui.rect(LX - 2, AY - 2, LW + 4, LH + 4, cBorde)
-    ui.rect(LX - 2, BY - 2, LW + 4, LH + 4, cBorde)
-}
-
-// aplica el tema actual (claro/oscuro + acento) y repinta todo
-fn aplica_tema() {
-    paleta()
-    if oscuro { ui.theme("dark") ui.set_text(b_tema, "☀") } else { ui.theme("light") ui.set_text(b_tema, "☾") }
-    ui.theme(t_id[tema])
-    ui.set_text(b_paleta, t_nom[tema])
-    fondo()
+    ui.rect(0, AY - 2, W, 2, cBorde)
+    ui.rect(0, AY + LH, W, 2, cBorde)
+    ui.rect(0, BY - 2, W, 2, cBorde)
+    ui.rect(0, BY + LH, W, 2, cBorde)
     regla()
     dibuja(0)
     dibuja(1)
 }
-// botón ☀/☾: claro ↔ oscuro
-fn cambia_tema() { oscuro = !oscuro aplica_tema() }
-// botón con el nombre: siguiente tema de color
-fn sig_tema() { tema = (tema + 1) % 5 aplica_tema() }
+
+// las líneas rojas son controles: moverlas no obliga a repintar las ondas
+fn mueve_cursor() {
+    let x = int((tiempo() - vs) * pxs)
+    let ver = x >= 0 && x < W
+    for i in 0..3 {
+        if ver {
+            var y = RY
+            var alto = 26
+            if i < 2 { y = lane_y(i) alto = LH }
+            ui.prop(cursor[i], "left", str(x))
+            ui.prop(cursor[i], "top", str(y))
+            ui.prop(cursor[i], "height", str(alto))
+            ui.prop(cursor[i], "visible", "true")
+        } else {
+            ui.prop(cursor[i], "visible", "false")
+        }
+    }
+}
+
+fn aplica_tema() {
+    if oscuro {
+        cFondo = "#121212" cTexto = "#8b8f9c" cRegla = "#1c1d24" cTick = "#6a6e7c" cBorde = "#2a2c35"
+        pl = [16, 18, 21, 90, 94, 104, 190, 194, 204]
+        ui.theme("dark")
+    } else {
+        cFondo = "#eceef1" cTexto = "#5b6070" cRegla = "#ffffff" cTick = "#8a8f9e" cBorde = "#c9ced4"
+        pl = [250, 250, 250, 170, 174, 184, 60, 64, 74]
+        ui.theme("light")
+    }
+    ui.theme(t_id[tema])
+    ui.set_text(b_paleta, t_nom[tema])
+    dirty = true
+}
+
+fn boton(string texto) -> int {
+    let i = ui.button(0, 0, 36, 28, texto)
+    ui.prop(i, "variant", "outlined")
+    return i
+}
+fn rotulo(string texto) -> int { return ui.label(0, 0, 40, 28, texto) }
 
 // ---- construcción de la ventana ----
-ui.window("Spork Mix (spk)", 1000, 450)
+ui.window("Spork Mix (spk)", 1200, 720)
+// un contenedor (aunque vacío) hace que la página use el tamaño real de la ventana
+ui.col(0)
+ui.end()
 ui.theme(t_id[tema])
-b_ini = ui.button(180, 8, 40, 30, "⏮")
-b_play = ui.button(224, 8, 56, 30, "▶")
-b_stop = ui.button(284, 8, 40, 30, "⏹")
-l_tiempo = ui.label(334, 12, 120, 24, "0:00.00")
-b_zout = ui.button(470, 8, 36, 30, "−")
-b_zin = ui.button(510, 8, 36, 30, "+")
-b_fit = ui.button(550, 8, 90, 30, "Ver todo")
-b_izq = ui.button(646, 8, 36, 30, "◀")
-b_der = ui.button(686, 8, 36, 30, "▶")
-b_tema = ui.button(884, 8, 36, 30, "☀")
-b_paleta = ui.button(924, 8, 72, 30, "Verde")
-s_cf = ui.slider(776, 10, 86, 26, 0, 100, 50)
+l_titulo = rotulo("Spork Mix")
+ui.prop(l_titulo, "bold", "true")
+b_ini = boton("⏮")
+b_play = boton("▶")
+b_stop = boton("⏹")
+l_tiempo = rotulo("0:00.00")
+ui.prop(l_tiempo, "fontsize", "18")
+ui.prop(l_tiempo, "bold", "true")
+b_zout = boton("−")
+b_zin = boton("+")
+b_fit = boton("Ver todo")
+l_iman = rotulo("Imán")
+c_iman = ui.select(0, 0, 110, 28, "a beat|a compás|ninguno")
+b_tema = boton("☀/☾")
+b_paleta = boton("Verde")
 for d in 0..2 {
-    var yb = 76
-    if d == 1 { yb = 244 }
-    b_carga[d] = ui.button(54, yb, 84, 28, "Cargar…")
-    l_nom[d] = ui.label(146, yb + 4, 260, 22, "— sin pista —")
-    l_info[d] = ui.label(410, yb + 4, 330, 22, "")
-    b_mitad[d] = ui.button(744, yb, 34, 28, "÷2")
-    b_doble[d] = ui.button(780, yb, 34, 28, "×2")
-    b_sync[d] = ui.button(840, yb, 120, 28, "Igualar")
-    s_rate[d] = ui.slider(76, yb + 30, 190, 22, 840, 1160, 1000)
-    b_cero[d] = ui.button(272, yb + 28, 26, 26, "0")
-    s_vol[d] = ui.slider(336, yb + 30, 120, 22, 0, 120, 100)
-    c_mute[d] = ui.checkbox(470, yb + 30, 70, 22, "Mute")
-    b_fase[d] = ui.button(840, yb + 28, 120, 26, "Solo fase")
+    var nom = "A"
+    var color = "#3fb6ff"
+    if d == 1 { nom = "B" color = "#ff9a3c" }
+    l_tag[d] = rotulo(nom)
+    ui.prop(l_tag[d], "backcolor", color)
+    ui.prop(l_tag[d], "forecolor", "#ffffff")
+    ui.prop(l_tag[d], "align", "center")
+    ui.prop(l_tag[d], "bold", "true")
+    b_carga[d] = boton("Cargar…")
+    l_nom[d] = rotulo("— sin pista —")
+    ui.prop(l_nom[d], "bold", "true")
+    l_bpm[d] = rotulo("BPM")
+    t_bpm[d] = ui.textbox(0, 0, 74, 28)
+    b_mitad[d] = boton("÷2")
+    b_doble[d] = boton("×2")
+    l_tempo[d] = rotulo("Tempo")
+    s_rate[d] = ui.slider(0, 0, 100, 28, 1680, 2320, 2000)
+    l_pc[d] = rotulo("+0%")
+    b_cero[d] = boton("0")
+    l_eff[d] = rotulo("")
+    var o = "B"
+    if d == 1 { o = "A" }
+    b_sync[d] = boton("Igualar a " + o)
+    b_fase[d] = boton("Solo fase")
+    l_rej[d] = rotulo("Rejilla")
+    b_gm[d] = boton("◀")
+    b_gp[d] = boton("▶")
+    b_comp[d] = boton("Compás aquí")
+    l_vol[d] = rotulo("Vol")
+    s_vol[d] = ui.slider(0, 0, 100, 28, 0, 120, 100)
+    b_mute[d] = boton("M")
 }
-for i in 0..LW * LH * 3 { push(lane, 0) }
-fondo()
-estilo_botones()
-ui.prop(b_tema, "variant", "outlined")
-ui.prop(b_paleta, "variant", "outlined")
-regla()
-dibuja(0)
-dibuja(1)
+l_a = rotulo("A")
+ui.prop(l_a, "forecolor", "#3fb6ff")
+s_cf = ui.slider(0, 0, 320, 28, 0, 200, 100)
+l_b = rotulo("B")
+ui.prop(l_b, "forecolor", "#ff9a3c")
+b_centro = boton("Centro")
+l_ayuda = rotulo("arrastra la onda para alinear · rueda: zoom · Mayús+rueda: desplazar · clic: mover el cursor · Espacio: reproducir/pausar")
+ui.prop(l_ayuda, "align", "center")
+ui.prop(l_ayuda, "fontsize", "12")
+for i in 0..3 {
+    cursor[i] = ui.label(0, 0, 2, 10, "")
+    ui.prop(cursor[i], "backcolor", "#ff3b3b")
+}
+
+coloca()
 
 var ultimo_t = ""
-var ultimo_px = 0.0
+var soltado = ""
+var ultima_x = -99999
+var rueda = 0
+var lado = 0
+var espera = 0
 loop {
+    // tamaño real de la ventana (ui.value(-1) / (-2)); un spk sin recompilar da 0 y se queda en 1200 × 720
+    let an = ui.value(-1)
+    let al = ui.value(-2)
+    if an > 0 && al > 0 && (an != W || al != H) {
+        W = an
+        H = al
+        coloca()
+        dirty = true
+    }
     for d in 0..2 {
         if ui.clicked(b_carga[d]) { carga(d) }
         if ui.clicked(b_sync[d]) { igualar(d, false) }
         if ui.clicked(b_fase[d]) { igualar(d, true) }
-        if ui.clicked(b_cero[d]) { rate[d] = 1.0 ui.prop(s_rate[d], "value", str(1000)) aplica(d) pon_info(d) dirty = true }
-        if ui.clicked(b_mitad[d]) { if bpm[d] > 0.0 { bpm[d] = round(bpm[d] / 2.0 * 100.0) / 100.0 pon_info(d) dirty = true } }
-        if ui.clicked(b_doble[d]) { if bpm[d] > 0.0 { bpm[d] = round(bpm[d] * 2.0 * 100.0) / 100.0 pon_info(d) dirty = true } }
-        let r = float(ui.value(s_rate[d])) / 1000.0
-        if absf(r - rate[d]) > 0.0004 { rate[d] = r aplica(d) pon_info(d) dirty = true }
-        let v = float(ui.value(s_vol[d])) / 100.0
-        if absf(v - vol[d]) > 0.004 { vol[d] = v aplica(d) }
-        let mu = ui.checked(c_mute[d])
-        if mu != silencio[d] { silencio[d] = mu aplica(d) }
+        if ui.clicked(b_cero[d]) { rate[d] = 1.0 pon_rate(d) aplica(d) pon_info(d) dirty = true }
+        if ui.clicked(b_mitad[d]) { if bpm[d] > 0.0 { bpm[d] = bpm[d] / 2.0 pon_bpm(d) dirty = true } }
+        if ui.clicked(b_doble[d]) { if bpm[d] > 0.0 { bpm[d] = bpm[d] * 2.0 pon_bpm(d) dirty = true } }
+        if ui.clicked(b_gm[d]) { g0[d] = g0[d] - 0.01 dirty = true }
+        if ui.clicked(b_gp[d]) { g0[d] = g0[d] + 0.01 dirty = true }
+        if ui.clicked(b_comp[d]) { compas_aqui(d) }
+        if ui.clicked(b_mute[d]) {
+            silencio[d] = !silencio[d]
+            var fondo_m = ""
+            if silencio[d] { fondo_m = "#4caf50" }
+            ui.prop(b_mute[d], "backcolor", fondo_m)
+            aplica(d)
+        }
+        // BPM escrito a mano
+        let tb = ui.get_text(t_bpm[d])
+        if tb != bpm_txt[d] {
+            bpm_txt[d] = tb
+            try {
+                let v = float(tb)
+                if v >= 40.0 && v <= 240.0 { bpm[d] = v pon_info(d) dirty = true }
+            } catch e { }
+        }
+        // los deslizadores solo mandan cuando el usuario los mueve: así Igualar no pierde precisión
+        let r = ui.value(s_rate[d])
+        if r != rate_v[d] { rate_v[d] = r rate[d] = float(r) / 2000.0 aplica(d) pon_info(d) dirty = true }
+        let v = ui.value(s_vol[d])
+        if v != vol_v[d] { vol_v[d] = v vol[d] = float(v) / 100.0 aplica(d) }
     }
-    let c = float(ui.value(s_cf)) / 100.0
-    if absf(c - cf) > 0.004 { cf = c aplica_todo() }
-    if ui.clicked(b_play) { play() }
+    let c = float(ui.value(s_cf)) / 200.0
+    if absf(c - cf) > 0.001 { cf = c aplica_todo() }
+    if ui.clicked(b_centro) { cf = 0.5 ui.prop(s_cf, "value", "100") aplica_todo() }
+    let espacio = ui.key_down("space")
+    if ui.clicked(b_play) || (espacio && !espacio_ant) { play() }
+    espacio_ant = espacio
     if ui.clicked(b_stop) { if pausada == 0 { play() } seek(0.0) }
     if ui.clicked(b_ini) { seek(0.0) }
-    if ui.clicked(b_tema) { cambia_tema() }
-    if ui.clicked(b_paleta) { sig_tema() }
-    if ui.clicked(b_zin) { zoom(1.5) }
-    if ui.clicked(b_zout) { zoom(1.0 / 1.5) }
-    if ui.clicked(b_fit) { pxs = max(2.0, float(LW) / total() * 0.98) vs = 0.0 dirty = true }
-    if ui.clicked(b_izq) { vs = max(0.0, vs - float(LW) / pxs * 0.5) dirty = true }
-    if ui.clicked(b_der) { vs = vs + float(LW) / pxs * 0.5 dirty = true }
+    if ui.clicked(b_tema) { oscuro = !oscuro aplica_tema() }
+    if ui.clicked(b_paleta) { tema = (tema + 1) % 5 aplica_tema() }
+    if ui.clicked(b_zin) { zoom(1.5, float(W) / 2.0) }
+    if ui.clicked(b_zout) { zoom(1.0 / 1.5, float(W) / 2.0) }
+    if ui.clicked(b_fit) { pxs = max(2.0, float(W) / total() * 0.98) vs = 0.0 dirty = true }
+
+    // mp3 soltado sobre una pista ("número|y|ruta")
+    let s5 = ui.get_text(-5)
+    if s5 != soltado {
+        soltado = s5
+        let partes = re.split("\\|", s5)
+        if len(partes) == 3 {
+            var d = 0
+            if int(partes[1]) > AY + LH { d = 1 }
+            carga_ruta(d, partes[2])
+        }
+    }
+
+    let mx = float(ui.mouse_x())
+    let my = ui.mouse_y()
+    // rueda: zoom alrededor del ratón; Mayús+rueda: desplazar
+    let ru = ui.value(-3)
+    if ru != rueda {
+        if my >= RY && my < BY + LH { zoom(math.exp(float(rueda - ru) * 0.0015), mx) }
+        rueda = ru
+    }
+    let la = ui.value(-4)
+    if la != lado {
+        if my >= RY && my < BY + LH { vs = vs + float(la - lado) / pxs dirty = true }
+        lado = la
+    }
 
     // ratón: arrastrar una onda / clic para mover el cursor
     let down = ui.key_down("mouse")
-    let mx = float(ui.mouse_x())
-    let my = ui.mouse_y()
-    if down && !ratón_ant {
+    if down && !raton_ant {
         for d in 0..2 {
             let y0 = lane_y(d)
-            if my >= y0 && my < y0 + LH && mx >= float(LX) && mx < float(LX + LW) {
-                arrastrando = true arr_d = d arr_x = mx arr_off = off[d] arr_mov = false
-            }
+            if my >= y0 && my < y0 + LH { arrastrando = true arr_d = d arr_x = mx arr_off = off[d] arr_mov = false }
         }
-        if my >= RY && my < RY + 20 && mx >= float(LX) && mx < float(LX + LW) { seek(vs + (mx - float(LX)) / pxs) }
+        if my >= RY && my < RY + 26 { seek(vs + mx / pxs) }
     }
     if down && arrastrando {
         if absf(mx - arr_x) > 3.0 { arr_mov = true }
         if arr_mov && pista[arr_d] >= 0 {
+            let antes = off[arr_d]
             off[arr_d] = arr_off + (mx - arr_x) / pxs
-            aplica(arr_d)
-            dirty = true
+            iman(arr_d)
+            if off[arr_d] != antes { aplica(arr_d) dirty = true }
         }
     }
-    if !down && ratón_ant && arrastrando {
-        if !arr_mov { seek(vs + (arr_x - float(LX)) / pxs) }
+    if !down && raton_ant && arrastrando {
+        if !arr_mov { seek(vs + arr_x / pxs) }
         arrastrando = false
     }
-    ratón_ant = down
+    raton_ant = down
 
-    // reproducción: el cursor sigue al sonido
+    // reproducción: la vista sigue al cursor
     if pausada == 0 {
         let tt = mix.time()
-        let w = float(LW) / pxs
-        if tt > vs + w * 0.92 || tt < vs { vs = max(0.0, tt - w * 0.08) }
-        dirty = true
+        let ancho = float(W) / pxs
+        if tt > vs + ancho * 0.92 || tt < vs { vs = tt - ancho * 0.08 dirty = true }
     }
     let tx = fmt(tiempo())
     if tx != ultimo_t { ultimo_t = tx ui.set_text(l_tiempo, tx) }
-    if dirty {
-        regla()
-        dibuja(0)
-        dibuja(1)
+    let x = int((tiempo() - vs) * pxs)
+    if x != ultima_x || dirty { ultima_x = x mueve_cursor() }
+    // al arrastrar no se repinta en cada vuelta: las ondas cuestan
+    espera += 1
+    if dirty && (!arrastrando || espera >= 2) {
+        repinta()
         dirty = false
+        espera = 0
     }
     ui.wait(30)
 }

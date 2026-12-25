@@ -52,7 +52,7 @@ function deckTree(id) {
       { t: "button", id: id + ".bar", text: "Compás aquí", variant: "outlined", title: "Pone el compás (1) en el beat más cercano al cursor" },
       sep, lbl("Vol"), { t: "input", id: id + ".vol", type: "range", min: 0, max: 1.2, step: 0.01, value: 1 },
       { t: "button", id: id + ".mute", text: "M", toggle: true, variant: "outlined", title: "Silencio" } ] },
-    { t: "canvas", id: id + ".lane", fill: true, height: 140, events: "mouse wheel resize", "class": "lane" } ] };
+    { t: "canvas", id: id + ".lane", fill: true, height: 140, events: "mouse wheel drop resize", "class": "lane" } ] };
 }
 let theme0 = "dark"; try { theme0 = localStorage.getItem("smx") || "dark"; } catch (e) { }
 const st0 = { icon: "▶", time: "0:00.00" };
@@ -77,7 +77,7 @@ Ui.build({ theme: theme0, layout: "wide", primary: "#4caf50", state: st0, c: [
     { t: "input", id: "cf", type: "range", min: 0, max: 1, step: 0.005, value: 0.5, style: "width:320px" },
     { t: "span", text: "B", style: "color:var(--cb);font-weight:700" },
     { t: "button", id: "cfc", text: "Centro", variant: "outlined", title: "Centrar (ambas a todo volumen)" } ] },
-  { t: "p", "class": "hint", text: "Pulsa Cargar… en cada pista · arrastra la onda para alinear · rueda: zoom · Mayús+rueda: desplazar · clic: mover el cursor · Espacio: reproducir/pausar" },
+  { t: "p", "class": "hint", text: "Suelta un mp3 sobre cada pista o pulsa Cargar… · arrastra la onda para alinear · rueda: zoom · Mayús+rueda: desplazar · clic: mover el cursor · Espacio: reproducir/pausar" },
   { t: "shortcut", keys: "Space", emit: "play" }          // pulsa el botón ▶ (ui.js ignora la tecla mientras se escribe en un campo)
 ] });
 
@@ -239,6 +239,12 @@ D.forEach(d => {
   Ui.on(k + 'lane:resize', () => dirty = true);
   ui(d);
 });
+// archivo soltado: spkui manda la ruta y la posición (solo Windows) y lo carga el .sb
+window.__spkuiDrop = (rutas, x, y) => {
+  if (!rutas.length) return;
+  const d = y > D[0].cv.getBoundingClientRect().bottom ? D[1] : D[0];
+  setStt(d, 'Cargando y analizando…'); spork.send('drop', { d: D.indexOf(d), f: rutas[0] });
+};
 Ui.on('cf', v => { cf = v; applyGains() });
 Ui.on('cfc', () => { cf = .5; Ui.set('cf', .5); applyGains() });
 Ui.on('snap', v => { snap = v });
@@ -301,7 +307,7 @@ function drawLane(d, i) {
     }
   }
   const o = other(d);
-  gridLines(c, o, W, H, i ? COL.A : COL.B, [2, 4], false);
+  if (d.buf) gridLines(c, o, W, H, i ? COL.A : COL.B, [2, 4], false); // la rejilla ajena solo sirve con pista para alinear
   gridLines(c, d, W, H, COL.fg, [], true);
   const px = (getT() - vs) * pxs; if (px >= -1 && px <= W) { c.fillStyle = '#ff3b3b'; c.fillRect(Math.round(px), 0, 1.5, H) }
 }
