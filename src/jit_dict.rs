@@ -5,7 +5,7 @@
 //! devuelven el string guardado *prestado* (como los elementos de un array): quien lo quiera lo clona.
 use super::strs::{fail, make, rt_str_clone, rt_str_free, text};
 use super::{fmt_f, out, rt_arr_new};
-use std::collections::HashMap;
+use ahash::AHashMap as HashMap;
 
 enum K { I(i64), S(String) }
 
@@ -30,7 +30,7 @@ impl JD {
 fn d<'a>(h: i64) -> &'a mut JD { unsafe { &mut *(h as *mut JD) } }
 
 pub extern "C" fn rt_dict_new(kstr: i64, vkind: i64) -> i64 {
-    Box::into_raw(Box::new(JD { ents: Vec::new(), idx_i: HashMap::new(), idx_s: HashMap::new(), kstr: kstr != 0, vkind })) as i64
+    Box::into_raw(Box::new(JD { ents: Vec::new(), idx_i: HashMap::default(), idx_s: HashMap::default(), kstr: kstr != 0, vkind })) as i64
 }
 
 pub extern "C" fn rt_dict_free(h: i64) {
@@ -41,7 +41,7 @@ pub extern "C" fn rt_dict_free(h: i64) {
 
 pub extern "C" fn rt_dict_clone(h: i64) -> i64 {
     let s = d(h);
-    let mut n = JD { ents: Vec::with_capacity(s.len()), idx_i: HashMap::new(), idx_s: HashMap::new(), kstr: s.kstr, vkind: s.vkind };
+    let mut n = JD { ents: Vec::with_capacity(s.len()), idx_i: HashMap::default(), idx_s: HashMap::default(), kstr: s.kstr, vkind: s.vkind };
     for (k, v) in s.iter() {
         let v2 = if s.vkind == 3 { rt_str_clone(*v) } else { *v };
         let pos = n.ents.len();

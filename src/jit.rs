@@ -22,7 +22,7 @@ use std::alloc::{alloc_zeroed, realloc, Layout};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io::Write;
-use std::sync::{Mutex, LazyLock};
+use std::sync::Mutex;
 
 type R<T> = Result<T, String>;
 
@@ -201,21 +201,25 @@ extern "C" fn rt_drain() {
 
 // ---------- Caché @memo ----------
 
-// Clave exacta: los n parámetros int de la llamada (sin hash, sin colisiones posibles).
-static MEMO: LazyLock<Mutex<HashMap<(u32, Vec<i64>), i64>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+// Clave exacta: los n parámetros int de la llamada (sin colisiones posibles). Una tabla por función,
+// para consultar con el propio slice sin reservar memoria, y una caché por hilo, sin candados.
+type Memo = ahash::AHashMap<u32, ahash::AHashMap<Vec<i64>, i64>>;
+thread_local!(static MEMO: std::cell::RefCell<Memo> = Default::default());
 
-fn memo_key(fid: u32, args: *const i64, n: i64) -> (u32, Vec<i64>) {
-    (fid, unsafe { std::slice::from_raw_parts(args, n as usize) }.to_vec())
+fn memo_args<'a>(args: *const i64, n: i64) -> &'a [i64] {
+    unsafe { std::slice::from_raw_parts(args, n as usize) }
+}
+fn memo_find(fid: u32, args: *const i64, n: i64) -> Option<i64> {
+    MEMO.with(|m| m.borrow().get(&fid)?.get(memo_args(args, n)).copied())
 }
 extern "C" fn rt_memo_has(fid: u32, args: *const i64, n: i64) -> i64 {
-    MEMO.lock().unwrap().contains_key(&memo_key(fid, args, n)) as i64
+    memo_find(fid, args, n).is_some() as i64
 }
 extern "C" fn rt_memo_get(fid: u32, args: *const i64, n: i64) -> i64 {
-    *MEMO.lock().unwrap().get(&memo_key(fid, args, n)).unwrap_or(&0)
+    memo_find(fid, args, n).unwrap_or(0)
 }
 extern "C" fn rt_memo_put(fid: u32, args: *const i64, n: i64, val: i64) {
-    MEMO.lock().unwrap().insert(memo_key(fid, args, n), val);
+    MEMO.with(|m| { m.borrow_mut().entry(fid).or_default().insert(memo_args(args, n).to_vec(), val); });
 }
 
 // ---------- Tipos y layouts ----------
@@ -371,7 +375,7 @@ fn has_try(b: &[Stmt]) -> bool {
 fn reset_state() {
     FSIGS.lock().unwrap().clear();
     FN_STATIC.lock().unwrap().clear();
-    MEMO.lock().unwrap().clear();
+    MEMO.with(|m| m.borrow_mut().clear());
     unsafe { ERR_FLAG = 0; }
     ERR_MSG.with(|m| *m.borrow_mut() = None);
     ERR_MODE.store(false, std::sync::atomic::Ordering::Relaxed);
@@ -1913,6 +1917,29 @@ impl<'a> Tr<'a> {
         }
     }
 
+    /// `/` y `%` con divisor variable: si los dos operandos caben en 32 bits sin signo se divide
+    /// en 32 bits, que en muchas CPU es bastante más rápido que la división de 64 (mismo resultado).
+    fn div_rapida(&mut self, op: &str, x: Value, y: Value) -> Value {
+        let ambos = self.b.ins().bor(x, y);
+        let alto = self.b.ins().ushr_imm(ambos, 32);
+        let corta = self.b.create_block();
+        let larga = self.b.create_block();
+        let fin = self.b.create_block();
+        let res = self.b.append_block_param(fin, types::I64);
+        self.b.ins().brif(alto, larga, &[], corta, &[]);
+        self.b.switch_to_block(corta);
+        let x32 = self.b.ins().ireduce(types::I32, x);
+        let y32 = self.b.ins().ireduce(types::I32, y);
+        let r32 = if op == "/" { self.b.ins().udiv(x32, y32) } else { self.b.ins().urem(x32, y32) };
+        let r = self.b.ins().uextend(types::I64, r32);
+        self.b.ins().jump(fin, &[r.into()]);
+        self.b.switch_to_block(larga);
+        let r = if op == "/" { self.b.ins().sdiv(x, y) } else { self.b.ins().srem(x, y) };
+        self.b.ins().jump(fin, &[r.into()]);
+        self.b.switch_to_block(fin);
+        res
+    }
+
     fn arith(&mut self, op: &str, x: Value, y: Value, t: Ty, line: usize) -> R<Value> {
         let icc = |op: &str| match op {
             "<" => Some(IntCC::SignedLessThan), ">" => Some(IntCC::SignedGreaterThan),
@@ -1952,7 +1979,9 @@ impl<'a> Tr<'a> {
                             let both = self.b.ins().band(is_min, is_m1);
                             self.trap_if(both, "rt_overflow", line);
                         }
-                        if op == "/" { self.b.ins().sdiv(x, y) } else { self.b.ins().srem(x, y) }
+                        if c.is_none() { self.div_rapida(op, x, y) }
+                        else if op == "/" { self.b.ins().sdiv(x, y) }
+                        else { self.b.ins().srem(x, y) }
                     }
                     _ => return Err(format!("JIT: operador '{}' no soportado para int", op)),
                 })

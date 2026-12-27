@@ -160,10 +160,15 @@ fn array_of(items: Vec<i64>) -> i64 {
 
 pub extern "C" fn rt_str_split(h: i64, sep: i64) -> i64 {
     let (s, sp) = (text(h), text(sep));
-    let items: Vec<i64> = if sp.is_empty() {
-        s.chars().map(char_str).collect()
-    } else {
-        s.split(sp).map(make).collect()
+    // si el texto es ASCII, los trozos también: no hace falta volver a mirarlos
+    let ascii = is_ascii(h);
+    let trozo = |t: &str| from_vec(t.as_bytes().to_vec(), ascii || t.is_ascii());
+    let mut letras = sp.chars();
+    let items: Vec<i64> = match (letras.next(), letras.next()) {
+        (None, _) => s.chars().map(char_str).collect(),
+        // un separador de un solo carácter se busca bastante más rápido como `char`
+        (Some(c), None) => s.split(c).map(trozo).collect(),
+        _ => s.split(sp).map(trozo).collect(),
     };
     array_of(items)
 }
@@ -185,7 +190,10 @@ pub extern "C" fn rt_str_join(arr: i64, sep: i64) -> i64 {
     let hd = unsafe { &*(arr as *const Hdr) };
     let data = hd.data as *const i64;
     let sp = text(sep);
-    let mut v: Vec<u8> = Vec::new();
+    // tamaño exacto de antemano, para reservar una sola vez
+    let total: usize = (0..hd.len as usize).map(|i| text(unsafe { *data.add(i) }).len()).sum::<usize>()
+        + sp.len() * (hd.len as usize).saturating_sub(1);
+    let mut v: Vec<u8> = Vec::with_capacity(total.max(8));
     let mut ascii = is_ascii(sep);
     for i in 0..hd.len as usize {
         let e = unsafe { *data.add(i) };

@@ -1553,3 +1553,8 @@ fn file_dir_of(file: &str) -> std::path::PathBuf {
     let d = std::path::Path::new(file).parent().map(|p| p.to_path_buf()).unwrap_or_default();
     if d.as_os_str().is_empty() { ".".into() } else { d }
 }
+
+/// mimalloc reserva y libera cadenas pequeñas bastante más rápido que el asignador del sistema.
+#[cfg(not(target_arch = "wasm32"))]
+#[global_allocator]
+static MEMORIA: mimalloc::MiMalloc = mimalloc::MiMalloc;

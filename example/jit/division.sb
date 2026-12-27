@@ -1,0 +1,7 @@
+// `/` y `%` con signos y tamaños mezclados: el JIT usa división de 32 bits cuando puede
+fn prueba(int a, int b) {
+    print(a, b, a / b, a % b)
+}
+let v = [0, 1, 7, -7, 2147483647, 4294967295, 4294967296, 9000000000000, -9000000000000]
+for a in v { for b in v { if b != 0 { prueba(a, b) } } }
+prueba(100, -1)

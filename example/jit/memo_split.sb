@@ -1,0 +1,15 @@
+// `@memo` con uno y dos parámetros, y `split` / `join` con texto ASCII y acentuado
+@memo
+fn fib(int n) -> int { if n < 2 { return n }
+    return (fib(n-1) + fib(n-2)) % 1000000007 }
+@memo
+fn caminos(int a, int b) -> int { if a == 0 || b == 0 { return 1 }
+    return caminos(a-1, b) + caminos(a, b-1) }
+print(fib(90), fib(90), caminos(16, 16), caminos(3, 2), caminos(2, 3))
+for s in ["", "a", "a,b,,c,", "niño,canción,€", "uno::dos::tres"] {
+    for sep in [",", "::", "ñ", ""] {
+        let p = split(s, sep)
+        print(len(p), p, join(p, "|"), len(join(p, "ó")))
+        for t in p { print(len(t), upper(t)) }
+    }
+}
