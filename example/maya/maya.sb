@@ -1,0 +1,75 @@
+// Calendario maya: cuenta larga, Tzolk'in, Haab' y señor de la noche
+// Correlación GMT: 0.0.0.0.0 = día juliano 584283
+window "Calendario maya" 420 330 center verde
+
+import time
+
+h2     Fecha "" 20 16 380 36
+label  Larga "" 20 70 380 26
+label  Tzol  "" 20 104 380 26
+label  Haab  "" 20 138 380 26
+label  Noche "" 20 172 380 26
+button Antes "< Día"  20 220 110 36
+button Hoy   "Hoy"    155 220 110 36
+button Luego "Día >"  290 220 110 36
+
+let tzolkin = ["Imix", "Ik'", "Ak'bal", "K'an", "Chikchan", "Kimi", "Manik'", "Lamat", "Muluk", "Ok",
+               "Chuwen", "Eb", "Ben", "Ix", "Men", "Kib", "Kaban", "Etz'nab", "Kawak", "Ajaw"]
+let haab = ["Pop", "Wo", "Sip", "Sotz'", "Sek", "Xul", "Yaxk'in", "Mol", "Ch'en", "Yax",
+            "Sak", "Keh", "Mak", "K'ank'in", "Muwan", "Pax", "K'ayab", "Kumk'u", "Wayeb"]
+
+var desfase = 0
+
+// días desde 1970-01-01 según la fecha local
+fn dias_hoy() -> int {
+    let t = time.now()
+    let y = int(time.format(t, "%Y"))
+    let m = int(time.format(t, "%m"))
+    let d = int(time.format(t, "%d"))
+    return dias_civil(y, m, d)
+}
+
+fn dias_civil(int anio, int mes, int dia) -> int {
+    var y = anio
+    if mes <= 2 { y -= 1 }
+    let era = int(floor(float(y) / 400.0))
+    let yoe = y - era * 400
+    var mp = mes - 3
+    if mes <= 2 { mp = mes + 9 }
+    let doy = int(floor(float(153 * mp + 2) / 5.0)) + dia - 1
+    let doe = yoe * 365 + int(floor(float(yoe) / 4.0)) - int(floor(float(yoe) / 100.0)) + doy
+    return era * 146097 + doe - 719468
+}
+
+fn pinta() {
+    let unix = dias_hoy() + desfase
+    let cuenta = unix + 2440588 - 584283
+
+    let baktun = int(floor(float(cuenta) / 144000.0))
+    var r = cuenta - baktun * 144000
+    let katun = int(floor(float(r) / 7200.0))
+    r -= katun * 7200
+    let tun = int(floor(float(r) / 360.0))
+    r -= tun * 360
+    let uinal = int(floor(float(r) / 20.0))
+    let kin = r - uinal * 20
+
+    // 0.0.0.0.0 fue 4 Ajaw 8 Kumk'u, señor G9
+    let numero = (cuenta + 3) % 13 + 1
+    let nombre = tzolkin[(cuenta + 19) % 20]
+    let h = (cuenta + 348) % 365
+    let mes = int(floor(float(h) / 20.0))
+    let g = (cuenta + 8) % 9 + 1
+
+    Fecha.Caption = time.format_utc(float(unix) * 86400.0, "%d/%m/%Y")
+    Larga.Caption = "Cuenta larga: #{baktun}.#{katun}.#{tun}.#{uinal}.#{kin}"
+    Tzol.Caption = "Tzolk'in: #{numero} #{nombre}"
+    Haab.Caption = "Haab': #{h - mes * 20} #{haab[mes]}"
+    Noche.Caption = "Señor de la noche: G#{g}"
+    print(Fecha.Caption, Larga.Caption, Tzol.Caption, Haab.Caption, Noche.Caption)
+}
+
+fn window.load { pinta() }
+fn Antes.click { desfase -= 1  pinta() }
+fn Luego.click { desfase += 1  pinta() }
+fn Hoy.click   { desfase = 0   pinta() }

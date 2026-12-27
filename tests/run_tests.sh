@@ -11,7 +11,7 @@ UPDATE=0; [ "$1" = "--update" ] && { UPDATE=1; shift; }
 BIN="${1:-target/release/spk}"; [ $# -gt 0 ] && shift
 [ -x "$BIN" ] || BIN="${BIN}.exe"
 [ -x "$BIN" ] || { echo "No encuentro el binario (compila con cargo build --release)"; exit 2; }
-FILES=("$@"); [ ${#FILES[@]} -eq 0 ] && mapfile -t FILES < <(find example -name "*.sb" -not -path "*/lib/*" -not -path "example/spk3d/*" | sort)
+FILES=("$@"); [ ${#FILES[@]} -eq 0 ] && mapfile -t FILES < <(find example -name "*.sb" -not -path "*/lib/*" -not -path "example/spk3d/*" -not -path "example/bench/*" | sort)
 TMO=${SPORK_TEST_TIMEOUT:-20}
 mkdir -p tests/expected
 pass=0; fail=0; skip=0

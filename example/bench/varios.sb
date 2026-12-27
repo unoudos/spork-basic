@@ -1,0 +1,39 @@
+// Medición de rendimiento (tiempos en ms). Ejecutar: spk example/bench/varios.sb
+import time
+struct P { float x, float y }
+@memo
+fn cam(int n) -> int { if n < 2 { return n }
+    return (cam(n-1) + cam(n-2)) % 1000000007 }
+var t = time.millis()
+fn fin(string n) { print(n, "ms", time.millis() - t)
+    t = time.millis() }
+var s = 0.0
+for i in 0..20000000 { s += sqrt(float(i)) * 0.5 }
+print(s > 0.0)
+fin("float")
+var [P] ps = []
+for i in 0..1000 { push(ps, P { x: float(i), y: 1.0 }) }
+var a = 0.0
+for r in 0..5000 { for p in ps { a += p.x * p.y } }
+print(a)
+fin("structs")
+var txt = ""
+for i in 0..2000000 { txt += "a" }
+var c = 0
+for i in 0..len(txt) { if txt[i] == "a" { c += 1 } }
+print(c)
+fin("indice_texto")
+var [int] v = []
+for i in 0..1000000 { push(v, i) }
+var z = 0
+for r in 0..10 { z += len(v | filter -> { _ % 3 == 0 } | map -> { _ * 2 }) }
+print(z)
+fin("filter_map")
+var q = 0
+for i in 0..300000 { let w = split("uno,dos,tres,cuatro", ",")
+    q += len(join(w, "-")) }
+print(q)
+fin("split_join")
+for r in 0..200000 { q += cam(90) }
+print(q)
+fin("memo")

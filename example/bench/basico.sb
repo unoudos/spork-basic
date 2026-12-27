@@ -1,0 +1,41 @@
+// Medición de rendimiento (tiempos en ms). Ejecutar: spk example/bench/basico.sb
+import time
+fn fib(int n) -> int { if n < 2 { return n }
+    return fib(n-1) + fib(n-2) }
+fn primos(int n) -> int {
+    var c = 0
+    for i in 2..n {
+        var p = true
+        var d = 2
+        while d * d <= i { if i % d == 0 { p = false
+                break }
+            d += 1 }
+        if p { c += 1 }
+    }
+    return c
+}
+fn arrays(int n) -> int {
+    var [int] v = []
+    for i in 0..n { push(v, i % 1000) }
+    var s = 0
+    for r in 0..20 { for i in 0..len(v) { s += v[i] } }
+    return s
+}
+fn textos(int n) -> int {
+    var {string: int} d = {}
+    for i in 0..n { let k = "k" + str(i % 5000)
+        d[k] = get(d, k, 0) + 1 }
+    return len(keys(d))
+}
+var t = time.millis()
+print(fib(35))
+print("fib ms", time.millis() - t)
+t = time.millis()
+print(primos(3000000))
+print("primos ms", time.millis() - t)
+t = time.millis()
+print(arrays(2000000))
+print("arrays ms", time.millis() - t)
+t = time.millis()
+print(textos(2000000))
+print("textos ms", time.millis() - t)
