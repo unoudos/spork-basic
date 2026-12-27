@@ -9,6 +9,16 @@ use std::rc::Rc;
 /// (nombre, parámetros, retorno). Códigos de tipo: i = int, f = float, s = string, b = bool,
 /// v = void (solo retorno), a = [string] y l = [int] (solo retorno). `n` (solo parámetro) = int o float, se convierte a float.
 pub const NATIVES: &[(&str, &str, char)] = &[
+    ("hash.sha256", "s", 's'),
+    ("hash.md5", "s", 's'),
+    ("hash.crc32", "s", 's'),
+    ("hash.sha256_archivo", "s", 's'),
+    ("hash.md5_archivo", "s", 's'),
+    ("hash.crc32_archivo", "s", 's'),
+    ("zip.crear", "sa", 'i'),
+    ("zip.lista", "s", 'a'),
+    ("zip.leer", "ss", 's'),
+    ("zip.extraer", "ss", 'i'),
     ("fs.read", "s", 's'),
     ("fs.read_bytes", "sii", 'l'),
     ("fs.write", "ss", 'v'),
@@ -595,6 +605,7 @@ pub fn call(idx: usize, a: &[Value]) -> Result<Value, String> {
     if name.starts_with("local_storage.") || name.starts_with("session_storage.") { return crate::storage::call(name, a); }
     if name.starts_with("audio.") { return crate::audio::call(name, a); }
     if name.starts_with("mix.") { return crate::mix::call(name, a); }
+    if name.starts_with("hash.") || name.starts_with("zip.") { return crate::extra::call(name, a); }
     if name.starts_with("sql.") { return crate::sql::call(name, a); }
     if name.starts_with("xml.") { return crate::json::call_xml(name, a); }
     if name.starts_with("json.") { return crate::json::call(name, a); }

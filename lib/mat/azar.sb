@@ -1,0 +1,73 @@
+// azar — números al azar que se pueden repetir con una semilla
+//
+//   import azar
+//   azar.semilla(42)              // opcional: sin semilla cambia en cada ejecución
+//   azar.entero(1, 6)             // dado: 1 a 6, los dos incluidos
+//   azar.decimal()                // 0.0 <= x < 1.0
+//   var [int] cartas = [1, 2, 3, 4]
+//   azar.barajar_int(cartas)
+//
+// Para otros tipos de lista, `azar.orden(len(xs))` da las posiciones barajadas.
+// Sirve para juegos y pruebas. NO sirve para contraseñas ni claves.
+import time
+
+global var int estado = 0
+
+fn semilla(int n) {
+    estado = n % 2147483646
+    if estado < 0 { estado += 2147483646 }
+    estado += 1
+}
+
+// generador de Park-Miller: 1 .. 2147483646
+fn siguiente() -> int {
+    if estado == 0 { semilla(time.millis()) }
+    estado = (estado * 48271) % 2147483647
+    return estado
+}
+
+fn decimal() -> float { return float(siguiente() - 1) / 2147483646.0 }
+
+// de a hasta b, los dos incluidos (en cualquier orden)
+fn entero(int a, int b) -> int {
+    var menor = a
+    var mayor = b
+    if a > b { menor = b  mayor = a }
+    return menor + int(decimal() * float(mayor - menor + 1))
+}
+
+fn moneda() -> bool { return decimal() < 0.5 }
+
+fn barajar_int(ref [int] xs) {
+    var i = len(xs) - 1
+    while i > 0 {
+        let j = entero(0, i)
+        let t = xs[i]
+        xs[i] = xs[j]
+        xs[j] = t
+        i -= 1
+    }
+}
+
+fn barajar_texto(ref [string] xs) {
+    var i = len(xs) - 1
+    while i > 0 {
+        let j = entero(0, i)
+        let t = xs[i]
+        xs[i] = xs[j]
+        xs[j] = t
+        i -= 1
+    }
+}
+
+// las posiciones 0 .. n-1 barajadas
+fn orden(int n) -> [int] {
+    var [int] r = []
+    for i in 0..n { push(r, i) }
+    barajar_int(r)
+    return r
+}
+
+// uno al azar de la lista (la lista no puede estar vacía)
+fn elegir_int([int] xs) -> int { return xs[entero(0, len(xs) - 1)] }
+fn elegir_texto([string] xs) -> string { return xs[entero(0, len(xs) - 1)] }

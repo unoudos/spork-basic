@@ -1,0 +1,22 @@
+// Las librerías hash y zip. Crea archivos de prueba y los borra al acabar.
+import hash
+import zip
+import fs
+
+print(hash.sha256("hola"))
+print(hash.md5("hola"), hash.crc32("hola"))
+
+fs.mkdir("_prueba_zip/datos/sub")
+fs.write("_prueba_zip/datos/a.txt", "primero")
+fs.write("_prueba_zip/datos/sub/b.txt", "segundo")
+print(hash.sha256_archivo("_prueba_zip/datos/a.txt") == hash.sha256("primero"))
+
+print(zip.crear("_prueba_zip/copia.zip", ["_prueba_zip/datos"]))
+print(zip.lista("_prueba_zip/copia.zip"))
+print(zip.leer("_prueba_zip/copia.zip", "datos/sub/b.txt"))
+print(zip.extraer("_prueba_zip/copia.zip", "_prueba_zip/fuera"), fs.read("_prueba_zip/fuera/datos/a.txt"))
+
+for r in ["datos/sub/b.txt", "datos/a.txt", "datos/sub", "datos", "copia.zip", "fuera/datos/sub/b.txt", "fuera/datos/a.txt", "fuera/datos/sub", "fuera/datos", "fuera"] {
+    fs.remove("_prueba_zip/" + r)
+}
+fs.remove("_prueba_zip")

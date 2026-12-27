@@ -1,0 +1,83 @@
+// config — ajustes en archivos .ini
+//
+//   import config
+//   var c = config.cargar("ajustes.ini")               // si no existe, vacío
+//   let ancho = config.entero(c, "ventana.ancho", 640)
+//   c["ventana.ancho"] = "800"
+//   config.guardar("ajustes.ini", c)
+//
+// Las claves son "seccion.nombre" (sin sección, solo "nombre"). El nombre no puede llevar punto;
+// la sección sí. Al guardar se pierden los comentarios del archivo.
+import fs
+import text
+
+fn leer(string contenido) -> {string: string} {
+    var {string: string} c = {}
+    var seccion = ""
+    for bruta in split(replace(contenido, "\r", ""), "\n") {
+        let l = trim(replace(bruta, "\t", " "))
+        if l == "" || starts_with(l, ";") || starts_with(l, "#") { continue }
+        if starts_with(l, "[") && ends_with(l, "]") {
+            seccion = trim(substr(l, 1, len(l) - 2))
+            continue
+        }
+        let i = find(l, "=")
+        if i <= 0 { continue }
+        var clave = trim(substr(l, 0, i))
+        if seccion != "" { clave = seccion + "." + clave }
+        c[clave] = trim(substr(l, i + 1, len(l) - i - 1))
+    }
+    return c
+}
+
+fn cargar(string ruta) -> {string: string} {
+    if !fs.exists(ruta) { return leer("") }
+    return leer(fs.read(ruta))
+}
+
+// "ventana.ancho" -> ["ventana", "ancho"]
+fn partir(string clave) -> [string] {
+    var i = len(clave) - 1
+    while i >= 0 && substr(clave, i, 1) != "." { i -= 1 }
+    if i < 0 { return ["", clave] }
+    return [substr(clave, 0, i), substr(clave, i + 1, len(clave) - i - 1)]
+}
+
+fn escribir({string: string} c) -> string {
+    var [string] secciones = [""]
+    var {string: string} cuerpo = {}
+    for clave, valor in c {
+        let p = partir(clave)
+        if p[0] != "" && !has(cuerpo, p[0]) { push(secciones, p[0]) }
+        cuerpo[p[0]] = get(cuerpo, p[0], "") + p[1] + " = " + replace(replace(valor, "\r", ""), "\n", " ") + "\n"
+    }
+    var t = ""
+    for s in secciones {
+        if !has(cuerpo, s) { continue }
+        if s != "" { t += "\n[" + s + "]\n" }
+        t += cuerpo[s]
+    }
+    return t
+}
+
+fn guardar(string ruta, {string: string} c) { fs.write(ruta, escribir(c)) }
+
+fn entero({string: string} c, string clave, int defecto) -> int {
+    let v = get(c, clave, "")
+    if text.is_int(v) { return int(v) }
+    return defecto
+}
+
+fn decimal({string: string} c, string clave, float defecto) -> float {
+    let v = get(c, clave, "")
+    if text.is_float(v) { return float(v) }
+    return defecto
+}
+
+// sí, si, true, 1, on -> true; no, false, 0, off -> false
+fn si({string: string} c, string clave, bool defecto) -> bool {
+    let v = lower(get(c, clave, ""))
+    if v == "1" || v == "true" || v == "si" || v == "sí" || v == "on" { return true }
+    if v == "0" || v == "false" || v == "no" || v == "off" { return false }
+    return defecto
+}

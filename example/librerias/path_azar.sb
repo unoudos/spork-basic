@@ -1,0 +1,21 @@
+// Las librerías path y azar. Con semilla, la salida es siempre la misma.
+import path
+import azar
+
+let r = "C:\\fotos\\viaje\\playa.jpg"
+print(path.nombre(r), path.carpeta(r), path.extension(r))
+print(path.con_extension(r, "png"))
+print(path.unir("datos", "notas.txt"), path.absoluta("datos"), path.absoluta("C:/"))
+print(path.sin_extension("a.tar.gz"), path.extension(".gitignore") == "", path.carpeta("C:/a"), path.carpeta("/a"), path.carpeta("a"))
+print(path.partes("/a//b/c/"))
+
+azar.semilla(42)
+var [int] dados = []
+for i in 0..10 { push(dados, azar.entero(1, 6)) }
+print(dados)
+var [int] cartas = [1, 2, 3, 4, 5, 6, 7, 8]
+azar.barajar_int(cartas)
+print(cartas)
+var [string] nombres = ["Ana", "Luis", "Marta"]
+azar.barajar_texto(nombres)
+print(nombres, azar.elegir_texto(nombres), azar.moneda(), azar.orden(5))

@@ -1,0 +1,109 @@
+// Calendario en la terminal, sin ventana
+//   spk calendario_consola.sb                          -> hoy
+//   spk calendario_consola.sb 2027-02-06               -> esa fecha
+//   spk calendario_consola.sb lunas 2027               -> lunas llenas
+//   spk calendario_consola.sb eventos 2027             -> solsticios, equinoccios, lunas y eclipses
+//   spk calendario_consola.sb festivos 2027            -> festivos de Málaga
+//   spk calendario_consola.sb laborables 2027-01-01 2027-03-31
+//   spk calendario_consola.sb cita 2027-02-14 18:30 anual "Aniversario"   (no, diaria, semanal, mensual, anual)
+//   spk calendario_consola.sb exportar citas.ics
+//   spk calendario_consola.sb importar citas.ics
+import os
+import time
+import text
+import calendario as cal
+import calendarios as otros
+import cal_datos as datos
+import cal_festivos as fiestas
+import cal_agenda as agenda
+
+// cambia esto por tu sitio
+let LAT = 36.72
+let LON = -4.42
+let ZONA = "madrid"
+let CITAS = "citas.txt"
+
+// los argumentos, sin el nombre del programa
+var [string] a = []
+for x in os.args() { if !ends_with(x, ".sb") { push(a, x) } }
+var orden = ""
+if len(a) > 0 { orden = a[0] }
+
+fn imprime_momento(int m, string que) {
+    let dia = cal.de_dias(cal.suelo(m, 1440))
+    let r = cal.resto(m, 1440)
+    print("  #{cal.corta(dia)}  #{cal.dos(r / 60)}:#{cal.dos(r % 60)}  #{que}")
+}
+
+if orden == "lunas" {
+    print("Lunas llenas de #{a[1]} (hora peninsular española)")
+    for m in otros.llenas(int(a[1])) { imprime_momento(m, cal.nombre_dia(cal.de_dias(cal.suelo(m, 1440)))) }
+    os.exit(0)
+}
+if orden == "eventos" {
+    print("Fechas señaladas de #{a[1]} (hora peninsular española)")
+    for ev in otros.eventos(int(a[1])) { imprime_momento(ev.minuto, ev.texto) }
+    os.exit(0)
+}
+if orden == "festivos" {
+    if !fiestas.hay_datos(int(a[1])) { print("No hay festivos cargados para #{a[1]}: añádelos en lib/calendario/cal_festivos.sb") }
+    for l in fiestas.lista() {
+        if starts_with(l, a[1] + "-") {
+            let p = split(l, ";")
+            let f = cal.leer(p[0])
+            print("  #{cal.corta(f)}  #{cal.nombre_dia(f)}: #{p[1]}")
+        }
+    }
+    os.exit(0)
+}
+if orden == "laborables" {
+    let desde = cal.leer(a[1])
+    let hasta = cal.leer(a[2])
+    for anio in desde.anio..hasta.anio + 1 {
+        if !fiestas.hay_datos(anio) { print("Ojo: sin festivos de #{anio}, solo se quitan sábados y domingos") }
+    }
+    print("Días laborables: #{fiestas.laborables_entre(desde, hasta)}")
+    os.exit(0)
+}
+if orden == "cita" {
+    var citas = agenda.cargar(CITAS)
+    let h = split(a[2], ":")
+    push(citas, agenda.nueva(cal.leer(a[1]), int(h[0]), int(h[1]), a[3], a[4]))
+    agenda.guardar(CITAS, citas)
+    print("Cita guardada en " + CITAS)
+    os.exit(0)
+}
+if orden == "exportar" {
+    agenda.exportar(a[1], agenda.cargar(CITAS))
+    print("Exportado a " + a[1])
+    os.exit(0)
+}
+if orden == "importar" {
+    var citas = agenda.cargar(CITAS)
+    let nuevas = agenda.importar(a[1])
+    for c in nuevas { push(citas, c) }
+    agenda.guardar(CITAS, citas)
+    print("Citas importadas: #{len(nuevas)}")
+    os.exit(0)
+}
+
+var f = cal.de(int(time.format(time.now(), "%Y")), int(time.format(time.now(), "%m")), int(time.format(time.now(), "%d")))
+if orden != "" { f = cal.leer(orden) }
+
+print("")
+print("     #{cal.nombre_mes(f.mes)} #{f.anio}")
+print("  L   M   X   J   V   S   D")
+let uno = cal.de(f.anio, f.mes, 1)
+var fila = text.pad_left("", 4 * (cal.dia_semana(uno) - 1), " ")
+for d in 1..cal.dias_mes(f.anio, f.mes) + 1 {
+    var celda = text.pad_left(str(d), 3, " ") + " "
+    if d == f.dia { celda = "[" + text.pad_left(str(d), 2, " ") + "]" }
+    fila += celda
+    if cal.dia_semana(cal.de(f.anio, f.mes, d)) == 7 || d == cal.dias_mes(f.anio, f.mes) {
+        print(fila)
+        fila = ""
+    }
+}
+print("")
+for nombre, valor in datos.de_fecha(f, LAT, LON, ZONA) { print(text.pad_right(nombre, 22, " ") + valor) }
+for c in agenda.del_dia(agenda.cargar(CITAS), f) { print("Cita: " + c) }

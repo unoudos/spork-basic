@@ -17,7 +17,7 @@
 | `src/storage.rs` | `local_storage` y `session_storage` (en las páginas, los del navegador: `ts/runtime.js`) |
 | `src/wsk.rs` | `.wsk` (ZIP con la app + `assets/`) y `.exe` autónomos: `spk pack`, `spk unpack`, apertura de `.wsk` (página `app.htv` o un `.sb` suelto); el `.exe` se marca como subsistema de ventana |
 | `src/web_opts.rs` | opciones de publicación web: `single` (assets en base64), `pwa` (manifest + service worker) y `serve` (servidor local) |
-| `lib/*.sb` | módulos incluidos en el ejecutable (`modules.rs`) |
+| `lib/`, `lib/*/` | módulos incluidos en el ejecutable (`modules.rs`), en carpetas por tema |
 | `ts/`, `kt/` | runtimes de cada destino; `ts/ui_web.js` es el motor de ventana común |
 | `example/`, `tests/` | ejemplos y pruebas |
 

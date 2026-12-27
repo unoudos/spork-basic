@@ -1,0 +1,32 @@
+// cal_curio.sb: lluvias de estrellas, santoral principal y cambio de hora
+import calendario as cal
+import cal_horas as horas
+
+// noche de máximo aproximada (varía un día según el año)
+fn lluvia(cal.Fecha f) -> string {
+    let l = ["01-03;Cuadrántidas", "04-22;Líridas", "05-06;Eta Acuáridas", "07-30;Delta Acuáridas", "08-12;Perseidas",
+             "10-21;Oriónidas", "11-17;Leónidas", "12-14;Gemínidas", "12-22;Úrsidas"]
+    let clave = "#{cal.dos(f.mes)}-#{cal.dos(f.dia)};"
+    for x in l { if starts_with(x, clave) { return split(x, ";")[1] } }
+    return ""
+}
+
+// solo los santos y celebraciones más conocidos
+fn santo(cal.Fecha f) -> string {
+    let s = ["01-17;San Antón", "02-02;La Candelaria", "02-14;San Valentín", "03-19;San José", "04-23;San Jorge",
+             "05-15;San Isidro", "06-13;San Antonio", "06-24;San Juan", "06-29;San Pedro y San Pablo", "07-16;Virgen del Carmen",
+             "07-25;Santiago", "07-26;San Joaquín y Santa Ana", "08-15;Asunción", "09-08;Natividad de la Virgen", "09-29;San Miguel",
+             "10-04;San Francisco", "10-12;El Pilar", "11-01;Todos los Santos", "11-22;Santa Cecilia", "12-04;Santa Bárbara",
+             "12-06;San Nicolás", "12-13;Santa Lucía", "12-28;Santos Inocentes", "12-31;San Silvestre"]
+    let clave = "#{cal.dos(f.mes)}-#{cal.dos(f.dia)};"
+    for x in s { if starts_with(x, clave) { return split(x, ";")[1] } }
+    return ""
+}
+
+// cambio de hora en España
+fn cambio_hora(cal.Fecha f) -> string {
+    let d = cal.a_dias(f)
+    if d == horas.domingo(f.anio, 3, 0) { return "a las 2:00 pasan a ser las 3:00 (horario de verano)" }
+    if d == horas.domingo(f.anio, 10, 0) { return "a las 3:00 vuelven a ser las 2:00 (horario de invierno)" }
+    return ""
+}

@@ -1,0 +1,427 @@
+// calendarios.sb: la misma fecha en otros calendarios
+//   import calendarios as otros
+// Reciben año, mes y día gregorianos.
+
+import calendario as cal
+
+// China 1900-2099: bits 0..12 = meses de 30 días; lo que pasa de 8192 = mes intercalar
+global let CHINO = [
+    71378, 1874, 3749, 46666, 1611, 2715, 38230, 1386, 2905, 22354,
+    1874, 56101, 2853, 2635, 46251, 685, 1387, 19305, 3497, 64914,
+    3730, 3365, 47693, 2646, 694, 38325, 1748, 3753, 24210, 3730,
+    52518, 1323, 2647, 45750, 2906, 1748, 28361, 1865, 63123, 2707,
+    1323, 51803, 2733, 1386, 39765, 2980, 2889, 23187, 2709, 62765,
+    1334, 2733, 46506, 1458, 3493, 32074, 3402, 68245, 2711, 1366,
+    51893, 2773, 1746, 36517, 3749, 1610, 27799, 2715, 62810, 1386,
+    2921, 46930, 2898, 2853, 38475, 2635, 70827, 685, 1389, 52073,
+    3497, 3474, 40229, 3365, 88653, 2646, 694, 50613, 1749, 3753,
+    48786, 3730, 3366, 27222, 2647, 70870, 858, 1749, 46793, 1865,
+    1683, 38187, 1323, 2651, 21850, 1386, 64341, 2980, 2889, 47763,
+    2709, 1325, 35501, 2741, 79274, 1490, 3493, 56650, 3402, 3221,
+    38190, 1366, 2741, 21938, 1746, 52901, 1829, 1611, 44183, 3243,
+    1370, 27350, 2921, 96082, 2898, 2853, 55883, 2635, 1195, 42331,
+    1453, 2922, 23378, 3474, 64805, 3365, 2645, 46253, 1206, 1461,
+    28074, 3785, 73362, 3730, 3366, 51798, 2647, 1366, 34517, 1877,
+    1865, 28307, 1683, 62763, 1323, 2651, 46426, 1386, 2917, 38730,
+    2890, 72341, 2709, 1325, 51885, 2741, 1450, 35749, 3493, 3402,
+    31893, 3222, 63822, 1366, 2741, 46514, 1746, 3749, 36426, 1675,
+    68759, 1195, 1371, 51926, 2922, 1874, 38693, 2885, 2699, 21659
+]
+// día de septiembre en que cae el 1 de Vendimiario, 1899-2099
+global let VENDIMIARIO = [
+    23, 23, 23, 23, 24, 23, 23, 23, 24, 23, 23, 23, 24, 23, 23, 23, 24, 23, 23, 23,
+    24, 23, 23, 23, 24, 23, 23, 23, 24, 23, 23, 23, 24, 23, 23, 23, 23, 23, 23, 23,
+    23, 23, 23, 23, 23, 23, 23, 23, 23, 23, 23, 23, 23, 23, 23, 23, 23, 23, 23, 23,
+    23, 23, 23, 23, 23, 23, 23, 23, 23, 22, 23, 23, 23, 22, 23, 23, 23, 22, 23, 23,
+    23, 22, 23, 23, 23, 22, 23, 23, 23, 22, 23, 23, 23, 22, 23, 23, 23, 22, 22, 23,
+    23, 22, 22, 23, 23, 22, 22, 23, 23, 22, 22, 23, 23, 22, 22, 23, 23, 22, 22, 23,
+    23, 22, 22, 23, 23, 22, 22, 23, 23, 22, 22, 22, 23, 22, 22, 22, 23, 22, 22, 22,
+    23, 22, 22, 22, 23, 22, 22, 22, 23, 22, 22, 22, 23, 22, 22, 22, 23, 22, 22, 22,
+    23, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22,
+    22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 21, 22, 22, 22, 21, 22, 22,
+    22
+]
+// día de marzo en que cae Nouruz (año nuevo persa), 1899-2099
+global let NOURUZ = [
+    21, 21, 21, 22, 22, 21, 21, 22, 22, 21, 21, 22, 22, 21, 21, 22, 22, 21, 21, 22,
+    22, 21, 21, 22, 22, 21, 21, 22, 22, 21, 21, 21, 22, 21, 21, 21, 22, 21, 21, 21,
+    22, 21, 21, 21, 22, 21, 21, 21, 22, 21, 21, 21, 22, 21, 21, 21, 22, 21, 21, 21,
+    22, 21, 21, 21, 21, 21, 21, 21, 21, 21, 21, 21, 21, 21, 21, 21, 21, 21, 21, 21,
+    21, 21, 21, 21, 21, 21, 21, 21, 21, 21, 21, 21, 21, 21, 21, 21, 21, 20, 21, 21,
+    21, 20, 21, 21, 21, 20, 21, 21, 21, 20, 21, 21, 21, 20, 21, 21, 21, 20, 21, 21,
+    21, 20, 21, 21, 21, 20, 21, 21, 21, 20, 20, 21, 21, 20, 20, 21, 21, 20, 20, 21,
+    21, 20, 20, 21, 21, 20, 20, 21, 21, 20, 20, 21, 21, 20, 20, 21, 21, 20, 20, 21,
+    21, 20, 20, 20, 21, 20, 20, 20, 21, 20, 20, 20, 21, 20, 20, 20, 21, 20, 20, 20,
+    21, 20, 20, 20, 21, 20, 20, 20, 21, 20, 20, 20, 21, 20, 20, 20, 20, 20, 20, 20,
+    20
+]
+
+fn dias(int a, int m, int d) -> int { return cal.a_dias(cal.de(a, m, d)) }
+
+// ---------- chino (1900-2099) ----------
+// devuelve [año chino, mes, día, intercalar 0/1], o [] fuera de rango
+fn chino_num(int a, int m, int d) -> [int] {
+    var resta = dias(a, m, d) - dias(1900, 1, 31)
+    if resta < 0 { return [] }
+    for i in 0..200 {
+        let v = CHINO[i]
+        let intercalar = v / 8192
+        var meses = 12
+        if intercalar > 0 { meses = 13 }
+        var bits = v % 8192
+        for k in 0..meses {
+            let largo = 29 + bits % 2
+            bits = bits / 2
+            if resta < largo {
+                var mes = k + 1
+                var es = 0
+                if intercalar > 0 && k >= intercalar {
+                    mes = k
+                    if k == intercalar { es = 1 }
+                }
+                return [1900 + i, mes, resta + 1, es]
+            }
+            resta -= largo
+        }
+    }
+    return []
+}
+
+fn chino(int a, int m, int d) -> string {
+    let c = chino_num(a, m, d)
+    if len(c) == 0 { return "fuera de rango (1900-2099)" }
+    let troncos = ["Jia", "Yi", "Bing", "Ding", "Wu", "Ji", "Geng", "Xin", "Ren", "Gui"]
+    let ramas = ["Zi", "Chou", "Yin", "Mao", "Chen", "Si", "Wu", "Wei", "Shen", "You", "Xu", "Hai"]
+    let animales = ["Rata", "Buey", "Tigre", "Conejo", "Dragón", "Serpiente", "Caballo", "Cabra", "Mono", "Gallo", "Perro", "Cerdo"]
+    let elementos = ["madera", "fuego", "tierra", "metal", "agua"]
+    let t = (c[0] - 4) % 10
+    let r = (c[0] - 4) % 12
+    var mes = "mes #{c[1]}"
+    if c[3] == 1 { mes = "mes #{c[1]} intercalar" }
+    return "#{animales[r]} de #{elementos[t / 2]} (#{troncos[t]}-#{ramas[r]}), #{mes}, día #{c[2]}"
+}
+
+// ---------- maya ----------
+fn maya(int a, int m, int d) -> string {
+    let tz = ["Imix", "Ik'", "Ak'bal", "K'an", "Chikchan", "Kimi", "Manik'", "Lamat", "Muluk", "Ok",
+              "Chuwen", "Eb", "Ben", "Ix", "Men", "Kib", "Kaban", "Etz'nab", "Kawak", "Ajaw"]
+    let haab = ["Pop", "Wo", "Sip", "Sotz'", "Sek", "Xul", "Yaxk'in", "Mol", "Ch'en", "Yax",
+                "Sak", "Keh", "Mak", "K'ank'in", "Muwan", "Pax", "K'ayab", "Kumk'u", "Wayeb"]
+    let f = cal.de(a, m, d)
+    let c = cal.dia_juliano(f) - 584283
+    let h = cal.resto(c + 348, 365)
+    return "#{cal.maya(f)}, #{cal.resto(c + 3, 13) + 1} #{tz[cal.resto(c + 19, 20)]} #{h % 20} #{haab[h / 20]}, G#{cal.resto(c + 8, 9) + 1}"
+}
+
+// ---------- hebreo ----------
+fn heb_bisiesto(int y) -> bool { return (7 * y + 1) % 19 < 7 }
+
+// días desde la creación hasta el 1 de tishrí (con los aplazamientos)
+fn heb_molad(int y) -> int {
+    let meses = (235 * y - 234) / 19
+    let partes = 12084 + 13753 * meses
+    let d = 29 * meses + partes / 25920
+    if 3 * (d + 1) % 7 < 3 { return d + 1 }
+    return d
+}
+
+fn heb_nuevo(int y) -> int {
+    let antes = heb_molad(y - 1)
+    let este = heb_molad(y)
+    let luego = heb_molad(y + 1)
+    var ajuste = 0
+    if luego - este == 356 { ajuste = 2 }
+    else if este - antes == 382 { ajuste = 1 }
+    return 347998 + este + ajuste
+}
+
+fn hebreo(int a, int m, int d) -> string {
+    let jd = cal.dia_juliano(cal.de(a, m, d))
+    var y = a + 3761
+    if jd < heb_nuevo(y) { y -= 1 }
+    let largo = heb_nuevo(y + 1) - heb_nuevo(y)
+    var cheshvan = 29
+    if largo % 10 == 5 { cheshvan = 30 }
+    var kislev = 30
+    if largo % 10 == 3 { kislev = 29 }
+    var nombres = ["Tishrí", "Jeshván", "Kislev", "Tevet", "Shevat", "Adar", "Nisán", "Iyar", "Siván", "Tamuz", "Av", "Elul"]
+    var largos = [30, cheshvan, kislev, 29, 30, 29, 30, 29, 30, 29, 30, 29]
+    if heb_bisiesto(y) {
+        nombres = ["Tishrí", "Jeshván", "Kislev", "Tevet", "Shevat", "Adar I", "Adar II", "Nisán", "Iyar", "Siván", "Tamuz", "Av", "Elul"]
+        largos = [30, cheshvan, kislev, 29, 30, 30, 29, 30, 29, 30, 29, 30, 29]
+    }
+    var queda = jd - heb_nuevo(y)
+    var i = 0
+    while queda >= largos[i] { queda -= largos[i]  i += 1 }
+    return "#{queda + 1} de #{nombres[i]} de #{y}"
+}
+
+// ---------- islámico (tabular: puede diferir un día o dos del observado) ----------
+fn isl_jd(int y, int m, int d) -> int {
+    return d + (59 * (m - 1) + 1) / 2 + (y - 1) * 354 + (3 + 11 * y) / 30 + 1948439
+}
+
+fn islamico(int a, int m, int d) -> string {
+    let n = ["Muharram", "Safar", "Rabi al-awwal", "Rabi al-thani", "Yumada al-ula", "Yumada al-thani",
+             "Rayab", "Shaabán", "Ramadán", "Shawwal", "Du al-qada", "Du al-hiyya"]
+    let jd = cal.dia_juliano(cal.de(a, m, d))
+    let y = (30 * (jd - 1948440) + 10646) / 10631
+    var mes = 1
+    while mes < 12 && jd >= isl_jd(y, mes + 1, 1) { mes += 1 }
+    return "#{jd - isl_jd(y, mes, 1) + 1} de #{n[mes - 1]} de #{y}"
+}
+
+// ---------- persa (1900-2099) ----------
+fn persa(int a, int m, int d) -> string {
+    if a < 1900 || a > 2099 { return "fuera de rango (1900-2099)" }
+    let n = ["Farvardin", "Ordibehesht", "Jordad", "Tir", "Mordad", "Shahrivar", "Mehr", "Aban", "Azar", "Dey", "Bahman", "Esfand"]
+    let hoy = dias(a, m, d)
+    var g = a
+    if hoy < dias(g, 3, NOURUZ[g - 1899]) { g -= 1 }
+    var queda = hoy - dias(g, 3, NOURUZ[g - 1899])
+    var mes = 0
+    while mes < 11 {
+        var largo = 31
+        if mes >= 6 { largo = 30 }
+        if queda < largo { break }
+        queda -= largo
+        mes += 1
+    }
+    return "#{queda + 1} de #{n[mes]} de #{g - 621}"
+}
+
+// ---------- republicano francés (1900-2099) ----------
+fn frances(int a, int m, int d) -> string {
+    if a < 1900 || a > 2099 { return "fuera de rango (1900-2099)" }
+    let n = ["Vendimiario", "Brumario", "Frimario", "Nivoso", "Pluvioso", "Ventoso",
+             "Germinal", "Floreal", "Pradial", "Mesidor", "Termidor", "Fructidor", "días complementarios"]
+    let hoy = dias(a, m, d)
+    var g = a
+    if hoy < dias(g, 9, VENDIMIARIO[g - 1899]) { g -= 1 }
+    let queda = hoy - dias(g, 9, VENDIMIARIO[g - 1899])
+    return "#{queda % 30 + 1} de #{n[queda / 30]}, año #{g - 1791}"
+}
+
+// ---------- juliano, copto y etíope ----------
+fn juliano(int a, int m, int d) -> string {
+    let c = cal.dia_juliano(cal.de(a, m, d)) + 32082
+    let y = (4 * c + 3) / 1461
+    let e = c - 1461 * y / 4
+    let mp = (5 * e + 2) / 153
+    var mes = mp + 3
+    if mp >= 10 { mes = mp - 9 }
+    var anio = y - 4800
+    if mes <= 2 { anio += 1 }
+    return "#{e - (153 * mp + 2) / 5 + 1} de #{cal.nombre_mes(mes)} de #{anio}"
+}
+
+fn alejandrino(int jd, int inicio, [string] nombres) -> string {
+    let n = jd - inicio
+    let y = (4 * n + 1463) / 1461
+    let queda = n - (365 * (y - 1) + y / 4)
+    return "#{queda % 30 + 1} de #{nombres[queda / 30]} de #{y}"
+}
+
+fn copto(int a, int m, int d) -> string {
+    let n = ["Thout", "Paopi", "Hathor", "Koiak", "Tobi", "Meshir", "Paremhat", "Parmouti", "Pashons", "Paoni", "Epip", "Mesori", "Pi Kogi Enavot"]
+    return alejandrino(cal.dia_juliano(cal.de(a, m, d)), 1825030, n)
+}
+
+fn etiope(int a, int m, int d) -> string {
+    let n = ["Meskerem", "Tikimt", "Hidar", "Tahsas", "Tir", "Yekatit", "Megabit", "Miazia", "Ginbot", "Sene", "Hamle", "Nehase", "Pagumen"]
+    return alejandrino(cal.dia_juliano(cal.de(a, m, d)), 1724221, n)
+}
+
+// ---------- luna ----------
+fn grados(float g) -> float { return sin(g * PI / 180.0) }
+
+// día juliano (con hora) de la luna nueva número k desde la del 6 de enero de 2000 (Meeus, cap. 49)
+fn luna_nueva(float k) -> float {
+    let t = k / 1236.85
+    let sol = 2.5534 + 29.10535670 * k
+    let lun = 201.5643 + 385.81693528 * k + 0.0107582 * t * t
+    let arg = 160.7108 + 390.67050284 * k - 0.0016118 * t * t
+    let nodo = 124.7746 - 1.56375588 * k
+    var jd = 2451550.09766 + 29.530588861 * k + 0.00015437 * t * t
+    jd += -0.40720 * grados(lun) + 0.17241 * grados(sol) + 0.01608 * grados(2.0 * lun)
+    jd += 0.01039 * grados(2.0 * arg) + 0.00739 * grados(lun - sol) - 0.00514 * grados(lun + sol)
+    jd += 0.00208 * grados(2.0 * sol) - 0.00111 * grados(lun - 2.0 * arg) - 0.00057 * grados(lun + 2.0 * arg)
+    jd += 0.00056 * grados(2.0 * lun + sol) - 0.00042 * grados(3.0 * lun) + 0.00042 * grados(sol + 2.0 * arg)
+    jd += 0.00038 * grados(sol - 2.0 * arg) - 0.00024 * grados(2.0 * lun - sol) - 0.00017 * grados(nodo)
+    return jd
+}
+
+// días transcurridos desde la última luna nueva, a las 12:00 UTC
+fn edad_luna(int a, int m, int d) -> float {
+    let jd = float(cal.dia_juliano(cal.de(a, m, d)))
+    var k = floor((jd - 2451550.1) / 29.530588861) + 1.0
+    while luna_nueva(k) > jd { k -= 1.0 }
+    return jd - luna_nueva(k)
+}
+
+fn luna(int a, int m, int d) -> string {
+    let edad = edad_luna(a, m, d)
+    let n = ["nueva", "creciente", "cuarto creciente", "gibosa creciente", "llena", "gibosa menguante", "cuarto menguante", "menguante"]
+    let i = int(floor(edad / 29.530588861 * 8.0 + 0.5)) % 8
+    return "#{n[i]} (#{int(floor(edad))} días)"
+}
+
+// día juliano (con hora, UTC aprox.) de la luna llena de la lunación k (Meeus, cap. 49)
+fn luna_llena(float k0) -> float {
+    let k = k0 + 0.5
+    let t = k / 1236.85
+    let sol = 2.5534 + 29.10535670 * k
+    let lun = 201.5643 + 385.81693528 * k + 0.0107582 * t * t
+    let arg = 160.7108 + 390.67050284 * k - 0.0016118 * t * t
+    let nodo = 124.7746 - 1.56375588 * k
+    var jd = 2451550.09766 + 29.530588861 * k + 0.00015437 * t * t
+    jd += -0.40614 * grados(lun) + 0.17302 * grados(sol) + 0.01614 * grados(2.0 * lun)
+    jd += 0.01043 * grados(2.0 * arg) + 0.00734 * grados(lun - sol) - 0.00515 * grados(lun + sol)
+    jd += 0.00209 * grados(2.0 * sol) - 0.00111 * grados(lun - 2.0 * arg) - 0.00057 * grados(lun + 2.0 * arg)
+    jd += 0.00056 * grados(2.0 * lun + sol) - 0.00042 * grados(3.0 * lun) + 0.00042 * grados(sol + 2.0 * arg)
+    jd += 0.00038 * grados(sol - 2.0 * arg) - 0.00024 * grados(2.0 * lun - sol) - 0.00017 * grados(nodo)
+    return jd
+}
+
+// último domingo de un mes de 31 días (para el horario de verano)
+fn ultimo_domingo(int anio, int mes) -> cal.Fecha {
+    let fin = cal.de(anio, mes, 31)
+    return cal.mas_dias(fin, -(cal.dia_semana(fin) % 7))
+}
+
+// minutos desde 1970 en UTC -> minutos en hora peninsular española (regla actual de la UE)
+fn hora_espana(int minutos) -> int {
+    let anio = cal.de_dias(cal.suelo(minutos, 1440)).anio
+    let desde = cal.a_dias(ultimo_domingo(anio, 3)) * 1440 + 60
+    let hasta = cal.a_dias(ultimo_domingo(anio, 10)) * 1440 + 60
+    if minutos >= desde && minutos < hasta { return minutos + 120 }
+    return minutos + 60
+}
+
+// lunas llenas del año, en minutos desde 1970 (hora peninsular)
+fn llenas(int anio) -> [int] {
+    var [int] r = []
+    var k = floor((float(anio) - 2000.0) * 12.3685) - 2.0
+    loop {
+        let jd = luna_llena(k)
+        let m = hora_espana(int(round((jd - 2440587.5) * 1440.0)))
+        let a = cal.de_dias(cal.suelo(m, 1440)).anio
+        if a > anio { break }
+        if a == anio { push(r, m) }
+        k += 1.0
+    }
+    return r
+}
+
+// ---------- equinoccios y solsticios (Meeus, cap. 27) ----------
+// n: 0 marzo, 1 junio, 2 septiembre, 3 diciembre. Devuelve el día juliano con hora.
+fn estacion(int anio, int n) -> float {
+    let y = (float(anio) - 2000.0) / 1000.0
+    let base = [2451623.80984, 365242.37404, 0.05169, -0.00411, -0.00057,
+                2451716.56767, 365241.62603, 0.00325, 0.00888, -0.00030,
+                2451810.21715, 365242.01767, -0.11575, 0.00337, 0.00078,
+                2451900.05952, 365242.74049, -0.06223, -0.00823, 0.00032]
+    let i = n * 5
+    let jd0 = base[i] + y * (base[i+1] + y * (base[i+2] + y * (base[i+3] + y * base[i+4])))
+    let t = (jd0 - 2451545.0) / 36525.0
+    let w = (35999.373 * t - 2.47) * PI / 180.0
+    let dl = 1.0 + 0.0334 * cos(w) + 0.0007 * cos(2.0 * w)
+    let v = [485.0, 324.96, 1934.136, 203.0, 337.23, 32964.467, 199.0, 342.08, 20.186, 182.0, 27.85, 445267.112,
+             156.0, 73.14, 45036.886, 136.0, 171.52, 22518.443, 77.0, 222.54, 65928.934, 74.0, 296.72, 3034.906,
+             70.0, 243.58, 9037.513, 58.0, 119.81, 33718.147, 52.0, 297.17, 150.678, 50.0, 21.02, 2281.226,
+             45.0, 247.54, 29929.562, 44.0, 325.15, 31555.956, 29.0, 60.93, 4443.417, 18.0, 155.12, 67555.328,
+             17.0, 288.79, 4562.452, 16.0, 198.04, 62894.029, 14.0, 199.76, 31436.921, 12.0, 95.39, 14577.848,
+             12.0, 287.11, 31931.756, 12.0, 320.81, 34777.259, 9.0, 227.73, 1222.114, 8.0, 15.45, 16859.074]
+    var suma = 0.0
+    for k in 0..24 { suma += v[3*k] * cos((v[3*k+1] + v[3*k+2] * t) * PI / 180.0) }
+    return jd0 + 0.00001 * suma / dl
+}
+
+// ---------- eclipses (Meeus, cap. 54) ----------
+// k entero = luna nueva (eclipse de Sol); k + 0.5 = luna llena (de Luna). "" si no hay.
+fn eclipse(float k) -> string {
+    let t = k / 1236.85
+    let de_sol = k == floor(k)
+    let e = 1.0 - 0.002516 * t
+    let sol = 2.5534 + 29.10535670 * k
+    let lun = 201.5643 + 385.81693528 * k + 0.0107582 * t * t
+    let arg = 160.7108 + 390.67050284 * k - 0.0016118 * t * t
+    let nodo = 124.7746 - 1.56375588 * k
+    if abs(grados(arg)) > 0.36 { return "" }
+    let f1 = arg - 0.02665 * grados(nodo)
+    let p = 0.2070 * e * grados(sol) + 0.0024 * e * grados(2.0 * sol) - 0.0392 * grados(lun) + 0.0116 * grados(2.0 * lun) - 0.0073 * e * grados(lun + sol) + 0.0067 * e * grados(lun - sol) + 0.0118 * grados(2.0 * f1)
+    let q = 5.2207 - 0.0048 * e * grados(sol + 90.0) + 0.0020 * e * grados(2.0 * sol + 90.0) - 0.3299 * grados(lun + 90.0) - 0.0060 * e * grados(lun + sol + 90.0) + 0.0041 * e * grados(lun - sol + 90.0)
+    let c = grados(f1 + 90.0)
+    let gamma = abs((p * c + q * grados(f1)) * (1.0 - 0.0048 * abs(c)))
+    let u = 0.0059 + 0.0046 * e * grados(sol + 90.0) - 0.0182 * grados(lun + 90.0) + 0.0004 * grados(2.0 * lun + 90.0) - 0.0005 * grados(sol + lun + 90.0)
+    if de_sol {
+        if gamma > 1.5433 + u { return "" }
+        if gamma > 0.9972 + abs(u) { return "eclipse parcial de Sol" }
+        if u < 0.0 { return "eclipse total de Sol" }
+        if u > 0.0047 { return "eclipse anular de Sol" }
+        if u < 0.00464 * sqrt(max(0.0, 1.0 - gamma * gamma)) { return "eclipse híbrido de Sol" }
+        return "eclipse anular de Sol"
+    }
+    if (1.0128 - u - gamma) / 0.545 >= 1.0 { return "eclipse total de Luna" }
+    if (1.0128 - u - gamma) / 0.545 > 0.0 { return "eclipse parcial de Luna" }
+    if (1.5573 + u - gamma) / 0.545 > 0.0 { return "eclipse penumbral de Luna" }
+    return ""
+}
+
+// ---------- fechas señaladas de un año ----------
+struct Evento { int minuto, string texto }
+
+fn minuto_de(float jd) -> int { return hora_espana(int(round((jd - 2440587.5) * 1440.0))) }
+
+// equinoccios, solsticios, lunas y eclipses, en orden y con hora peninsular
+fn eventos(int anio) -> [Evento] {
+    var [Evento] r = []
+    let nombres = ["equinoccio de primavera", "solsticio de verano", "equinoccio de otoño", "solsticio de invierno"]
+    for n in 0..4 { push(r, Evento { minuto: minuto_de(estacion(anio, n)), texto: nombres[n] }) }
+    var k = floor((float(anio) - 2000.0) * 12.3685) - 2.0
+    for i in 0..17 {
+        for fase in 0..2 {
+            let llena = fase == 1
+            var jd = luna_nueva(k)
+            var texto = "luna nueva"
+            var kk = k
+            if llena { jd = luna_llena(k)  texto = "luna llena"  kk = k + 0.5 }
+            let m = minuto_de(jd)
+            if cal.de_dias(cal.suelo(m, 1440)).anio == anio {
+                push(r, Evento { minuto: m, texto: texto })
+                let ec = eclipse(kk)
+                if ec != "" { push(r, Evento { minuto: m, texto: ec }) }
+            }
+        }
+        k += 1.0
+    }
+    // ordenar por fecha (inserción)
+    for i in 1..len(r) {
+        var j = i
+        while j > 0 && r[j - 1].minuto > r[j].minuto {
+            let x = r[j]
+            r[j] = r[j - 1]
+            r[j - 1] = x
+            j -= 1
+        }
+    }
+    return r
+}
+
+// lo que coincide con una fecha concreta
+fn coincide(int a, int m, int d) -> [string] {
+    var [string] r = []
+    let hoy = dias(a, m, d)
+    for ev in eventos(a) { if cal.suelo(ev.minuto, 1440) == hoy { push(r, ev.texto) } }
+    if cal.comparar(cal.de(a, m, d), cal.pascua(a)) == 0 { push(r, "domingo de Pascua") }
+    let c = chino_num(a, m, d)
+    if len(c) > 0 { if c[1] == 1 && c[2] == 1 && c[3] == 0 { push(r, "año nuevo chino") } }
+    return r
+}
+
+// ---------- avisos ----------
+// "" si la fecha es de fiar; si no, por qué puede fallar
+fn aviso_chino(int a) -> string {
+    if a == 2057 || a == 2089 || a == 2097 { return " (dudoso este año: puede variar un día)" }
+    return ""
+}

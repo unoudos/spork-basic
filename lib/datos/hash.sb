@@ -1,0 +1,16 @@
+// hash — huellas de textos y archivos (en hexadecimal)
+//
+//   import hash
+//   hash.sha256("hola")
+//   hash.sha256_archivo("descarga.iso")      // comparar con la que publica la web
+//
+// Para comprobar integridad usa sha256. md5 y crc32 solo detectan errores, no manipulaciones.
+// Ninguna de las tres sirve tal cual para guardar contraseñas.
+// Solo en spk (intérprete y JIT), no en las salidas TS, JS, HTML ni Kotlin.
+
+@native("hash.sha256") fn sha256(string texto) -> string
+@native("hash.md5") fn md5(string texto) -> string
+@native("hash.crc32") fn crc32(string texto) -> string
+@native("hash.sha256_archivo") fn sha256_archivo(string ruta) -> string
+@native("hash.md5_archivo") fn md5_archivo(string ruta) -> string
+@native("hash.crc32_archivo") fn crc32_archivo(string ruta) -> string

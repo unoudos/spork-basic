@@ -1,0 +1,108 @@
+// cal_agenda.sb: citas con repetición, guardadas en un archivo de texto, con importación y exportación .ics
+// Cada línea: 2027-02-14;18:30;anual;Texto      repite: no, diaria, semanal, mensual, anual
+import fs
+import calendario as cal
+import cal_horas as horas
+from err import fail
+
+struct Cita { cal.Fecha fecha, int hora, int minuto, string repite, string texto }
+
+fn nueva(cal.Fecha fecha, int hora, int minuto, string repite, string texto) -> Cita {
+    if repite != "no" && repite != "diaria" && repite != "semanal" && repite != "mensual" && repite != "anual" {
+        fail("repetición desconocida: " + repite)
+    }
+    return Cita { fecha: fecha, hora: hora, minuto: minuto, repite: repite, texto: replace(replace(texto, ";", ","), "\n", " ") }
+}
+
+fn linea(Cita c) -> string { return "#{cal.iso(c.fecha)};#{cal.dos(c.hora)}:#{cal.dos(c.minuto)};#{c.repite};#{c.texto}" }
+
+fn cargar(string ruta) -> [Cita] {
+    var [Cita] r = []
+    if !fs.exists(ruta) { return r }
+    for l in split(fs.read(ruta), "\n") {
+        let p = split(trim(l), ";")
+        if len(p) < 4 { continue }
+        let h = split(p[1], ":")
+        push(r, nueva(cal.leer(p[0]), int(h[0]), int(h[1]), p[2], p[3]))
+    }
+    return r
+}
+
+fn guardar(string ruta, [Cita] citas) {
+    var t = ""
+    for c in citas { t += linea(c) + "\n" }
+    fs.write(ruta, t)
+}
+
+// ¿toca la cita ese día? (una mensual del día 31 cae el último día en los meses cortos)
+fn toca(Cita c, cal.Fecha f) -> bool {
+    let n = cal.dias_entre(c.fecha, f)
+    if n < 0 { return false }
+    if n == 0 { return true }
+    if c.repite == "diaria" { return true }
+    if c.repite == "semanal" { return n % 7 == 0 }
+    let ultimo = min(c.fecha.dia, cal.dias_mes(f.anio, f.mes))
+    if c.repite == "mensual" { return f.dia == ultimo }
+    if c.repite == "anual" { return f.mes == c.fecha.mes && f.dia == ultimo }
+    return false
+}
+
+fn del_dia([Cita] citas, cal.Fecha f) -> [string] {
+    var [string] r = []
+    for c in citas { if toca(c, f) { push(r, "#{cal.dos(c.hora)}:#{cal.dos(c.minuto)} #{c.texto}") } }
+    return r
+}
+
+// ---------- .ics (Google Calendar, móvil) ----------
+fn sello(cal.Fecha f) -> string { return "#{f.anio}#{cal.dos(f.mes)}#{cal.dos(f.dia)}" }
+
+fn exportar(string ruta, [Cita] citas) {
+    let frec = {"diaria": "DAILY", "semanal": "WEEKLY", "mensual": "MONTHLY", "anual": "YEARLY"}
+    var t = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//spk//calendario//ES\r\n"
+    var n = 0
+    for c in citas {
+        n += 1
+        let texto = replace(replace(c.texto, "\\", "\\\\"), ",", "\\,")
+        t += "BEGIN:VEVENT\r\nUID:#{n}-#{sello(c.fecha)}@spk\r\nDTSTAMP:#{sello(c.fecha)}T000000Z\r\n"
+        t += "DTSTART:#{sello(c.fecha)}T#{cal.dos(c.hora)}#{cal.dos(c.minuto)}00\r\n"
+        if c.repite != "no" { t += "RRULE:FREQ=" + frec[c.repite] + "\r\n" }
+        t += "SUMMARY:" + texto + "\r\nEND:VEVENT\r\n"
+    }
+    fs.write(ruta, t + "END:VCALENDAR\r\n")
+}
+
+// lee lo básico: DTSTART, SUMMARY y FREQ. Las horas en UTC (acaban en Z) pasan a hora peninsular.
+// No mira COUNT, UNTIL, INTERVAL ni excepciones: una repetición limitada entra como indefinida.
+fn importar(string ruta) -> [Cita] {
+    var [Cita] r = []
+    var fecha = ""
+    var hora = 0
+    var minuto = 0
+    var repite = "no"
+    var texto = ""
+    let frec = {"DAILY": "diaria", "WEEKLY": "semanal", "MONTHLY": "mensual", "YEARLY": "anual"}
+    // las líneas largas vienen partidas: las que siguen empiezan por un espacio
+    let entero = replace(replace(replace(fs.read(ruta), "\r\n", "\n"), "\n ", ""), "\n\t", "")
+    for bruta in split(entero, "\n") {
+        let l = trim(bruta)
+        if l == "BEGIN:VEVENT" { fecha = ""  hora = 0  minuto = 0  repite = "no"  texto = "" }
+        else if starts_with(l, "DTSTART") {
+            let p = split(l, ":")
+            let v = p[len(p) - 1]
+            fecha = substr(v, 0, 4) + "-" + substr(v, 4, 2) + "-" + substr(v, 6, 2)
+            if len(v) >= 13 { hora = int(substr(v, 9, 2))  minuto = int(substr(v, 11, 2)) }
+            if ends_with(v, "Z") {
+                let local = horas.en_zona(horas.instante(cal.leer(fecha), hora, minuto, "utc"), "madrid")
+                fecha = cal.iso(cal.de(local.anio, local.mes, local.dia))
+                hora = local.hora
+                minuto = local.minuto
+            }
+        }
+        else if starts_with(l, "SUMMARY:") { texto = replace(replace(substr(l, 8, len(l)), "\\,", ","), "\\\\", "\\") }
+        else if starts_with(l, "RRULE:") {
+            for clave, valor in frec { if contains(l, "FREQ=" + clave) { repite = valor } }
+        }
+        else if l == "END:VEVENT" && fecha != "" { push(r, nueva(cal.leer(fecha), hora, minuto, repite, texto)) }
+    }
+    return r
+}

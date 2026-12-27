@@ -1,0 +1,29 @@
+// cal_sol.sb: salida y puesta del sol (método de la NOAA, error de uno o dos minutos en latitudes medias)
+//   latitud norte y longitud este positivas. Málaga: 36.72, -4.42
+import calendario as cal
+
+fn rad(float g) -> float { return g * PI / 180.0 }
+
+// minutos UTC desde las 00:00 en que el Sol cruza `cenit`; [salida, mediodía, puesta] o [] si no cruza
+fn cruces(cal.Fecha f, float lat, float lon, float cenit) -> [float] {
+    let jc = (float(cal.dia_juliano(f)) - lon / 360.0 - 2451545.0) / 36525.0
+    let l0 = rad(280.46646 + jc * (36000.76983 + jc * 0.0003032))
+    let m = rad(357.52911 + jc * (35999.05029 - 0.0001537 * jc))
+    let exc = 0.016708634 - jc * (0.000042037 + 0.0000001267 * jc)
+    let centro = sin(m) * (1.914602 - jc * (0.004817 + 0.000014 * jc)) + sin(2.0 * m) * (0.019993 - 0.000101 * jc) + sin(3.0 * m) * 0.000289
+    let omega = rad(125.04 - 1934.136 * jc)
+    let aparente = l0 + rad(centro - 0.00569 - 0.00478 * sin(omega))
+    let obl = rad(23.0 + (26.0 + (21.448 - jc * (46.815 + jc * (0.00059 - jc * 0.001813))) / 60.0) / 60.0 + 0.00256 * cos(omega))
+    let decl = asin(sin(obl) * sin(aparente))
+    let y = tan(obl / 2.0) * tan(obl / 2.0)
+    let ecuacion = 4.0 * 180.0 / PI * (y * sin(2.0 * l0) - 2.0 * exc * sin(m) + 4.0 * exc * y * sin(m) * cos(2.0 * l0) - 0.5 * y * y * sin(4.0 * l0) - 1.25 * exc * exc * sin(2.0 * m))
+    let x = cos(rad(cenit)) / (cos(rad(lat)) * cos(decl)) - tan(rad(lat)) * tan(decl)
+    if x > 1.0 || x < -1.0 { return [] }
+    let ha = acos(x) * 180.0 / PI
+    let mediodia = 720.0 - 4.0 * lon - ecuacion
+    return [mediodia - 4.0 * ha, mediodia, mediodia + 4.0 * ha]
+}
+
+fn salida_puesta(cal.Fecha f, float lat, float lon) -> [float] { return cruces(f, lat, lon, 90.833) }
+// crepúsculo civil: hasta aquí se ve sin luz artificial
+fn crepusculo(cal.Fecha f, float lat, float lon) -> [float] { return cruces(f, lat, lon, 96.0) }

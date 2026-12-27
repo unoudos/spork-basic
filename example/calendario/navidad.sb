@@ -1,0 +1,12 @@
+// ¿Cuántos días faltan para Navidad?   spk navidad.sb
+import time
+import calendario as cal
+
+let hoy = cal.de(int(time.format(time.now(), "%Y")), int(time.format(time.now(), "%m")), int(time.format(time.now(), "%d")))
+
+var navidad = cal.de(hoy.anio, 12, 25)
+if cal.dias_entre(hoy, navidad) < 0 { navidad = cal.de(hoy.anio + 1, 12, 25) }
+
+let faltan = cal.dias_entre(hoy, navidad)
+if faltan == 0 { print("¡Hoy es Navidad!") }
+else { print("Faltan #{faltan} días para Navidad (#{cal.larga(navidad)})") }

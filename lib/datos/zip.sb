@@ -1,0 +1,14 @@
+// zip — comprimir y descomprimir
+//
+//   import zip
+//   zip.crear("copia.zip", ["notas.txt", "fotos"])   // archivos y carpetas; devuelve cuántos mete
+//   for n in zip.lista("copia.zip") { print(n) }
+//   print(zip.leer("copia.zip", "notas.txt"))        // un archivo de texto, sin extraerlo
+//   zip.extraer("copia.zip", "restaurado")           // SOBRESCRIBE los que ya existan
+//
+// Solo en spk (intérprete y JIT), no en las salidas TS, JS, HTML ni Kotlin.
+
+@native("zip.crear") fn crear(string destino, [string] rutas) -> int
+@native("zip.lista") fn lista(string archivo) -> [string]
+@native("zip.leer") fn leer(string archivo, string nombre) -> string
+@native("zip.extraer") fn extraer(string archivo, string carpeta) -> int

@@ -645,6 +645,16 @@ loop {
 
 ## 10. Referencia de módulos
 
+**Calendario.** `import calendario as cal` (fechas), `calendarios` (chino, hebreo, islámico, lunas, eclipses...), `cal_datos` (todo lo de un día en un diccionario), `cal_sol`, `cal_horas`, `cal_festivos` (Málaga, escritos a mano), `cal_curio` y `cal_agenda` (citas e `.ics`). Ejemplos en `example/calendario/`.
+
+**Rutas.** `import path`: `unir(a, b)`, `nombre(r)`, `carpeta(r)`, `extension(r)`, `sin_extension(r)`, `con_extension(r, "png")`, `absoluta(r)` y `partes(r)`. Admite `\` y `/` y devuelve `/`.
+
+**Azar.** `import azar`: `semilla(n)`, `entero(a, b)` (los dos incluidos), `decimal()`, `moneda()`, `barajar_int(xs)`, `barajar_texto(xs)`, `orden(n)`, `elegir_int(xs)` y `elegir_texto(xs)`. Con la misma semilla sale lo mismo. No vale para contraseñas.
+
+**Huellas y zip.** `import hash`: `sha256`, `md5`, `crc32` de un texto, y `sha256_archivo`… de un archivo. `import zip`: `crear(destino, rutas)`, `lista(z)`, `leer(z, nombre)` y `extraer(z, carpeta)`, que sobrescribe. Las dos funcionan solo en `spk`, no en las salidas TS, JS, HTML ni Kotlin.
+
+**Ajustes y colecciones.** `import config` lee y guarda `.ini` como `{"seccion.nombre": valor}`. `import coleccion as col` trae conjuntos (`conjunto`, `union`, `interseccion`, `diferencia`), `contar`, y `cola()`, `pila()`, `cola_num()`, `pila_num()` con `meter`, `sacar`, `vacia` y `largo`.
+
 Los tipos de la izquierda son los argumentos; `→` indica lo que devuelve.
 
 ### math

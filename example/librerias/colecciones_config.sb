@@ -1,0 +1,32 @@
+// Las librerías coleccion y config
+import coleccion as col
+import config
+
+let a = col.conjunto(["pan", "leche", "huevos"])
+let b = col.conjunto(["leche", "café"])
+print(keys(col.union(a, b)))
+print(keys(col.interseccion(a, b)), keys(col.diferencia(a, b)))
+print(col.contar(["a", "b", "a", "a"]))
+
+var c = col.cola()
+c.meter("uno")
+c.meter("dos")
+print(c.sacar(), c.largo(), c.primero())
+
+var p = col.pila_num()
+for i in 0..200 { p.meter(i) }
+var suma = 0
+while !p.vacia() { suma += p.sacar() }
+print(suma, p.largo())
+
+var q = col.cola_num()
+for i in 0..500 { q.meter(i) }
+var total = 0
+while !q.vacia() { total += q.sacar() }
+print(total)
+
+var ajustes = config.leer("; comentario\nnombre = Victor\n[ventana]\nancho=800\noscuro = sí\n")
+print(config.entero(ajustes, "ventana.ancho", 640), config.entero(ajustes, "ventana.alto", 480), config.si(ajustes, "ventana.oscuro", false))
+ajustes["ventana.alto"] = "600"
+ajustes["red.puerto"] = "8080"
+print(config.escribir(ajustes))

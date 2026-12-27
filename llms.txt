@@ -78,6 +78,13 @@ Se importan con `import nombre`, `import nombre as n` o `from math import sqrt p
 | `re` | `is_match find find_all replace split` (el patrón va primero) |
 | `csv`, `xml` | `parse encode read write` |
 | `stats`, `mat`, `calc`, `complex` | cálculo |
+| `calendario`, `calendarios`, `cal_datos`, `cal_sol`, `cal_horas`, `cal_festivos`, `cal_curio`, `cal_agenda` | fechas, otros calendarios, sol, zonas horarias, festivos de Málaga, citas `.ics` |
+| `path` | rutas: `unir nombre carpeta extension con_extension partes` |
+| `azar` | azar con semilla: `semilla entero decimal moneda barajar_int barajar_texto orden elegir_texto` |
+| `hash` | `sha256 md5 crc32` y `sha256_archivo`… (solo en spk) |
+| `zip` | `crear lista leer extraer` (solo en spk) |
+| `config` | `.ini`: `cargar guardar leer escribir entero decimal si` |
+| `coleccion` | `conjunto union interseccion diferencia contar`, `cola pila cola_num pila_num` (`meter sacar vacia largo`) |
 | `evt` | `after every run` |
 | `serial`, `wifi` | hardware |
 | `ui`, `game` | ventana, controles y juegos |

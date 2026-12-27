@@ -1,0 +1,182 @@
+// calendario.sb: fechas al estilo de java.time.LocalDate (calendario gregoriano)
+//   import calendario as cal
+//   let f = cal.de(2026, 12, 27)
+// Una Fecha no se modifica: cada operación devuelve otra.
+
+// `fail` hay que importarlo a mano dentro de un módulo
+from err import fail
+
+struct Fecha { int anio, int mes, int dia }
+
+// ---------- utilidades ----------
+fn suelo(int a, int b) -> int {
+    var q = int(floor(float(a) / float(b)))
+    return q
+}
+fn resto(int a, int b) -> int { return a - suelo(a, b) * b }
+
+fn bisiesto(int anio) -> bool {
+    return resto(anio, 4) == 0 && (resto(anio, 100) != 0 || resto(anio, 400) == 0)
+}
+
+fn dias_mes(int anio, int mes) -> int {
+    if mes == 2 { if bisiesto(anio) { return 29 } return 28 }
+    if mes == 4 || mes == 6 || mes == 9 || mes == 11 { return 30 }
+    return 31
+}
+
+// ---------- crear ----------
+fn de(int anio, int mes, int dia) -> Fecha {
+    if mes < 1 || mes > 12 { fail("mes fuera de rango: #{mes}") }
+    if dia < 1 || dia > dias_mes(anio, mes) { fail("día fuera de rango: #{anio}-#{mes}-#{dia}") }
+    return Fecha { anio: anio, mes: mes, dia: dia }
+}
+
+// días desde 1970-01-01 (toEpochDay)
+fn a_dias(Fecha f) -> int {
+    var y = f.anio
+    var mp = f.mes - 3
+    if f.mes <= 2 { y -= 1  mp = f.mes + 9 }
+    let era = suelo(y, 400)
+    let yoe = y - era * 400
+    let doy = suelo(153 * mp + 2, 5) + f.dia - 1
+    let doe = yoe * 365 + suelo(yoe, 4) - suelo(yoe, 100) + doy
+    return era * 146097 + doe - 719468
+}
+
+// al revés (ofEpochDay)
+fn de_dias(int n) -> Fecha {
+    let z = n + 719468
+    let era = suelo(z, 146097)
+    let doe = z - era * 146097
+    let yoe = suelo(doe - suelo(doe, 1460) + suelo(doe, 36524) - suelo(doe, 146096), 365)
+    let doy = doe - (365 * yoe + suelo(yoe, 4) - suelo(yoe, 100))
+    let mp = suelo(5 * doy + 2, 153)
+    let dia = doy - suelo(153 * mp + 2, 5) + 1
+    var mes = mp + 3
+    if mp >= 10 { mes = mp - 9 }
+    var anio = yoe + era * 400
+    if mes <= 2 { anio += 1 }
+    return Fecha { anio: anio, mes: mes, dia: dia }
+}
+
+// ---------- consultar ----------
+// 1 = lunes ... 7 = domingo
+fn dia_semana(Fecha f) -> int { return resto(a_dias(f) + 3, 7) + 1 }
+
+fn nombre_dia(Fecha f) -> string {
+    let n = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+    return n[dia_semana(f) - 1]
+}
+
+fn nombre_mes(int mes) -> string {
+    let n = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
+             "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+    return n[mes - 1]
+}
+
+fn dia_del_anio(Fecha f) -> int { return a_dias(f) - a_dias(de(f.anio, 1, 1)) + 1 }
+
+// semana ISO 8601 (1..53): manda el jueves de esa semana
+fn semana(Fecha f) -> int {
+    let jueves = de_dias(a_dias(f) - dia_semana(f) + 4)
+    return suelo(dia_del_anio(jueves) - 1, 7) + 1
+}
+
+// ---------- calcular ----------
+fn mas_dias(Fecha f, int n) -> Fecha { return de_dias(a_dias(f) + n) }
+
+// como plusMonths de Java: 31 de enero + 1 mes = último día de febrero
+fn mas_meses(Fecha f, int n) -> Fecha {
+    let total = f.anio * 12 + f.mes - 1 + n
+    let anio = suelo(total, 12)
+    let mes = resto(total, 12) + 1
+    return Fecha { anio: anio, mes: mes, dia: min(f.dia, dias_mes(anio, mes)) }
+}
+
+fn mas_anios(Fecha f, int n) -> Fecha { return mas_meses(f, n * 12) }
+
+// días de a hasta b (negativo si b es anterior)
+fn dias_entre(Fecha a, Fecha b) -> int { return a_dias(b) - a_dias(a) }
+
+// -1 si a es anterior, 0 si son iguales, 1 si es posterior
+fn comparar(Fecha a, Fecha b) -> int { return sign(a_dias(a) - a_dias(b)) }
+
+// años cumplidos desde el nacimiento hasta `en`
+fn edad(Fecha nacimiento, Fecha en) -> int {
+    var n = en.anio - nacimiento.anio
+    if en.mes < nacimiento.mes || (en.mes == nacimiento.mes && en.dia < nacimiento.dia) { n -= 1 }
+    return n
+}
+
+// ---------- texto ----------
+fn dos(int n) -> string { if n < 10 { return "0#{n}" } return str(n) }
+
+fn iso(Fecha f) -> string { return "#{f.anio}-#{dos(f.mes)}-#{dos(f.dia)}" }
+fn corta(Fecha f) -> string { return "#{dos(f.dia)}/#{dos(f.mes)}/#{f.anio}" }
+fn larga(Fecha f) -> string {
+    return "#{nombre_dia(f)}, #{f.dia} de #{nombre_mes(f.mes)} de #{f.anio}"
+}
+
+// lee "2026-12-27"
+fn leer(string s) -> Fecha {
+    let p = split(s, "-")
+    if len(p) != 3 { fail("fecha no válida: " + s) }
+    return de(int(p[0]), int(p[1]), int(p[2]))
+}
+
+// ---------- fiestas y otros calendarios ----------
+// Domingo de Pascua (gregoriano)
+fn pascua(int anio) -> Fecha {
+    let a = anio % 19
+    let b = anio / 100
+    let c = anio % 100
+    let h = (19 * a + b - b / 4 - (b - (b + 8) / 25 + 1) / 3 + 15) % 30
+    let l = (32 + 2 * (b % 4) + 2 * (c / 4) - h - c % 4) % 7
+    let m = (a + 11 * h + 22 * l) / 451
+    let v = h + l - 7 * m + 114
+    return de(anio, v / 31, v % 31 + 1)
+}
+
+fn dia_juliano(Fecha f) -> int { return a_dias(f) + 2440588 }
+
+// cuenta larga maya (correlación GMT 584283)
+fn maya(Fecha f) -> string {
+    var d = dia_juliano(f) - 584283
+    let baktun = suelo(d, 144000)
+    d -= baktun * 144000
+    return "#{baktun}.#{d / 7200}.#{d % 7200 / 360}.#{d % 360 / 20}.#{d % 20}"
+}
+
+// ---------- el salto de 1582 ----------
+// En España al jueves 4 de octubre de 1582 le siguió el viernes 15.
+// Las Fecha son siempre gregorianas; para fechas anteriores, esto da la que se usaba entonces (juliana).
+fn antes_de_1582(Fecha f) -> bool { return a_dias(f) < a_dias(de(1582, 10, 15)) }
+
+// fecha juliana de un día (solo como datos: año, mes, día)
+fn a_juliana(Fecha f) -> Fecha {
+    let c = dia_juliano(f) + 32082
+    let y = suelo(4 * c + 3, 1461)
+    let e = c - suelo(1461 * y, 4)
+    let mp = (5 * e + 2) / 153
+    var mes = mp + 3
+    if mp >= 10 { mes = mp - 9 }
+    var anio = y - 4800
+    if mes <= 2 { anio += 1 }
+    return Fecha { anio: anio, mes: mes, dia: e - (153 * mp + 2) / 5 + 1 }
+}
+
+// de una fecha escrita en un documento antiguo (juliana) a gregoriana
+fn de_juliana(int anio, int mes, int dia) -> Fecha {
+    var y = anio + 4800
+    var mp = mes - 3
+    if mes <= 2 { y -= 1  mp = mes + 9 }
+    let jd = dia + (153 * mp + 2) / 5 + 365 * y + suelo(y, 4) - 32083
+    return de_dias(jd - 2440588)
+}
+
+// "" si la fecha es posterior al cambio
+fn nota_historica(Fecha f) -> string {
+    if !antes_de_1582(f) { return "" }
+    return "anterior a la reforma gregoriana: entonces era el " + corta(a_juliana(f)) + " (juliano)"
+}

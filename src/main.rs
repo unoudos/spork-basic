@@ -14,6 +14,7 @@ mod native;
 mod rs;
 mod json;
 mod ext;
+mod extra;
 mod storage;
 mod sql;
 mod web_opts;

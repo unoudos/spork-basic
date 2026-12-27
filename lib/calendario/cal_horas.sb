@@ -1,0 +1,69 @@
+// cal_horas.sb: instantes y zonas horarias. Un instante son los minutos desde 1970-01-01 00:00 UTC.
+// Reglas de verano actuales (UE desde 1996, EE. UU. desde 2007).
+import calendario as cal
+from err import fail
+
+struct Local { int anio, int mes, int dia, int hora, int minuto }
+
+fn zonas() -> [string] {
+    return ["utc", "madrid", "canarias", "londres", "lisboa", "paris", "berlin", "atenas", "moscu", "dubai", "india",
+            "shanghai", "tokio", "nueva_york", "chicago", "los_angeles", "mexico", "bogota", "lima", "caracas", "buenos_aires"]
+}
+
+// minutos respecto a UTC en invierno
+fn base(string z) -> int {
+    let b = [0, 60, 0, 0, 0, 60, 60, 120, 180, 240, 330, 480, 540, -300, -360, -480, -360, -300, -300, -240, -180]
+    let n = zonas()
+    for i in 0..len(n) { if n[i] == z { return b[i] } }
+    fail("zona desconocida: " + z)
+    return 0
+}
+
+fn domingo(int anio, int mes, int cual) -> int {
+    // cual: 1, 2... desde el principio; 0 = el último del mes
+    if cual == 0 {
+        let fin = cal.de(anio, mes, cal.dias_mes(anio, mes))
+        return cal.a_dias(fin) - cal.dia_semana(fin) % 7
+    }
+    let uno = cal.de(anio, mes, 1)
+    return cal.a_dias(uno) + (7 - cal.dia_semana(uno)) % 7 + 7 * (cual - 1)
+}
+
+// desfase total en minutos en ese instante
+fn desfase(int inst, string z) -> int {
+    let b = base(z)
+    let anio = cal.de_dias(cal.suelo(inst, 1440)).anio
+    if z == "madrid" || z == "canarias" || z == "londres" || z == "lisboa" || z == "paris" || z == "berlin" || z == "atenas" {
+        if inst >= domingo(anio, 3, 0) * 1440 + 60 && inst < domingo(anio, 10, 0) * 1440 + 60 { return b + 60 }
+    }
+    if z == "nueva_york" || z == "chicago" || z == "los_angeles" {
+        if inst >= domingo(anio, 3, 2) * 1440 + 120 - b && inst < domingo(anio, 11, 1) * 1440 + 60 - b { return b + 60 }
+    }
+    return b
+}
+
+// de fecha y hora de una zona a instante
+fn instante(cal.Fecha f, int hora, int minuto, string z) -> int {
+    let local = cal.a_dias(f) * 1440 + hora * 60 + minuto
+    return local - desfase(local - desfase(local - base(z), z), z)
+}
+
+fn en_zona(int inst, string z) -> Local {
+    let m = inst + desfase(inst, z)
+    let f = cal.de_dias(cal.suelo(m, 1440))
+    let r = cal.resto(m, 1440)
+    return Local { anio: f.anio, mes: f.mes, dia: f.dia, hora: r / 60, minuto: r % 60 }
+}
+
+fn texto(int inst, string z) -> string {
+    let l = en_zona(inst, z)
+    return "#{cal.dos(l.dia)}/#{cal.dos(l.mes)}/#{l.anio} #{cal.dos(l.hora)}:#{cal.dos(l.minuto)}"
+}
+
+fn hhmm(int inst, string z) -> string {
+    let l = en_zona(inst, z)
+    return "#{cal.dos(l.hora)}:#{cal.dos(l.minuto)}"
+}
+
+fn mas_horas(int inst, int horas) -> int { return inst + horas * 60 }
+fn horas_entre(int a, int b) -> float { return float(b - a) / 60.0 }

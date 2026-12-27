@@ -1,0 +1,111 @@
+// Calendario de mes: flechas para cambiar y clic en un día para ver sus datos
+import ui
+import time
+import calendario as cal
+import calendarios as otros
+import cal_datos as datos
+import cal_festivos as fiestas
+import cal_agenda as agenda
+
+ui.window("Calendario", 420, 720)
+
+// las citas se añaden con calendario_consola.sb
+let citas = agenda.cargar("citas.txt")
+
+let anio_ant = ui.button(12, 12, 44, 36, "«")
+let mes_ant  = ui.button(62, 12, 44, 36, "‹")
+let mes_sig  = ui.button(314, 12, 44, 36, "›")
+let anio_sig = ui.button(364, 12, 44, 36, "»")
+let ir_hoy   = ui.button(170, 680, 80, 34, "Hoy")
+
+var [int] casillas = []
+for i in 0..42 {
+    push(casillas, ui.button(14 + (i % 7) * 57, 100 + (i / 7) * 42, 50, 36, ""))
+}
+
+let t = time.now()
+let hoy = cal.de(int(time.format(t, "%Y")), int(time.format(t, "%m")), int(time.format(t, "%d")))
+var elegido = hoy
+
+// primera casilla de la rejilla: el lunes de la semana del día 1
+fn primera(int anio, int mes) -> int {
+    let uno = cal.de(anio, mes, 1)
+    return cal.a_dias(uno) - (cal.dia_semana(uno) - 1)
+}
+
+var cambia = true
+while true {
+    if ui.clicked(anio_ant) { elegido = cal.mas_anios(elegido, -1)  cambia = true }
+    if ui.clicked(mes_ant)  { elegido = cal.mas_meses(elegido, -1)  cambia = true }
+    if ui.clicked(mes_sig)  { elegido = cal.mas_meses(elegido, 1)   cambia = true }
+    if ui.clicked(anio_sig) { elegido = cal.mas_anios(elegido, 1)   cambia = true }
+    if ui.clicked(ir_hoy)   { elegido = hoy  cambia = true }
+    for i in 0..42 {
+        if ui.clicked(casillas[i]) {
+            elegido = cal.de_dias(primera(elegido.anio, elegido.mes) + i)
+            cambia = true
+        }
+    }
+
+    if cambia {
+        cambia = false
+        let inicio = primera(elegido.anio, elegido.mes)
+        // días del año con luna llena, para marcarlos con ○
+        var [int] con_llena = []
+        for m in otros.llenas(elegido.anio) { push(con_llena, cal.suelo(m, 1440)) }
+        for i in 0..42 {
+            let f = cal.de_dias(inicio + i)
+            var b = casillas[i]
+            var texto = str(f.dia)
+            if f.mes != elegido.mes { texto = "·" + texto }
+            for dia in con_llena { if dia == inicio + i { texto += " ○" } }
+            ui.set_text(b, texto)
+            var fondo = "#eeeeee"
+            var letra = "#212121"
+            if fiestas.festivo(f) != "" || cal.dia_semana(f) == 7 { letra = "#c62828" }
+            if f.mes != elegido.mes { fondo = "#fafafa"  letra = "#9e9e9e" }
+            if cal.comparar(f, hoy) == 0 { fondo = "#ffe082" }
+            if cal.comparar(f, elegido) == 0 { fondo = "#0d47a1"  letra = "white" }
+            b.BackColor = fondo
+            b.ForeColor = letra
+        }
+
+        ui.clear("white")
+        ui.text_center(20, "#{cal.nombre_mes(elegido.mes)} #{elegido.anio}", 20, "#0d47a1")
+        let letras = ["L", "M", "X", "J", "V", "S", "D"]
+        for i in 0..7 { ui.text_size(33 + i * 57, 72, letras[i], 16, "#616161") }
+
+        let faltan = cal.dias_entre(hoy, elegido)
+        var cuando = "hoy"
+        if faltan > 0 { cuando = "dentro de #{faltan} días" }
+        if faltan < 0 { cuando = "hace #{-faltan} días" }
+        ui.text_center(362, cal.larga(elegido), 17, "#212121")
+        ui.text_center(390, "Día #{cal.dia_del_anio(elegido)} del año · semana #{cal.semana(elegido)} · #{cuando}", 14, "#424242")
+        ui.text_center(414, "Pascua #{elegido.anio}: #{cal.corta(cal.pascua(elegido.anio))}", 14, "#424242")
+        let y = elegido.anio
+        let m = elegido.mes
+        let d = elegido.dia
+        let avisos = otros.coincide(y, m, d)
+        if len(avisos) > 0 { ui.text_center(432, "¡" + join(avisos, " · ") + "!", 12, "#c62828") }
+        let info = datos.de_fecha(elegido, 36.72, -4.42, "madrid")
+        var extra = ""
+        if has(info, "festivo") { extra = info["festivo"] }
+        for c in agenda.del_dia(citas, elegido) { extra += "  " + c }
+        if extra != "" { ui.text_center(660, extra, 12, "#2e7d32") }
+        let lineas = [
+            "Sol: " + get(info, "sale_el_sol", "-") + " a " + get(info, "se_pone", "-"),
+            "Chino: " + otros.chino(y, m, d) + otros.aviso_chino(y),
+            "Maya: " + otros.maya(y, m, d),
+            "Hebreo: " + otros.hebreo(y, m, d),
+            "Islámico: " + otros.islamico(y, m, d) + " (calculado, ±2 días)",
+            "Persa: " + otros.persa(y, m, d),
+            "Copto: " + otros.copto(y, m, d),
+            "Etíope: " + otros.etiope(y, m, d),
+            "Juliano: " + otros.juliano(y, m, d),
+            "Francés: " + otros.frances(y, m, d),
+            "Luna: " + otros.luna(y, m, d)
+        ]
+        for i in 0..len(lineas) { ui.text_size(14, 448 + i * 18, lineas[i], 11, "#424242") }
+    }
+    ui.wait(30)
+}

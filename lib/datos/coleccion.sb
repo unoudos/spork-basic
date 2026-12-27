@@ -1,0 +1,152 @@
+// coleccion — conjuntos, contadores, colas y pilas
+//
+//   import coleccion as col
+//   let a = col.conjunto(["x", "y"])
+//   print(has(a, "x"), keys(col.union(a, col.conjunto(["z"]))))
+//   var c = col.cola()      // el primero que entra es el primero que sale
+//   c.meter("a")
+//   print(c.sacar(), c.vacia())
+//   var p = col.pila()      // el último que entra es el primero que sale
+//
+// cola() y pila() guardan textos; cola_num() y pila_num(), enteros.
+// Sacar de una vacía es un error: mira antes con vacia().
+from err import fail
+
+// ---------- conjuntos: {elemento: true} ----------
+fn conjunto([string] xs) -> {string: bool} {
+    var {string: bool} s = {}
+    for x in xs { s[x] = true }
+    return s
+}
+
+fn union({string: bool} a, {string: bool} b) -> {string: bool} {
+    var s = conjunto(keys(a))
+    for x in keys(b) { s[x] = true }
+    return s
+}
+
+fn interseccion({string: bool} a, {string: bool} b) -> {string: bool} {
+    var {string: bool} s = {}
+    for x in keys(a) { if has(b, x) { s[x] = true } }
+    return s
+}
+
+// lo que está en a y no en b
+fn diferencia({string: bool} a, {string: bool} b) -> {string: bool} {
+    var {string: bool} s = {}
+    for x in keys(a) { if !has(b, x) { s[x] = true } }
+    return s
+}
+
+// cuántas veces sale cada uno
+fn contar([string] xs) -> {string: int} {
+    var {string: int} n = {}
+    for x in xs { n[x] = get(n, x, 0) + 1 }
+    return n
+}
+
+// ---------- colas ----------
+struct Cola {
+    [string] datos
+    int inicio
+    func meter(ref self, string x) { push(@datos, x) }
+    func largo() -> int { return len(@datos) - @inicio }
+    func vacia() -> bool { return @largo() == 0 }
+    func primero() -> string {
+        if @vacia() { fail("la cola está vacía") }
+        return @datos[@inicio]
+    }
+    func sacar(ref self) -> string {
+        let x = @primero()
+        @inicio += 1
+        // de vez en cuando se tira lo ya sacado
+        if @inicio > 64 && @inicio * 2 > len(@datos) {
+            var [string] resto = []
+            for i in @inicio..len(@datos) { push(resto, @datos[i]) }
+            @datos = resto
+            @inicio = 0
+        }
+        return x
+    }
+}
+
+struct ColaNum {
+    [int] datos
+    int inicio
+    func meter(ref self, int x) { push(@datos, x) }
+    func largo() -> int { return len(@datos) - @inicio }
+    func vacia() -> bool { return @largo() == 0 }
+    func primero() -> int {
+        if @vacia() { fail("la cola está vacía") }
+        return @datos[@inicio]
+    }
+    func sacar(ref self) -> int {
+        let x = @primero()
+        @inicio += 1
+        if @inicio > 64 && @inicio * 2 > len(@datos) {
+            var [int] resto = []
+            for i in @inicio..len(@datos) { push(resto, @datos[i]) }
+            @datos = resto
+            @inicio = 0
+        }
+        return x
+    }
+}
+
+// ---------- pilas ----------
+struct Pila {
+    [string] datos
+    int n
+    func meter(ref self, string x) {
+        if @n < len(@datos) { @datos[@n] = x } else { push(@datos, x) }
+        @n += 1
+    }
+    func largo() -> int { return @n }
+    func vacia() -> bool { return @n == 0 }
+    func cima() -> string {
+        if @vacia() { fail("la pila está vacía") }
+        return @datos[@n - 1]
+    }
+    func sacar(ref self) -> string {
+        let x = @cima()
+        @n -= 1
+        return x
+    }
+}
+
+struct PilaNum {
+    [int] datos
+    int n
+    func meter(ref self, int x) {
+        if @n < len(@datos) { @datos[@n] = x } else { push(@datos, x) }
+        @n += 1
+    }
+    func largo() -> int { return @n }
+    func vacia() -> bool { return @n == 0 }
+    func cima() -> int {
+        if @vacia() { fail("la pila está vacía") }
+        return @datos[@n - 1]
+    }
+    func sacar(ref self) -> int {
+        let x = @cima()
+        @n -= 1
+        return x
+    }
+}
+
+fn cola() -> Cola {
+    var [string] d = []
+    return Cola { datos: d, inicio: 0 }
+}
+fn cola_num() -> ColaNum {
+    var [int] d = []
+    return ColaNum { datos: d, inicio: 0 }
+}
+fn pila() -> Pila {
+    var [string] d = []
+    return Pila { datos: d, n: 0 }
+}
+fn pila_num() -> PilaNum {
+    var [int] d = []
+    return PilaNum { datos: d, n: 0 }
+}

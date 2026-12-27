@@ -1,0 +1,55 @@
+// cal_datos.sb: todo lo que se sabe de un día, con un solo import
+//   import cal_datos as datos
+//   let d = datos.de_fecha(f, 36.72, -4.42, "madrid")     -> {nombre: valor}
+import calendario as cal
+import calendarios as otros
+import cal_sol as sol
+import cal_horas as horas
+import cal_festivos as fiestas
+import cal_curio as curio
+
+fn hora_de(cal.Fecha f, float minutos, string zona) -> string {
+    return horas.hhmm(cal.a_dias(f) * 1440 + int(round(minutos)), zona)
+}
+
+// las claves sin nada que contar no aparecen
+fn de_fecha(cal.Fecha f, float lat, float lon, string zona) -> {string: string} {
+    let a = f.anio
+    let m = f.mes
+    let d = f.dia
+    var {string: string} r = {}
+    r["fecha"] = cal.larga(f)
+    r["dia_del_año"] = str(cal.dia_del_anio(f))
+    r["semana"] = str(cal.semana(f))
+    let s = sol.salida_puesta(f, lat, lon)
+    if len(s) == 3 {
+        r["sale_el_sol"] = hora_de(f, s[0], zona)
+        r["mediodia_solar"] = hora_de(f, s[1], zona)
+        r["se_pone"] = hora_de(f, s[2], zona)
+        let dur = int(round(s[2] - s[0]))
+        r["horas_de_sol"] = "#{dur / 60} h #{dur % 60} min"
+        let c = sol.crepusculo(f, lat, lon)
+        if len(c) == 3 { r["luz_civil"] = hora_de(f, c[0], zona) + " a " + hora_de(f, c[2], zona) }
+    } else { r["sol"] = "hoy no sale o no se pone" }
+    r["luna"] = otros.luna(a, m, d)
+    let av = otros.coincide(a, m, d)
+    if len(av) > 0 { r["coincide"] = join(av, ", ") }
+    if fiestas.festivo(f) != "" { r["festivo"] = fiestas.festivo(f) }
+    if fiestas.hay_datos(a) {
+        if fiestas.laborable(f) { r["laborable"] = "sí" } else { r["laborable"] = "no" }
+    } else { r["laborable"] = "sin datos de festivos para #{a}" }
+    if curio.santo(f) != "" { r["santo"] = curio.santo(f) }
+    if curio.lluvia(f) != "" { r["lluvia_de_estrellas"] = curio.lluvia(f) }
+    if curio.cambio_hora(f) != "" { r["cambio_de_hora"] = curio.cambio_hora(f) }
+    if cal.nota_historica(f) != "" { r["historia"] = cal.nota_historica(f) }
+    r["chino"] = otros.chino(a, m, d) + otros.aviso_chino(a)
+    r["maya"] = otros.maya(a, m, d)
+    r["hebreo"] = otros.hebreo(a, m, d)
+    r["islamico"] = otros.islamico(a, m, d)
+    r["persa"] = otros.persa(a, m, d)
+    r["copto"] = otros.copto(a, m, d)
+    r["etiope"] = otros.etiope(a, m, d)
+    r["juliano"] = otros.juliano(a, m, d)
+    r["frances"] = otros.frances(a, m, d)
+    return r
+}

@@ -1,0 +1,17 @@
+["pan", "leche", "huevos", "café"]
+["leche"] ["pan", "huevos"]
+{"a": 3, "b": 1}
+uno 1 dos
+19900 0
+124750
+800 480 true
+nombre = Victor
+
+[ventana]
+ancho = 800
+oscuro = sí
+alto = 600
+
+[red]
+puerto = 8080
+

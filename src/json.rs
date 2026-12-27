@@ -1,7 +1,7 @@
 //! JSON: árbol inmutable (`JV`) que comparten los valores del intérprete, con lector y escritor propios
 //! (sin dependencias; conserva el orden de las claves y distingue int de float).
 //!
-//! Las funciones `json.*` de `lib/json.sb` llegan aquí desde `native::call`.
+//! Las funciones `json.*` de `lib/web/json.sb` llegan aquí desde `native::call`.
 
 use crate::interp::Value;
 use std::rc::Rc;

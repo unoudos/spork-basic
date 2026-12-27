@@ -1,4 +1,4 @@
-//! XML -> árbol `json` (ver `lib/xml.sb`): cada elemento es
+//! XML -> árbol `json` (ver `lib/web/xml.sb`): cada elemento es
 //!   {"name": "etiqueta", "attrs": {"k": "v"}, "text": "texto directo", "children": [elementos...]}
 //! Parser propio, sin dependencias: prólogo, comentarios, CDATA, entidades, DOCTYPE (se ignora).
 
