@@ -351,6 +351,84 @@ fn traspuesta(Matriz m) -> Matriz {
     return Matriz { filas: m.cols, cols: m.filas, d: d }
 }
 
+// ---------- por filas y por columnas ----------
+// Devuelven un valor por fila (_filas) o por columna (_cols).
+
+@fast
+fn k_sumas_filas([float] d, ref [float] r, int filas, int cols) {
+    for i in 0..filas {
+        let f = i * cols
+        var s = 0.0
+        for j in 0..cols { s += d[f + j] }
+        r[i] = s
+    }
+}
+// se recorre por filas, aunque se sume por columnas: es la memoria seguida
+@fast
+fn k_sumas_cols([float] d, ref [float] r, int filas, int cols) {
+    for i in 0..filas {
+        let f = i * cols
+        for j in 0..cols { r[j] += d[f + j] }
+    }
+}
+fn sumas_filas(Matriz m) -> [float] {
+    var r = ceros(m.filas)
+    k_sumas_filas(m.d, r, m.filas, m.cols)
+    return r
+}
+fn sumas_cols(Matriz m) -> [float] {
+    var r = ceros(m.cols)
+    k_sumas_cols(m.d, r, m.filas, m.cols)
+    return r
+}
+fn medias_filas(Matriz m) -> [float] {
+    no_vacia(m.cols)
+    var r = sumas_filas(m)
+    for i in 0..len(r) { r[i] = r[i] / float(m.cols) }
+    return r
+}
+fn medias_cols(Matriz m) -> [float] {
+    no_vacia(m.filas)
+    var r = sumas_cols(m)
+    for j in 0..len(r) { r[j] = r[j] / float(m.filas) }
+    return r
+}
+
+// signo 1.0 da el máximo y -1.0 el mínimo
+@fast
+fn k_extremo_filas([float] d, ref [float] r, int filas, int cols, float signo) {
+    for i in 0..filas {
+        let f = i * cols
+        var v = d[f]
+        for j in 1..cols { if d[f + j] * signo > v * signo { v = d[f + j] } }
+        r[i] = v
+    }
+}
+@fast
+fn k_extremo_cols([float] d, ref [float] r, int filas, int cols, float signo) {
+    for j in 0..cols { r[j] = d[j] }
+    for i in 1..filas {
+        let f = i * cols
+        for j in 0..cols { if d[f + j] * signo > r[j] * signo { r[j] = d[f + j] } }
+    }
+}
+fn extremo_filas(Matriz m, float signo) -> [float] {
+    no_vacia(m.cols)
+    var r = ceros(m.filas)
+    k_extremo_filas(m.d, r, m.filas, m.cols, signo)
+    return r
+}
+fn extremo_cols(Matriz m, float signo) -> [float] {
+    no_vacia(m.filas)
+    var r = ceros(m.cols)
+    k_extremo_cols(m.d, r, m.filas, m.cols, signo)
+    return r
+}
+fn maximos_filas(Matriz m) -> [float] { return extremo_filas(m, 1.0) }
+fn minimos_filas(Matriz m) -> [float] { return extremo_filas(m, -1.0) }
+fn maximos_cols(Matriz m) -> [float] { return extremo_cols(m, 1.0) }
+fn minimos_cols(Matriz m) -> [float] { return extremo_cols(m, -1.0) }
+
 // orden i-k-j: recorre la memoria seguida, mucho más rápido que el i-j-k de libro
 // en spk se cambia por un núcleo nativo con SIMD y varios núcleos; el cuerpo vale para HTML, Kotlin...
 @acelera("matmul") @fast

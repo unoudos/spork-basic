@@ -260,12 +260,13 @@ print(suma(2, 3), fib(50))
 
 ### Decoradores
 
-Una línea con `@` justo encima de un `fn` cambia cómo se ejecuta esa función. Solo hay tres:
+Una línea con `@` justo encima de un `fn` cambia cómo se ejecuta esa función. Hay cuatro:
 
 | Decorador | Qué hace | Cuándo |
 |---|---|---|
 | `@memo` | Guarda el resultado de cada llamada y, si se repite con los mismos argumentos, lo devuelve sin recalcular. | Funciones puras y recursivas (`fib`). |
 | `@fast` | El JIT omite las comprobaciones de índice y de desbordamiento de `int` dentro de esa función. Entre un 35 y un 45 % más rápido. Ver «`@fast`» más abajo. | Bucles numéricos ya probados (FIR, FFT, demodulación). |
+| `@acelera("núcleo")` | El JIT cambia el cuerpo de la función por código nativo (SIMD). Ver «`@acelera`» más abajo. | Lo usan `numspk` y `mat`. |
 | `@native("nombre")` | Enlaza la función con una función nativa del intérprete. | Solo en las librerías (`fs`, `net`...). |
 
 ```sb
@@ -318,6 +319,28 @@ fn fir([float] taps, [float] x, ref [float] out) -> int { ... }
 Medido (2000 FFT de 4096 puntos): 180 ms → 91 ms; Node 146 ms. Un FIR de 64 taps a 2,4 MSPS: 253 ms → 145 ms; Node 300 ms.
 
 **Úsalo solo en funciones ya probadas:** un índice fuera de rango dentro de una función `@fast` no da error, lee o escribe memoria ajena (puede cerrar el programa o corromper datos), y un `int` que desborde se envuelve en silencio. El intérprete ignora `@fast` y sigue comprobando todo, así que prueba primero con `spk interp programa.sb`. Va de una función a la vez; las funciones que llama no se ven afectadas.
+
+### `@acelera` (núcleos nativos)
+
+Sustituye el cuerpo de una función por un núcleo escrito en Rust. Solo hay cuatro y la función tiene que declarar exactamente estos parámetros:
+
+| Núcleo | Parámetros | Qué hace |
+|---|---|---|
+| `"raiz"` | `([float] a, ref [float] r)` | `r[i] = sqrt(a[i])` |
+| `"punto"` | `([float] a, [float] b) -> float` | producto escalar |
+| `"matmul"` | `([float] a, [float] b, ref [float] c, int n, int m, int p)` | `c += a (n×m) · b (m×p)`, por filas; usa varios núcleos |
+| `"matmul_mat"` | los mismos | igual, con las matrices de `mat` (filas y columnas en las dos primeras casillas) |
+
+```sb
+@acelera("punto") @fast
+fn producto([float] a, [float] b) -> float {
+    var s = 0.0
+    for i in 0..len(a) { s += a[i] * b[i] }
+    return s
+}
+```
+
+El cuerpo en spk no sobra: es lo que se ejecuta en el intérprete y en las salidas TS, JS, HTML, Kotlin y Rust, así que tiene que hacer lo mismo que el núcleo. Con el JIT, los últimos decimales pueden variar respecto al bucle.
 
 ### Funciones como valores
 
@@ -809,7 +832,32 @@ evt.run()
 - **calc**: `linspace cumsum trapz simpson derivative interp`, `poly_eval poly_deriv poly_integ newton_poly bisect_poly`, y con funciones `sample integrate slope root_bisect root_newton minimize`
 - **complex**: `make(re, im)`, `from_polar`, `add sub mul div scale conj`, `magnitude arg exp root powi show`
 - **sdr** (radio por software y señal): `fir_decim cfir_decim cic_decim mix fm_demod am_demod fft power_db`, `lowpass_taps ssb_taps`, `u8_to_iq zeros`; ver abajo
-- **numspk** (listas y matrices al estilo NumPy, `import numspk as np`): `ceros unos lleno rango linspace`, `suma resta por entre mas escala raiz cuadrado absoluto seno coseno exponencial` (y sus `_en`), `total punto media desviacion maximo minimo posmax posmin acumulada`, `mayores menores cuenta filtra donde ordena`; matrices: `matriz ceros_m identidad elem traspuesta matmul`
+- **numspk** (listas y matrices al estilo NumPy): ver abajo
+
+### numspk (listas y matrices al estilo NumPy)
+
+`import numspk as np`. Trabaja con listas `[float]` y con `Matriz { filas, cols, d }` (datos por filas).
+
+| Para | Funciones |
+|---|---|
+| Crear | `ceros(n) unos(n) lleno(n, v) rango(n) linspace(a, b, n)` |
+| Elemento a elemento | `suma resta por entre (a, b)`, `mas escala (a, x)`, `raiz cuadrado absoluto seno coseno exponencial (a)` |
+| Sin crear listas nuevas | las mismas acabadas en `_en`, con la lista de destino al final: `np.suma_en(a, b, r)` |
+| Resumen | `total punto media desviacion maximo minimo posmax posmin acumulada` |
+| Filtrar | `mayores menores (a, x)`, `cuenta(m)`, `filtra(a, m)`, `donde(m, a, b)`, `ordena(a)` |
+| Matrices | `matriz(filas, cols, datos) ceros_m identidad elem(m, i, j) traspuesta matmul` |
+| Por filas | `sumas_filas medias_filas maximos_filas minimos_filas (m)` |
+| Por columnas | `sumas_cols medias_cols maximos_cols minimos_cols (m)` |
+
+```sb
+import numspk as np
+
+let m = np.matriz(2, 3, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+print(np.sumas_filas(m))      // [6.0, 15.0]
+print(np.medias_cols(m))      // [2.5, 3.5, 4.5]
+```
+
+Pruebas y comparación con NumPy en `example/numspk/` (`spk bench.sb` y `python bench.py`).
 
 ### sdr (señal digital y radio por software)
 

@@ -49,6 +49,16 @@ mira("traspuesta", txt(np.traspuesta(x).d), "[1.0, 4.0, 2.0, 5.0, 3.0, 6.0]")
 mira("identidad", txt(np.matmul(np.identidad(2), x).d), txt(x.d))
 mira("elem", str(np.elem(x, 1, 2)), "6.0")
 
+mira("sumas_filas", txt(np.sumas_filas(x)), "[6.0, 15.0]")
+mira("sumas_cols", txt(np.sumas_cols(x)), "[5.0, 7.0, 9.0]")
+mira("medias_filas", txt(np.medias_filas(x)), "[2.0, 5.0]")
+mira("medias_cols", txt(np.medias_cols(x)), "[2.5, 3.5, 4.5]")
+let z = np.matriz(2, 3, [-1.0, 9.0, 3.0, 4.0, -5.0, 6.0])
+mira("maximos_filas", txt(np.maximos_filas(z)), "[9.0, 6.0]")
+mira("minimos_filas", txt(np.minimos_filas(z)), "[-1.0, -5.0]")
+mira("maximos_cols", txt(np.maximos_cols(z)), "[4.0, 9.0, 6.0]")
+mira("minimos_cols", txt(np.minimos_cols(z)), "[-1.0, -5.0, 3.0]")
+
 var avisa = false
 try { np.suma(a, [1.0]) } catch e { avisa = true }
 mira("tamaños distintos", str(avisa), "true")
