@@ -96,7 +96,7 @@ print(json.to_str(j["nombre"]))
 | Archivos y datos | `fs`, `json`, `csv`, `xml`, `sql` (SQLite), `local_storage` |
 | Red y hardware | `net` (HTTP, sockets, WebSocket), `serial`, `wifi` |
 | Sistema y texto | `os`, `time`, `text`, `re` |
-| Cálculo | `math`, `stats`, `mat`, `calc`, `complex`, `sdr` |
+| Cálculo | `math`, `stats`, `mat`, `calc`, `complex`, `sdr`, `numspk` |
 
 Un archivo propio se importa entre comillas: `import "geometria"`.
 

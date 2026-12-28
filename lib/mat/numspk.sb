@@ -1,0 +1,383 @@
+// numspk: cálculo con listas de decimales y matrices, estilo NumPy, escrito en spk. Licencia MIT (ver LICENSE).
+//
+//   import "numspk" as np
+//   var a = np.rango(1000000)
+//   var b = np.raiz(a)
+//   print(np.total(b), np.punto(a, b))
+//
+// Cada operación tiene dos formas:
+//   var r = np.suma(a, b)       crea una lista nueva
+//   np.suma_en(a, b, r)         escribe en r, que ya existe: más rápido dentro de un bucle
+//
+// Las funciones con @acelera necesitan un spk que lo admita.
+//
+// Los núcleos @fast no comprueban índices; por eso siempre se llega a ellos a través de una función
+// que antes comprueba los tamaños.
+
+struct Matriz {
+    int filas
+    int cols
+    [float] d       // por filas: el elemento (i, j) es d[i * cols + j]
+}
+
+@native("err.fail") fn falla(string mensaje)
+
+fn iguales(int a, int b) {
+    if a != b { falla("numspk: tamaños distintos: #{a} y #{b}") }
+}
+fn no_vacia(int n) {
+    if n == 0 { falla("numspk: la lista está vacía") }
+}
+
+// ---------- crear ----------
+
+fn lleno(int n, float v) -> [float] {
+    var [float] r = []
+    for i in 0..n { push(r, v) }
+    return r
+}
+fn ceros(int n) -> [float] { return lleno(n, 0.0) }
+fn unos(int n) -> [float] { return lleno(n, 1.0) }
+
+// 0, 1, 2 ... n-1
+fn rango(int n) -> [float] {
+    var [float] r = []
+    for i in 0..n { push(r, float(i)) }
+    return r
+}
+
+// n valores repartidos entre a y b, los dos incluidos
+fn linspace(float a, float b, int n) -> [float] {
+    var r = ceros(n)
+    for i in 0..n {
+        if n > 1 { r[i] = a + (b - a) * float(i) / float(n - 1) } else { r[i] = a }
+    }
+    return r
+}
+
+// ---------- elemento a elemento ----------
+
+// a + b
+@fast
+fn k_suma([float] a, [float] b, ref [float] r) { for i in 0..len(a) { r[i] = a[i] + b[i] } }
+fn suma_en([float] a, [float] b, ref [float] r) {
+    iguales(len(a), len(b))
+    iguales(len(a), len(r))
+    k_suma(a, b, r)
+}
+fn suma([float] a, [float] b) -> [float] {
+    iguales(len(a), len(b))
+    var r = a
+    k_suma(a, b, r)
+    return r
+}
+
+// a - b
+@fast
+fn k_resta([float] a, [float] b, ref [float] r) { for i in 0..len(a) { r[i] = a[i] - b[i] } }
+fn resta_en([float] a, [float] b, ref [float] r) {
+    iguales(len(a), len(b))
+    iguales(len(a), len(r))
+    k_resta(a, b, r)
+}
+fn resta([float] a, [float] b) -> [float] {
+    iguales(len(a), len(b))
+    var r = a
+    k_resta(a, b, r)
+    return r
+}
+
+// a * b
+@fast
+fn k_por([float] a, [float] b, ref [float] r) { for i in 0..len(a) { r[i] = a[i] * b[i] } }
+fn por_en([float] a, [float] b, ref [float] r) {
+    iguales(len(a), len(b))
+    iguales(len(a), len(r))
+    k_por(a, b, r)
+}
+fn por([float] a, [float] b) -> [float] {
+    iguales(len(a), len(b))
+    var r = a
+    k_por(a, b, r)
+    return r
+}
+
+// a / b
+@fast
+fn k_entre([float] a, [float] b, ref [float] r) { for i in 0..len(a) { r[i] = a[i] / b[i] } }
+fn entre_en([float] a, [float] b, ref [float] r) {
+    iguales(len(a), len(b))
+    iguales(len(a), len(r))
+    k_entre(a, b, r)
+}
+fn entre([float] a, [float] b) -> [float] {
+    iguales(len(a), len(b))
+    var r = a
+    k_entre(a, b, r)
+    return r
+}
+
+// a + número
+@fast
+fn k_mas([float] a, float x, ref [float] r) { for i in 0..len(a) { r[i] = a[i] + x } }
+fn mas_en([float] a, float x, ref [float] r) {
+    iguales(len(a), len(r))
+    k_mas(a, x, r)
+}
+fn mas([float] a, float x) -> [float] {
+    var r = a
+    k_mas(a, x, r)
+    return r
+}
+
+// a * número
+@fast
+fn k_escala([float] a, float x, ref [float] r) { for i in 0..len(a) { r[i] = a[i] * x } }
+fn escala_en([float] a, float x, ref [float] r) {
+    iguales(len(a), len(r))
+    k_escala(a, x, r)
+}
+fn escala([float] a, float x) -> [float] {
+    var r = a
+    k_escala(a, x, r)
+    return r
+}
+
+// raíz cuadrada
+@acelera("raiz") @fast
+fn k_raiz([float] a, ref [float] r) { for i in 0..len(a) { r[i] = sqrt(a[i]) } }
+fn raiz_en([float] a, ref [float] r) {
+    iguales(len(a), len(r))
+    k_raiz(a, r)
+}
+fn raiz([float] a) -> [float] {
+    var r = a
+    k_raiz(a, r)
+    return r
+}
+
+// a al cuadrado
+@fast
+fn k_cuadrado([float] a, ref [float] r) { for i in 0..len(a) { r[i] = a[i] * a[i] } }
+fn cuadrado_en([float] a, ref [float] r) {
+    iguales(len(a), len(r))
+    k_cuadrado(a, r)
+}
+fn cuadrado([float] a) -> [float] {
+    var r = a
+    k_cuadrado(a, r)
+    return r
+}
+
+// valor absoluto
+@fast
+fn k_absoluto([float] a, ref [float] r) { for i in 0..len(a) { r[i] = abs(a[i]) } }
+fn absoluto_en([float] a, ref [float] r) {
+    iguales(len(a), len(r))
+    k_absoluto(a, r)
+}
+fn absoluto([float] a) -> [float] {
+    var r = a
+    k_absoluto(a, r)
+    return r
+}
+
+// seno
+@fast
+fn k_seno([float] a, ref [float] r) { for i in 0..len(a) { r[i] = sin(a[i]) } }
+fn seno_en([float] a, ref [float] r) {
+    iguales(len(a), len(r))
+    k_seno(a, r)
+}
+fn seno([float] a) -> [float] {
+    var r = a
+    k_seno(a, r)
+    return r
+}
+
+// coseno
+@fast
+fn k_coseno([float] a, ref [float] r) { for i in 0..len(a) { r[i] = cos(a[i]) } }
+fn coseno_en([float] a, ref [float] r) {
+    iguales(len(a), len(r))
+    k_coseno(a, r)
+}
+fn coseno([float] a) -> [float] {
+    var r = a
+    k_coseno(a, r)
+    return r
+}
+
+// e elevado a
+@fast
+fn k_exponencial([float] a, ref [float] r) { for i in 0..len(a) { r[i] = exp(a[i]) } }
+fn exponencial_en([float] a, ref [float] r) {
+    iguales(len(a), len(r))
+    k_exponencial(a, r)
+}
+fn exponencial([float] a) -> [float] {
+    var r = a
+    k_exponencial(a, r)
+    return r
+}
+
+// ---------- resumir ----------
+
+// Suman de cuatro en cuatro en cuentas separadas: el procesador las hace a la vez, sin SIMD.
+@fast
+fn total([float] a) -> float {
+    var s0 = 0.0  var s1 = 0.0  var s2 = 0.0  var s3 = 0.0
+    let n = len(a)
+    var i = 0
+    while i + 4 <= n {
+        s0 += a[i]  s1 += a[i+1]  s2 += a[i+2]  s3 += a[i+3]
+        i += 4
+    }
+    while i < n { s0 += a[i]  i++ }
+    return (s0 + s1) + (s2 + s3)
+}
+
+@fast
+fn k_punto([float] a, [float] b) -> float {
+    var s0 = 0.0  var s1 = 0.0  var s2 = 0.0  var s3 = 0.0
+    let n = len(a)
+    var i = 0
+    while i + 4 <= n {
+        s0 += a[i] * b[i]  s1 += a[i+1] * b[i+1]  s2 += a[i+2] * b[i+2]  s3 += a[i+3] * b[i+3]
+        i += 4
+    }
+    while i < n { s0 += a[i] * b[i]  i++ }
+    return (s0 + s1) + (s2 + s3)
+}
+// producto escalar
+fn punto([float] a, [float] b) -> float {
+    iguales(len(a), len(b))
+    return k_punto(a, b)
+}
+
+fn media([float] a) -> float {
+    no_vacia(len(a))
+    return total(a) / float(len(a))
+}
+
+// desviación típica (de toda la población, como np.std)
+fn desviacion([float] a) -> float {
+    let m = media(a)
+    var d = mas(a, 0.0 - m)
+    return sqrt(k_punto(d, d) / float(len(a)))
+}
+
+fn posmax([float] a) -> int {
+    no_vacia(len(a))
+    var p = 0
+    for i in 1..len(a) { if a[i] > a[p] { p = i } }
+    return p
+}
+fn posmin([float] a) -> int {
+    no_vacia(len(a))
+    var p = 0
+    for i in 1..len(a) { if a[i] < a[p] { p = i } }
+    return p
+}
+fn maximo([float] a) -> float { return a[posmax(a)] }
+fn minimo([float] a) -> float { return a[posmin(a)] }
+
+// suma acumulada: [1, 2, 3] -> [1, 3, 6]
+fn acumulada([float] a) -> [float] {
+    var r = a
+    var s = 0.0
+    for i in 0..len(a) {
+        s += a[i]
+        r[i] = s
+    }
+    return r
+}
+
+// ---------- filtrar ----------
+// una máscara es una lista de 0 y 1
+
+fn mayores([float] a, float x) -> [int] {
+    var [int] m = []
+    for i in 0..len(a) { if a[i] > x { push(m, 1) } else { push(m, 0) } }
+    return m
+}
+fn menores([float] a, float x) -> [int] {
+    var [int] m = []
+    for i in 0..len(a) { if a[i] < x { push(m, 1) } else { push(m, 0) } }
+    return m
+}
+fn cuenta([int] m) -> int {
+    var n = 0
+    for v in m { n += v }
+    return n
+}
+// los elementos de a que marca la máscara
+fn filtra([float] a, [int] m) -> [float] {
+    iguales(len(a), len(m))
+    var [float] r = []
+    for i in 0..len(a) { if m[i] != 0 { push(r, a[i]) } }
+    return r
+}
+// como np.where: a donde hay 1, b donde hay 0
+fn donde([int] m, [float] a, [float] b) -> [float] {
+    iguales(len(m), len(a))
+    iguales(len(a), len(b))
+    var r = a
+    for i in 0..len(a) { if m[i] == 0 { r[i] = b[i] } }
+    return r
+}
+
+fn ordena([float] a) -> [float] { return sort(a) }
+
+// ---------- matrices ----------
+
+fn matriz(int filas, int cols, [float] datos) -> Matriz {
+    iguales(filas * cols, len(datos))
+    return Matriz { filas: filas, cols: cols, d: datos }
+}
+fn ceros_m(int filas, int cols) -> Matriz { return Matriz { filas: filas, cols: cols, d: ceros(filas * cols) } }
+fn identidad(int n) -> Matriz {
+    var m = ceros_m(n, n)
+    for i in 0..n { m.d[i * n + i] = 1.0 }
+    return m
+}
+fn elem(Matriz m, int i, int j) -> float {
+    if i < 0 || i >= m.filas || j < 0 || j >= m.cols { falla("numspk: fuera de la matriz: (#{i}, #{j})") }
+    return m.d[i * m.cols + j]
+}
+fn traspuesta(Matriz m) -> Matriz {
+    var d = m.d
+    for i in 0..m.filas { for j in 0..m.cols { d[j * m.filas + i] = m.d[i * m.cols + j] } }
+    return Matriz { filas: m.cols, cols: m.filas, d: d }
+}
+
+// orden i-k-j: recorre la memoria seguida, mucho más rápido que el i-j-k de libro
+// en spk se cambia por un núcleo nativo con SIMD y varios núcleos; el cuerpo vale para HTML, Kotlin...
+@acelera("matmul") @fast
+fn k_matmul([float] a, [float] b, ref [float] c, int n, int m, int p) {
+    for i in 0..n {
+        for k in 0..m {
+            let v = a[i * m + k]
+            let fb = k * p
+            let fc = i * p
+            var j = 0
+            while j + 4 <= p {
+                c[fc + j] += v * b[fb + j]
+                c[fc + j + 1] += v * b[fb + j + 1]
+                c[fc + j + 2] += v * b[fb + j + 2]
+                c[fc + j + 3] += v * b[fb + j + 3]
+                j += 4
+            }
+            while j < p {
+                c[fc + j] += v * b[fb + j]
+                j++
+            }
+        }
+    }
+}
+fn matmul(Matriz a, Matriz b) -> Matriz {
+    iguales(a.cols, b.filas)
+    var c = ceros(a.filas * b.cols)
+    k_matmul(a.d, b.d, c, a.filas, a.cols, b.cols)
+    return Matriz { filas: a.filas, cols: b.cols, d: c }
+}

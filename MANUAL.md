@@ -809,6 +809,7 @@ evt.run()
 - **calc**: `linspace cumsum trapz simpson derivative interp`, `poly_eval poly_deriv poly_integ newton_poly bisect_poly`, y con funciones `sample integrate slope root_bisect root_newton minimize`
 - **complex**: `make(re, im)`, `from_polar`, `add sub mul div scale conj`, `magnitude arg exp root powi show`
 - **sdr** (radio por software y señal): `fir_decim cfir_decim cic_decim mix fm_demod am_demod fft power_db`, `lowpass_taps ssb_taps`, `u8_to_iq zeros`; ver abajo
+- **numspk** (listas y matrices al estilo NumPy, `import numspk as np`): `ceros unos lleno rango linspace`, `suma resta por entre mas escala raiz cuadrado absoluto seno coseno exponencial` (y sus `_en`), `total punto media desviacion maximo minimo posmax posmin acumulada`, `mayores menores cuenta filtra donde ordena`; matrices: `matriz ceros_m identidad elem traspuesta matmul`
 
 ### sdr (señal digital y radio por software)
 

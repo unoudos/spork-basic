@@ -1,0 +1,65 @@
+// ¿Gana algo numspk?  spk bench.sb   (y python bench.py para comparar con NumPy)
+import numspk as np
+import time
+
+// lo mismo escrito como saldría normalmente
+fn suma_bucle([float] a, [float] b, ref [float] r) { for i in 0..len(a) { r[i] = a[i] + b[i] } }
+fn total_bucle([float] a) -> float { var s = 0.0  for i in 0..len(a) { s += a[i] }  return s }
+fn punto_bucle([float] a, [float] b) -> float { var s = 0.0  for i in 0..len(a) { s += a[i] * b[i] }  return s }
+fn raiz_bucle([float] a, ref [float] r) { for i in 0..len(a) { r[i] = sqrt(a[i]) } }
+fn matmul_libro(np.Matriz a, np.Matriz b) -> float {
+    var n = a.filas
+    var c = np.ceros(n * n)
+    for i in 0..n { for j in 0..n {
+        var s = 0.0
+        for k in 0..n { s += a.d[i * n + k] * b.d[k * n + j] }
+        c[i * n + j] = s
+    } }
+    return np.total(c)
+}
+
+var [float] a = []
+for i in 0..1000000 { push(a, float(i % 1000)) }
+var b = a
+var r = a
+var control = 0.0
+
+var t = time.millis()
+for k in 0..100 { suma_bucle(a, b, r) }
+let s1 = time.millis() - t
+t = time.millis()
+for k in 0..100 { np.suma_en(a, b, r) }
+print("a + b      bucle", s1, "ms   numspk", time.millis() - t, "ms")
+
+t = time.millis()
+for k in 0..100 { control += total_bucle(a) }
+let s2 = time.millis() - t
+t = time.millis()
+for k in 0..100 { control += np.total(a) }
+print("total      bucle", s2, "ms   numspk", time.millis() - t, "ms")
+
+t = time.millis()
+for k in 0..100 { control += punto_bucle(a, b) }
+let s3 = time.millis() - t
+t = time.millis()
+for k in 0..100 { control += np.punto(a, b) }
+print("producto   bucle", s3, "ms   numspk", time.millis() - t, "ms")
+
+t = time.millis()
+for k in 0..100 { raiz_bucle(a, r) }
+let s4 = time.millis() - t
+t = time.millis()
+for k in 0..100 { np.raiz_en(a, r) }
+print("raíz       bucle", s4, "ms   numspk", time.millis() - t, "ms")
+
+let n = 500
+var [float] dm = []
+for i in 0..n * n { push(dm, float(i % 7)) }
+let x = np.matriz(n, n, dm)
+t = time.millis()
+let c1 = matmul_libro(x, x)
+let s5 = time.millis() - t
+t = time.millis()
+let c2 = np.total(np.matmul(x, x).d)
+print("matmul 500 bucle", s5, "ms   numspk", time.millis() - t, "ms")
+print("iguales:", c1 == c2, "(control", control, ")")

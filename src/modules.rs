@@ -19,6 +19,7 @@ type R<T> = Result<T, String>;
 /// Biblioteca estándar incrustada: (nombre del módulo, código).
 const LIB: &[(&str, &str)] = &[
     ("ui", include_str!("../lib/graficos/ui.sb")),
+    ("numspk", include_str!("../lib/mat/numspk.sb")),
     ("draw", include_str!("../lib/graficos/draw.sb")),
     ("estilo", include_str!("../lib/graficos/estilo.sb")),
     ("game", include_str!("../lib/graficos/game.sb")),
