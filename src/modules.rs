@@ -498,6 +498,12 @@ impl Linker {
         if let Some(d) = &parent { self.here.push(d.clone()); }
         let mut imports = std::mem::take(&mut prog.imports);
         if name != "math" { auto_math(&mut prog, &mut imports); }
+        // `fail(mensaje)` también se usa sin importar dentro de un módulo, igual que en el programa
+        if name != "err" {
+            let bound = imports.iter().any(|i| i.alias.as_deref() == Some("fail") || i.module == "err" || i.names.iter().any(|(a, b)| b.as_deref().unwrap_or(a) == "fail"));
+            let own = prog.funcs.iter().any(|f| f.name == "fail") || prog.stmts.iter().any(|s| matches!(s, Stmt::Let { name: n, global: true, .. } if n == "fail"));
+            if !bound && !own { imports.push(Import { module: "err".into(), file: None, alias: None, names: vec![("fail".into(), None)], line: 0 }); }
+        }
         let scope_parts = self.scope_for(&imports, &mctx);
         if parent.is_some() { self.here.pop(); }
         self.loading.pop();

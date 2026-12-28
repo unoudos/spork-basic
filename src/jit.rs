@@ -531,9 +531,9 @@ pub fn compile(p: &Program) -> R<Jit> {
     for s in &p.structs {
         let mut fields = Vec::new();
         for (n, t) in &s.fields {
-            let ft = ty_of(t, &sids)?;
-            if ft == Ty::V { return Err("JIT: campo void".into()); }
-            if matches!(ft, Ty::D(..)) { return Err("JIT: diccionarios dentro de structs aún no soportados".into()); }
+            let ft = ty_of(t, &sids).map_err(|e| en_sitio(e, &format!("struct {}", s.name)))?;
+            if ft == Ty::V { return Err(en_sitio("JIT: campo void".into(), &format!("struct {}", s.name))); }
+            if matches!(ft, Ty::D(..)) { return Err(en_sitio("JIT: diccionarios dentro de structs aún no soportados".into(), &format!("struct {}", s.name))); }
             fields.push((n.clone(), ft, 0usize));
         }
         layouts.push(Layout2 { name: s.name.clone(), fields, words: 0, arrs: false });
@@ -572,8 +572,8 @@ pub fn compile(p: &Program) -> R<Jit> {
     }
     for f in &p.funcs {
         let mut ps = Vec::new();
-        for (n, t) in &f.params { ps.push((n.clone(), ty_of(t, &sids)?)); }
-        let ret = ty_of(&f.ret, &sids)?;
+        for (n, t) in &f.params { ps.push((n.clone(), ty_of(t, &sids).map_err(|e| en_sitio(e, &f.name))?)); }
+        let ret = ty_of(&f.ret, &sids).map_err(|e| en_sitio(e, &f.name))?;
         let mut sig = module.make_signature();
         if matches!(ret, Ty::S(_)) { sig.params.push(AbiParam::new(types::I64)); }
         for (_, t) in &ps { sig.params.push(AbiParam::new(cl(*t).ok_or("JIT: parámetro void")?)); }
@@ -605,7 +605,8 @@ pub fn compile(p: &Program) -> R<Jit> {
 
     for (id, ps, ret, f) in &sigs {
         let root = main_is_root && f.name == "main";
-        define(&mut module, &rt, &funcs, &layouts, &sids, &mut globals, *id, ps, *ret, &f.body, false, f.memo, id.as_u32(), root, f.fast, f.accel.as_deref().map(|a| (a, f.line)))?;
+        define(&mut module, &rt, &funcs, &layouts, &sids, &mut globals, *id, ps, *ret, &f.body, false, f.memo, id.as_u32(), root, f.fast, f.accel.as_deref().map(|a| (a, f.line)))
+            .map_err(|e| en_sitio(e, &f.name))?;
     }
 
     for (wid, ws, target, pts, ret, ncap) in &wraps {
@@ -784,6 +785,27 @@ fn same_simple(a: &Expr, b: &Expr) -> bool {
         (EK::Index(a, i), EK::Index(b, j)) => same_simple(a, b) && same_simple(i, j),
         _ => false,
     }
+}
+
+fn stmt_line(s: &Stmt) -> Option<usize> {
+    let l = match s {
+        Stmt::Let { line, .. } | Stmt::Assign { line, .. } => *line,
+        Stmt::Return(_, line) | Stmt::Break(line) | Stmt::Continue(line) => *line,
+        Stmt::Expr(e) => e.line,
+        Stmt::If { cond, .. } | Stmt::While { cond, .. } => cond.line,
+        Stmt::Range { from, .. } => from.line,
+        Stmt::Each { iter, .. } => iter.line,
+        Stmt::Try { .. } => 0,
+    };
+    (l > 0).then_some(l)
+}
+
+/// Añade al motivo de "sin JIT" dónde está el problema: `[línea 12 de main]`
+fn en_sitio(e: String, sitio: &str) -> String {
+    if let Some(a) = e.strip_suffix(']') {
+        if a.contains(" [línea ") { return format!("{} de {}]", a, sitio); }
+    }
+    format!("{} [en {}]", e, sitio)
 }
 
 fn is_place(e: &Expr) -> bool { matches!(e.k, EK::Var(_) | EK::Field(..) | EK::Index(..)) }
@@ -1493,7 +1515,11 @@ impl<'a> Tr<'a> {
     // ----- sentencias -----
 
     fn stmt(&mut self, s: &Stmt) -> R<()> {
-        self.stmt_inner(s)?;
+        // el motivo de "sin JIT" lleva la línea de la sentencia más interior que lo provoca
+        self.stmt_inner(s).map_err(|e| match stmt_line(s) {
+            Some(l) if !e.contains(" [línea ") => format!("{} [línea {}]", e, l),
+            _ => e,
+        })?;
         if self.drains && self.each_depth == 0 && matches!(s, Stmt::Let { .. } | Stmt::Assign { .. } | Stmt::Expr(_)) {
             self.drain_if_needed();
         }
@@ -2305,6 +2331,8 @@ impl<'a> Tr<'a> {
     fn native_call(&mut self, name: &str, args: &[Expr], line: usize) -> R<(Value, Ty)> {
         let idx = crate::native::index(name).ok_or("JIT: función nativa desconocida")?;
         let (params, retc) = crate::native::sig(idx);
+        // sin esto un valor json se trataría como string y el programa daría una salida equivocada
+        if matches!(retc, 'j' | 'J') { return Err("JIT: el tipo json aún no está soportado".into()); }
         if name.starts_with("math.") && params.chars().all(|c| c == 'n') && retc == 'f' {
             // math: puras sobre floats; instrucción propia si Cranelift la tiene, si no llamada directa a la función de Rust
             let mut vs = Vec::with_capacity(args.len());
