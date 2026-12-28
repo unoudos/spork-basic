@@ -531,6 +531,12 @@ impl<'a> Em<'a> {
                 if self.mutref.contains(n) { return format!("&*{}", id(n)); }
             }
         }
+        // `d[k]` de un diccionario local ya es una referencia (`at` devuelve `&V`): otro `&` daría `&&V`
+        if let EK::Index(b, _) = &e.k {
+            if matches!(self.infer(b), Type::Dict(..)) && root(e).is_some_and(|r| !self.is_global(r) && self.lookup(r).is_some()) && !self.through_str(e) {
+                return self.place(e);
+            }
+        }
         format!("&{}", self.place(e))
     }
 

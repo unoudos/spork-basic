@@ -377,9 +377,20 @@ val sb_lineNames = HashMap<Int, String>()
 fun sb_at(l: Int): String = sb_lineNames[l] ?: "línea $l"
 
 // ---- json ----
+fun sb_jnum(i: Long, f: Double) = f == kotlin.math.floor(f) && f >= -9.223372036854775808E18 && f < 9.223372036854775808E18 && f.toLong() == i
 class SbJ(val v: Any?) {
-    override fun equals(other: Any?) = other is SbJ && other.v == v
-    override fun hashCode() = v.hashCode()
+    // como en spk: en un object no cuenta el orden (lo hace Map) y 1 == 1.0
+    override fun equals(other: Any?): Boolean {
+        if (other !is SbJ) return false
+        val a = v; val b = other.v
+        return when {
+            a is Long && b is Double -> sb_jnum(a, b)
+            a is Double && b is Long -> sb_jnum(b, a)
+            a is Double && b is Double -> a == b
+            else -> a == b
+        }
+    }
+    override fun hashCode() = when (val a = v) { is Long -> (a.toDouble() + 0.0).hashCode(); is Double -> (a + 0.0).hashCode(); else -> a.hashCode() }
     fun kind(): String = when (v) { null -> "null"; is Boolean -> "bool"; is Long, is Double -> "number"; is String -> "string"; is List<*> -> "array"; else -> "object" }
 }
 @Suppress("UNCHECKED_CAST") fun sb_jmap(j: SbJ) = j.v as Map<String, SbJ>

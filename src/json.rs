@@ -6,8 +6,34 @@
 use crate::interp::Value;
 use std::rc::Rc;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub enum JV { Null, Bool(bool), Int(i64), Float(f64), Str(String), Arr(Vec<Rc<JV>>), Obj(Vec<(String, Rc<JV>)>) }
+
+// `==`: en un object no cuenta el orden de las claves (sí se conserva al recorrer y al escribir) y 1 == 1.0
+impl PartialEq for JV {
+    fn eq(&self, o: &JV) -> bool {
+        match (self, o) {
+            (JV::Null, JV::Null) => true,
+            (JV::Bool(a), JV::Bool(b)) => a == b,
+            (JV::Int(a), JV::Int(b)) => a == b,
+            (JV::Float(a), JV::Float(b)) => a == b,
+            // 1 y 1.0 son el mismo número; comparación exacta (sin pasar el int a float)
+            (JV::Int(i), JV::Float(f)) | (JV::Float(f), JV::Int(i)) =>
+                *f == f.trunc() && *f >= -9.223372036854775808e18 && *f < 9.223372036854775808e18 && *f as i64 == *i,
+            (JV::Str(a), JV::Str(b)) => a == b,
+            (JV::Arr(a), JV::Arr(b)) => a == b,
+            (JV::Obj(a), JV::Obj(b)) => {
+                if a.len() != b.len() { return false; }
+                // casi siempre vienen en el mismo orden; el índice solo se monta si no
+                let n = a.iter().zip(b.iter()).take_while(|(x, y)| x.0 == y.0 && x.1 == y.1).count();
+                if n == a.len() { return true; }
+                let rest: std::collections::HashMap<&str, &Rc<JV>> = b[n..].iter().map(|(k, v)| (k.as_str(), v)).collect();
+                a[n..].iter().all(|(k, v)| rest.get(k.as_str()).map_or(false, |w| *w == v))
+            }
+            _ => false,
+        }
+    }
+}
 
 impl JV {
     pub fn kind(&self) -> &'static str {
