@@ -237,7 +237,7 @@ fn total([float] a) -> float {
     return (s0 + s1) + (s2 + s3)
 }
 
-@fast
+@acelera("punto") @fast
 fn k_punto([float] a, [float] b) -> float {
     var s0 = 0.0  var s1 = 0.0  var s2 = 0.0  var s3 = 0.0
     let n = len(a)

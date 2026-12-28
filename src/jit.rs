@@ -650,14 +650,26 @@ fn define(
             let arr = Ty::A(Elem::F);
             let (rt_name, firma): (&str, &[Ty]) = match nombre {
                 "matmul" => ("rt_acc_matmul", &[arr, arr, arr, Ty::I, Ty::I, Ty::I]),
+                "matmul_mat" => ("rt_acc_matmul_mat", &[arr, arr, arr, Ty::I, Ty::I, Ty::I]),
+                "punto" => ("rt_acc_punto", &[arr, arr]),
                 _ => ("rt_acc_raiz", &[arr, arr]),
             };
-            if ret != Ty::V || params.len() != firma.len() || params.iter().zip(firma).any(|((_, t), f)| t != f) {
+            let devuelve = if nombre == "punto" { Ty::F } else { Ty::V };
+            if ret != devuelve || params.len() != firma.len() || params.iter().zip(firma).any(|((_, t), f)| t != f) {
                 return Err(format!("JIT: @acelera(\"{}\") no coincide con los parámetros de la función", nombre));
             }
             let mut args: Vec<Value> = (0..params.len()).map(|i| tr.b.block_params(entry)[i]).collect();
             args.push(tr.iconst(line as i64));
-            tr.call_rt(rt_name, &args);
+            if devuelve == Ty::V {
+                tr.call_rt(rt_name, &args);
+            } else {
+                let v = tr.call_rt_ret(rt_name, &args);
+                tr.free_scopes_from(0);
+                tr.b.ins().return_(&[v]);
+                // lo que venga detrás no se ejecuta, pero tiene que ir en algún bloque
+                let resto = tr.b.create_block();
+                tr.b.switch_to_block(resto);
+            }
         }
         for s in if accel.is_some() { &[] as &[Stmt] } else { body } { tr.stmt(s)?; }
         if call_main {
@@ -692,7 +704,7 @@ fn only_called_from_top(p: &Program) -> bool {
 }
 
 /// Variable raíz de un destino (`a`, `a[i]`, `a.f[i]`...).
-const FALLIBLE: [&str; 11] = ["rt_acc_matmul", "rt_acc_raiz", "rt_dict_get", "rt_native", "rt_gui", "rt_str_index", "rt_str_repeat", "rt_str_chr", "rt_str_ord", "rt_str_to_int", "rt_str_to_float"];
+const FALLIBLE: [&str; 13] = ["rt_acc_matmul_mat", "rt_acc_punto", "rt_acc_matmul", "rt_acc_raiz", "rt_dict_get", "rt_native", "rt_gui", "rt_str_index", "rt_str_repeat", "rt_str_chr", "rt_str_ord", "rt_str_to_int", "rt_str_to_float"];
 
 fn root_var(e: &Expr) -> Option<&str> {
     match &e.k {

@@ -85,6 +85,17 @@ fn transpose([float] a) -> [float] {
     return r
 }
 
+// El bucle del producto, aparte: con el JIT se cambia por un núcleo nativo (SIMD y varios núcleos).
+@acelera("matmul_mat") @fast
+fn k_mul([float] a, [float] b, ref [float] r, int n, int m, int p) {
+    for i in 0..n {
+        for k in 0..m {
+            var x = a[2 + i * m + k]
+            for j in 0..p { r[2 + i * p + j] = r[2 + i * p + j] + x * b[2 + k * p + j] }
+        }
+    }
+}
+
 // Producto de matrices (filas de a × columnas de b).
 fn mul([float] a, [float] b) -> [float] {
     if a[1] != b[0] { fail("mat.mul: las columnas de a no coinciden con las filas de b") }
@@ -92,12 +103,7 @@ fn mul([float] a, [float] b) -> [float] {
     var m = int(a[1])
     var p = int(b[1])
     var r = zeros(n, p)
-    for i in 0..n {
-        for k in 0..m {
-            var x = a[2 + i * m + k]
-            for j in 0..p { r[2 + i * p + j] = r[2 + i * p + j] + x * b[2 + k * p + j] }
-        }
-    }
+    k_mul(a, b, r, n, m, p)
     return r
 }
 
