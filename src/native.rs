@@ -326,7 +326,11 @@ pub fn set_args(a: Vec<String>) { *ARGS.lock().unwrap() = a; }
 pub fn args() -> Vec<String> { ARGS.lock().unwrap().clone() }
 
 /// Funciones que escriben o cambian el proceso fuera del programa: hay que vaciar antes la salida pendiente.
-pub fn needs_flush(idx: usize) -> bool { idx < NATIVES.len() && matches!(NATIVES[idx].0, "os.run" | "os.exit") }
+pub fn needs_flush(idx: usize) -> bool {
+    // lo escrito con print tiene que verse antes de quedarse esperando (servidores, bucles con sleep)
+    idx < NATIVES.len() && matches!(NATIVES[idx].0, "os.run" | "os.exit" | "time.sleep"
+        | "net.accept" | "net.recv" | "net.recv_line" | "net.recv_bytes" | "net.ws_accept" | "net.ws_recv")
+}
 
 fn ints(v: Vec<i64>) -> Value { Value::Arr(Rc::new(v.into_iter().map(Value::Int).collect())) }
 
