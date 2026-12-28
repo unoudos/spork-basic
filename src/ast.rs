@@ -92,6 +92,8 @@ pub struct FuncDef {
     pub fast: bool,
     /// `@native("nombre")`: declaración sin cuerpo que apunta a una función incorporada (solo en módulos)
     pub native: Option<String>,
+    /// `@acelera("nombre")`: el JIT cambia el cuerpo por un núcleo nativo; el resto de salidas usa el cuerpo
+    pub accel: Option<String>,
     pub line: usize,
 }
 

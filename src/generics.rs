@@ -198,7 +198,7 @@ pub fn resolve(p: &mut Program, sites: &HashMap<usize, Site>) -> Result<(), Stri
             for_exprs(&mut tmp, &mut |e: &mut Expr| { if let EK::Var(n) = &mut e.k { if n == "_" { *n = "it_".into(); } } });
             let lam = match tmp.pop() { Some(Stmt::Expr(x)) => x, _ => lam.clone() };
             let body = if s.lam_ret == Type::Void { vec![Stmt::Expr(lam.clone())] } else { vec![Stmt::Return(Some(lam.clone()), s.line)] };
-            new_funcs.push(FuncDef { name: format!("__lam_{}", id), params, ret: s.lam_ret.clone(), body, memo: false, refs: vec![], fast: false, native: None, line: s.line });
+            new_funcs.push(FuncDef { name: format!("__lam_{}", id), params, ret: s.lam_ret.clone(), body, memo: false, refs: vec![], fast: false, native: None, accel: None, line: s.line });
         }
     }
     p.funcs.extend(new_funcs);

@@ -400,8 +400,9 @@ fn execute(cmd: &str, file: &str) {
                     return;
                 }
                 Err(why) => {
-                    if std::env::var("SPORK_VERBOSE").is_ok() {
-                        eprintln!("(JIT no disponible: {}; usando intérprete)", why);
+                    // se avisa siempre: el intérprete puede ser decenas de veces más lento
+                    if std::env::var("SPORK_QUIET").is_err() {
+                        eprintln!("(aviso: sin JIT, irá más lento. {})", why);
                     }
                 }
             }

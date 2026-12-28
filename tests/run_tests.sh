@@ -7,6 +7,7 @@
 #   --update   guarda la salida actual como tests/expected/<nombre>.out
 # Se saltan los programas con ventana (window/ui_/draw_), que necesitan la GUI.
 cd "$(dirname "$0")/.." || exit 2
+export SPORK_QUIET=1   # el aviso de "sin JIT" no está en la salida del intérprete
 UPDATE=0; [ "$1" = "--update" ] && { UPDATE=1; shift; }
 BIN="${1:-target/release/spk}"; [ $# -gt 0 ] && shift
 [ -x "$BIN" ] || BIN="${BIN}.exe"

@@ -188,7 +188,7 @@ pub fn specialize(p: &mut Program, natives: &HashMap<String, Sig>) -> Result<(),
                     let params: Vec<(String, Type)> = ps.iter().enumerate().map(|(i, t)| (format!("a{}", i), t.clone())).collect();
                     let call = Expr { k: EK::Call(v.clone(), params.iter().map(|(n, _)| Expr { k: EK::Var(n.clone()), line: 0 }).collect()), line: 0 };
                     let body = if *r == Type::Void { vec![Stmt::Expr(call)] } else { vec![Stmt::Return(Some(call), 0)] };
-                    wrappers.push(FuncDef { name: name.clone(), params, ret: r.clone(), body, memo: false, refs: vec![], fast: false, native: None, line: 0 });
+                    wrappers.push(FuncDef { name: name.clone(), params, ret: r.clone(), body, memo: false, refs: vec![], fast: false, native: None, accel: None, line: 0 });
                 }
                 e.k = EK::Var(name);
             }

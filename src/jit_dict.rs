@@ -1,10 +1,14 @@
-//! Runtime de diccionarios para el JIT: `{string|int: int|float|bool|string}`, ordenados por inserción.
+//! Runtime de diccionarios para el JIT: `{string|int: int|float|bool|string|struct}`, ordenados por inserción.
 //!
 //! Un diccionario es un puntero a `JD`. Los valores se guardan como palabras de 64 bits
 //! (int, bits del float, 0/1 para bool, o un string propio del diccionario). Las lecturas de strings
 //! devuelven el string guardado *prestado* (como los elementos de un array): quien lo quiera lo clona.
+//!
+//! Un struct (sin arrays) se guarda en un bloque propio del diccionario y también se lee prestado. Al
+//! reasignar la clave se escribe encima del mismo bloque, y al quitarla el bloque va a la basura
+//! (`rt_trash`), así que un préstamo nunca queda colgando.
 use super::strs::{fail, make, rt_str_clone, rt_str_free, text};
-use super::{fmt_f, out, rt_arr_new};
+use super::{fmt_f, out, rt_arr_new, rt_trash};
 use ahash::AHashMap as HashMap;
 
 enum K { I(i64), S(String) }
@@ -14,7 +18,7 @@ pub struct JD {
     idx_i: HashMap<i64, usize>,
     idx_s: HashMap<String, usize>,
     kstr: bool,
-    /// 0 int, 1 float, 2 bool, 3 string
+    /// 0 int, 1 float, 2 bool, 3 string, STRUCT + nº de palabras
     vkind: i64,
 }
 
@@ -23,8 +27,21 @@ impl JD {
         if self.kstr { self.idx_s.get(text(k)).copied() } else { self.idx_i.get(&k).copied() }
     }
     fn len(&self) -> usize { if self.kstr { self.idx_s.len() } else { self.idx_i.len() } }
+    fn words(&self) -> usize { if self.vkind >= STRUCT { (self.vkind - STRUCT).max(1) as usize } else { 0 } }
     fn drop_val(&self, v: i64) { if self.vkind == 3 { rt_str_free(v); } }
     fn iter(&self) -> impl Iterator<Item = &(K, i64)> { self.ents.iter().flatten() }
+}
+
+pub const STRUCT: i64 = 100;
+
+fn block(src: i64, words: usize) -> i64 {
+    let mut b = vec![0i64; words].into_boxed_slice();
+    unsafe { std::ptr::copy_nonoverlapping(src as *const i64, b.as_mut_ptr(), words); }
+    Box::into_raw(b) as *mut i64 as i64
+}
+
+pub fn free_block(p: i64, words: usize) {
+    unsafe { drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(p as *mut i64, words))); }
 }
 
 fn d<'a>(h: i64) -> &'a mut JD { unsafe { &mut *(h as *mut JD) } }
@@ -37,13 +54,15 @@ pub extern "C" fn rt_dict_free(h: i64) {
     if h == 0 { return; }
     let b = unsafe { Box::from_raw(h as *mut JD) };
     if b.vkind == 3 { for (_, v) in b.iter() { rt_str_free(*v); } }
+    let w = b.words();
+    if w > 0 { for (_, v) in b.iter() { free_block(*v, w); } }
 }
 
 pub extern "C" fn rt_dict_clone(h: i64) -> i64 {
     let s = d(h);
     let mut n = JD { ents: Vec::with_capacity(s.len()), idx_i: HashMap::default(), idx_s: HashMap::default(), kstr: s.kstr, vkind: s.vkind };
     for (k, v) in s.iter() {
-        let v2 = if s.vkind == 3 { rt_str_clone(*v) } else { *v };
+        let v2 = if s.vkind == 3 { rt_str_clone(*v) } else if s.words() > 0 { block(*v, s.words()) } else { *v };
         let pos = n.ents.len();
         match k {
             K::I(i) => { n.idx_i.insert(*i, pos); n.ents.push(Some((K::I(*i), v2))); }
@@ -56,7 +75,15 @@ pub extern "C" fn rt_dict_clone(h: i64) -> i64 {
 /// d[k] = v (toma posesión de `v` si es un string)
 pub extern "C" fn rt_dict_set(h: i64, k: i64, v: i64) {
     let s = d(h);
-    match s.find(k) {
+    let w = s.words();
+    let found = s.find(k);
+    // struct: `v` es la dirección del original; se copia al bloque del diccionario
+    let v = if w == 0 { v } else if let Some(i) = found {
+        let dst = s.ents[i].as_ref().unwrap().1;
+        unsafe { std::ptr::copy(v as *const i64, dst as *mut i64, w); }
+        return;
+    } else { block(v, w) };
+    match found {
         Some(i) => {
             let old = std::mem::replace(&mut s.ents[i].as_mut().unwrap().1, v);
             s.drop_val(old);
@@ -94,6 +121,7 @@ pub extern "C" fn rt_dict_remove(h: i64, k: i64) {
     let Some(i) = s.find(k) else { return };
     let (key, v) = s.ents[i].take().unwrap();
     s.drop_val(v);
+    if s.words() > 0 { rt_trash(v, 3, s.words() as i64); }
     match key { K::I(x) => { s.idx_i.remove(&x); } K::S(t) => { s.idx_s.remove(&t); } }
     if s.ents.len() > 32 && s.ents.len() > 2 * s.len() {
         s.ents.retain(|e| e.is_some());
@@ -118,6 +146,13 @@ pub extern "C" fn rt_dict_keys(h: i64) -> i64 {
 pub extern "C" fn rt_dict_values(h: i64) -> i64 {
     let s = d(h);
     let str_vals = s.vkind == 3;
+    let w = s.words();
+    if w > 0 {
+        let a = rt_arr_new(s.len() as i64, w as i64);
+        let data = unsafe { (*a).data as *mut i64 };
+        for (i, (_, v)) in s.iter().enumerate() { unsafe { std::ptr::copy_nonoverlapping(*v as *const i64, data.add(i * w), w); } }
+        return a as i64;
+    }
     arr_of(s.len(), s.iter().map(|(_, v)| if str_vals { rt_str_clone(*v) } else { *v }))
 }
 

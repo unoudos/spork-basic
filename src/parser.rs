@@ -73,8 +73,28 @@ impl Parser {
                     prog.funcs.push(f);
                     continue;
                 }
+                if name == "acelera" {
+                    self.expect_sym("(")?;
+                    if self.peek().kind != Kind::Str { return Err(self.err("se esperaba el nombre del núcleo entre comillas")); }
+                    let target = self.next().text;
+                    self.expect_sym(")")?;
+                    if target != "matmul" && target != "raiz" { return Err(self.err("@acelera: núcleo desconocido (hay \"matmul\" y \"raiz\")")); }
+                    // @fast puede ir detrás, para las salidas y el caso en que no se acelera
+                    let mut fast = false;
+                    if self.is_sym("@") {
+                        self.next();
+                        if self.ident()? != "fast" { return Err(self.err("después de @acelera solo puede ir @fast")); }
+                        fast = true;
+                    }
+                    if !self.is_kw("func") { return Err(self.err("se esperaba 'func' después de @acelera(...)")); }
+                    let mut f = self.func_def()?;
+                    f.accel = Some(target);
+                    f.fast = fast;
+                    prog.funcs.push(f);
+                    continue;
+                }
                 if name != "memo" && name != "fast" {
-                    return Err(self.err("decorador no soportado (solo @memo, @fast y @native)"));
+                    return Err(self.err("decorador no soportado (solo @memo, @fast, @native y @acelera)"));
                 }
                 if !self.is_kw("func") {
                     return Err(self.err(&format!("se esperaba 'func' después de @{}", name)));
@@ -422,7 +442,7 @@ impl Parser {
         // en un evento los paréntesis vacíos son opcionales
         if event && self.is_sym("{") {
             let body = self.block()?;
-            return Ok(FuncDef { name, params: vec![], ret: Type::Void, body, memo: false, refs: vec![], fast: false, native: None, line });
+            return Ok(FuncDef { name, params: vec![], ret: Type::Void, body, memo: false, refs: vec![], fast: false, native: None, accel: None, line });
         }
         self.expect_sym("(")?;
         let mut params = vec![];
@@ -462,7 +482,7 @@ impl Parser {
         let body = if self.is_sym("{") { self.block()? } else { vec![] };
         // `self` se pasa como ref solo si el método lo modifica
         if is_method && (ref_self || assigns_to(&body, "self")) { refs.push("self".to_string()); }
-        Ok(FuncDef { name, params, ret, body, memo: false, refs, fast: false, native: None, line })
+        Ok(FuncDef { name, params, ret, body, memo: false, refs, fast: false, native: None, accel: None, line })
     }
 
     fn block(&mut self) -> R<Vec<Stmt>> {
@@ -857,7 +877,7 @@ impl Parser {
                 } else { self.block()? };
                 self.nlam += 1;
                 let name = format!("lambda${}", self.nlam);
-                self.lifted.push(FuncDef { name: name.clone(), params, ret, body, memo: false, refs: vec![], fast: false, native: None, line });
+                self.lifted.push(FuncDef { name: name.clone(), params, ret, body, memo: false, refs: vec![], fast: false, native: None, accel: None, line });
                 Ok(Expr { k: EK::Var(name), line })
             }
             Kind::Ident => {

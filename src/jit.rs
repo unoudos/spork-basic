@@ -30,6 +30,8 @@ type R<T> = Result<T, String>;
 mod strs;
 #[path = "jit_dict.rs"]
 mod dicts;
+#[path = "jit_acc.rs"]
+mod acc;
 #[path = "jit_gui.rs"]
 mod gui_rt;
 
@@ -177,7 +179,7 @@ extern "C" fn rt_arr_clone_str(h: *mut Hdr) -> *mut Hdr {
 // lo recibió como argumento o lo está recorriendo. Se aparta y se libera entre dos sentencias del nivel
 // superior (o de `main`, si solo se llama desde ahí), donde no queda ningún préstamo vivo.
 
-/// tipo de basura: 0 = array normal, 1 = array de strings, 2 = diccionario
+/// tipo de basura: 0 = array normal, 1 = array de strings, 2 = diccionario, 3 = struct quitado de un diccionario
 static GRAVE: Mutex<Vec<(i64, i64, i64)>> = Mutex::new(Vec::new());
 static GRAVE_N: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
 
@@ -194,6 +196,7 @@ extern "C" fn rt_drain() {
         match kind {
             0 => rt_arr_free(h as *mut Hdr, words),
             1 => rt_arr_free_str(h as *mut Hdr),
+            3 => dicts::free_block(h, words as usize),
             _ => dicts::rt_dict_free(h),
         }
     }
@@ -304,7 +307,8 @@ fn ty_of(t: &AType, sids: &HashMap<String, usize>) -> R<Ty> {
             let ks = match ty_of(k, sids)? { Ty::Str => true, Ty::I => false, _ => return Err("JIT: clave de diccionario no soportada".into()) };
             let e = match ty_of(v, sids)? {
                 Ty::I => Elem::I, Ty::F => Elem::F, Ty::B => Elem::B, Ty::Str => Elem::Str,
-                _ => return Err("JIT: valor de diccionario no soportado (solo int, float, bool y string)".into()),
+                Ty::S(j) if !ARRS.lock().unwrap().get(j).copied().unwrap_or(false) => Elem::S(j),
+                _ => return Err("JIT: valor de diccionario no soportado (solo int, float, bool, string y structs sin arrays)".into()),
             };
             Ok(Ty::D(e, ks))
         }
@@ -421,7 +425,7 @@ pub fn compile(p: &Program) -> R<Jit> {
         ("rt_memo_put", rt_memo_put as *const u8),
     ];
     for (n, ptr) in syms { jb.symbol(n, ptr); }
-    for (n, ptr, _, _) in strs::table().into_iter().chain(dicts::table()) { jb.symbol(n, ptr); }
+    for (n, ptr, _, _) in strs::table().into_iter().chain(dicts::table()).chain(acc::table()) { jb.symbol(n, ptr); }
     let mut module = JITModule::new(jb);
 
     let i64t = types::I64;
@@ -462,7 +466,7 @@ pub fn compile(p: &Program) -> R<Jit> {
         let id = module.declare_function(name, Linkage::Import, &sig).map_err(|e| e.to_string())?;
         rt.insert(name, id);
     }
-    for (name, _, ps, rs) in strs::table().into_iter().chain(dicts::table()) {
+    for (name, _, ps, rs) in strs::table().into_iter().chain(dicts::table()).chain(acc::table()) {
         let mut sig = module.make_signature();
         let ty = |c: char| if c == 'f' { types::F64 } else { types::I64 };
         for c in ps.chars() { sig.params.push(AbiParam::new(ty(c))); }
@@ -548,11 +552,11 @@ pub fn compile(p: &Program) -> R<Jit> {
     let top_sig = module.make_signature();
     let top_id = module.declare_function("__spork_top", Linkage::Export, &top_sig).map_err(|e| e.to_string())?;
     let main_is_root = only_called_from_top(p);
-    define(&mut module, &rt, &funcs, &layouts, &sids, &mut globals, top_id, &[], Ty::V, &p.stmts, true, false, top_id.as_u32(), true, false)?;
+    define(&mut module, &rt, &funcs, &layouts, &sids, &mut globals, top_id, &[], Ty::V, &p.stmts, true, false, top_id.as_u32(), true, false, None)?;
 
     for (id, ps, ret, f) in &sigs {
         let root = main_is_root && f.name == "main";
-        define(&mut module, &rt, &funcs, &layouts, &sids, &mut globals, *id, ps, *ret, &f.body, false, f.memo, id.as_u32(), root, f.fast)?;
+        define(&mut module, &rt, &funcs, &layouts, &sids, &mut globals, *id, ps, *ret, &f.body, false, f.memo, id.as_u32(), root, f.fast, f.accel.as_deref().map(|a| (a, f.line)))?;
     }
 
     for (wid, ws, target, pts, ret, ncap) in &wraps {
@@ -597,7 +601,7 @@ fn define(
     module: &mut JITModule, rt: &HashMap<&'static str, FuncId>, funcs: &HashMap<String, FInfo>,
     layouts: &Vec<Layout2>, sids: &HashMap<String, usize>, globals: &mut HashMap<String, (i64, Ty)>,
     id: FuncId, params: &[(String, Ty)], ret: Ty, body: &[Stmt], call_main: bool,
-    memo: bool, fid: u32, drains: bool, fast: bool,
+    memo: bool, fid: u32, drains: bool, fast: bool, accel: Option<(&str, usize)>,
 ) -> R<()> {
     let mut ctx = module.make_context();
     let mut fbc = FunctionBuilderContext::new();
@@ -641,7 +645,21 @@ fn define(
             tr.b.ins().return_(&[v]);
             tr.b.switch_to_block(missb);
         }
-        for s in body { tr.stmt(s)?; }
+        // @acelera: el cuerpo se sustituye por el núcleo nativo
+        if let Some((nombre, line)) = accel {
+            let arr = Ty::A(Elem::F);
+            let (rt_name, firma): (&str, &[Ty]) = match nombre {
+                "matmul" => ("rt_acc_matmul", &[arr, arr, arr, Ty::I, Ty::I, Ty::I]),
+                _ => ("rt_acc_raiz", &[arr, arr]),
+            };
+            if ret != Ty::V || params.len() != firma.len() || params.iter().zip(firma).any(|((_, t), f)| t != f) {
+                return Err(format!("JIT: @acelera(\"{}\") no coincide con los parámetros de la función", nombre));
+            }
+            let mut args: Vec<Value> = (0..params.len()).map(|i| tr.b.block_params(entry)[i]).collect();
+            args.push(tr.iconst(line as i64));
+            tr.call_rt(rt_name, &args);
+        }
+        for s in if accel.is_some() { &[] as &[Stmt] } else { body } { tr.stmt(s)?; }
         if call_main {
             if let Some(info) = tr.funcs.get("main") {
                 let fr = tr.module.declare_func_in_func(info.id, tr.b.func);
@@ -674,7 +692,7 @@ fn only_called_from_top(p: &Program) -> bool {
 }
 
 /// Variable raíz de un destino (`a`, `a[i]`, `a.f[i]`...).
-const FALLIBLE: [&str; 9] = ["rt_dict_get", "rt_native", "rt_gui", "rt_str_index", "rt_str_repeat", "rt_str_chr", "rt_str_ord", "rt_str_to_int", "rt_str_to_float"];
+const FALLIBLE: [&str; 11] = ["rt_acc_matmul", "rt_acc_raiz", "rt_dict_get", "rt_native", "rt_gui", "rt_str_index", "rt_str_repeat", "rt_str_chr", "rt_str_ord", "rt_str_to_int", "rt_str_to_float"];
 
 fn root_var(e: &Expr) -> Option<&str> {
     match &e.k {
@@ -895,7 +913,7 @@ impl<'a> Tr<'a> {
 
     fn dict_new(&mut self, e: Elem, ks: bool) -> Value {
         let k = self.iconst(ks as i64);
-        let vk = self.iconst(match e { Elem::I => 0, Elem::F => 1, Elem::B => 2, _ => 3 });
+        let vk = self.iconst(match e { Elem::I => 0, Elem::F => 1, Elem::B => 2, Elem::S(i) => dicts::STRUCT + self.layouts[i].words as i64, _ => 3 });
         self.call_rt_ret("rt_dict_new", &[k, vk])
     }
 
@@ -914,7 +932,7 @@ impl<'a> Tr<'a> {
             let (k, kt) = self.ex(ke)?;
             let ks = match kt { Ty::Str => true, Ty::I => false, _ => return Err("JIT: clave de diccionario no soportada".into()) };
             let (v, vt) = self.own_value(ve)?;
-            let e = match vt { Ty::I => Elem::I, Ty::F => Elem::F, Ty::B => Elem::B, Ty::Str => Elem::Str, _ => return Err("JIT: valor de diccionario no soportado".into()) };
+            let e = match vt { Ty::I => Elem::I, Ty::F => Elem::F, Ty::B => Elem::B, Ty::Str => Elem::Str, Ty::S(j) if !self.layouts[j].arrs => Elem::S(j), _ => return Err("JIT: valor de diccionario no soportado".into()) };
             match kinds { None => kinds = Some((e, ks)), Some(p) => if p != (e, ks) { return Err("JIT: diccionario con tipos distintos".into()); } }
             let bits = self.dict_bits(v, e);
             items.push((k, ks && !is_place(ke), bits));
@@ -995,6 +1013,8 @@ impl<'a> Tr<'a> {
                 let r = self.call_rt_ret("rt_dict_get_or", &[h, k, bits]);
                 if ktmp { self.call_rt("rt_str_free", &[k]); }
                 if e == Elem::Str { self.free_str(dv, &args[2]); }
+                // un struct se copia: cambiar el resultado no debe tocar el diccionario
+                let r = if let Elem::S(id) = e { self.struct_copy(r, id) } else { r };
                 self.free_dict(h, &args[0]);
                 Ok((self.dict_from_bits(r, e), e.ty()))
             }
@@ -1091,6 +1111,14 @@ impl<'a> Tr<'a> {
                 }
             }
         }
+    }
+
+    /// Copia un struct a un hueco nuevo de la pila y devuelve su dirección.
+    fn struct_copy(&mut self, src: Value, id: usize) -> Value {
+        let words = self.layouts[id].words;
+        let d = self.new_slot(words);
+        self.copy_struct(d, src, id);
+        d
     }
 
     fn field_addr(&mut self, base: &Expr, f: &str) -> R<(Value, Ty)> {
@@ -1252,6 +1280,43 @@ impl<'a> Tr<'a> {
             Ty::B => { let w = self.b.ins().uextend(types::I64, v); self.call_rt("rt_print_bool", &[w]); }
             Ty::V => return Err("JIT: print de void".into()),
             Ty::Fn(_) => self.print_lit("<fn>"),
+            // structs: el runtime no conoce sus campos, así que se recorre aquí con el print de struct
+            Ty::D(Elem::S(id), ks) => {
+                let ke = if ks { Elem::Str } else { Elem::I };
+                let ve = Elem::S(id);
+                let keys = self.call_rt_ret("rt_dict_keys", &[v]);
+                let vals = self.call_rt_ret("rt_dict_values", &[v]);
+                self.print_lit("{");
+                let len = self.arr_len(keys);
+                let iv = self.b.declare_var(types::I64);
+                let zero = self.iconst(0);
+                self.b.def_var(iv, zero);
+                let hb = self.b.create_block();
+                let bb = self.b.create_block();
+                let xb = self.b.create_block();
+                self.b.ins().jump(hb, &[]);
+                self.b.switch_to_block(hb);
+                let cur = self.b.use_var(iv);
+                let c = self.b.ins().icmp(IntCC::SignedLessThan, cur, len);
+                self.b.ins().brif(c, bb, &[], xb, &[]);
+                self.b.switch_to_block(bb);
+                let cur2 = self.b.use_var(iv);
+                self.call_rt("rt_print_comma_if", &[cur2]);
+                let ka = self.elem_addr(keys, cur2, ke, false, 0);
+                let key = self.load_elem(ka, ke);
+                self.print_val(key, ke.ty(), false)?;
+                self.print_lit(": ");
+                let val = self.elem_addr(vals, cur2, ve, false, 0);
+                self.print_val(val, ve.ty(), false)?;
+                let one = self.iconst(1);
+                let nx = self.b.ins().iadd(cur2, one);
+                self.b.def_var(iv, nx);
+                self.b.ins().jump(hb, &[]);
+                self.b.switch_to_block(xb);
+                self.print_lit("}");
+                self.arr_free(keys, ke);
+                self.arr_free(vals, ve);
+            }
             Ty::D(..) => self.call_rt("rt_print_dict", &[v]),
             Ty::Str => self.call_rt(if top { "rt_print_strh" } else { "rt_print_strq" }, &[v]),
             Ty::S(id) => {
@@ -1800,7 +1865,9 @@ impl<'a> Tr<'a> {
                     let raw = self.call_rt_ret("rt_dict_get", &[h, k, l]);
                     if ktmp { self.call_rt("rt_str_free", &[k]); }
                     let raw = if is_place(b) { raw } else {
-                        let r2 = if el == Elem::Str { self.call_rt_ret("rt_str_clone", &[raw]) } else { raw };
+                        let r2 = if el == Elem::Str { self.call_rt_ret("rt_str_clone", &[raw]) }
+                            else if let Elem::S(id) = el { self.struct_copy(raw, id) }
+                            else { raw };
                         self.call_rt("rt_dict_free", &[h]);
                         r2
                     };
