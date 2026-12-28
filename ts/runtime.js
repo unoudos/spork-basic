@@ -290,7 +290,7 @@ function nat_os_run(c) { sb_flush(); const r = require('child_process').spawnSyn
 function nat_os_output(c) { sb_flush(); const r = require('child_process').spawnSync(c, { shell: true, stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, ...Object.fromEntries(sb_env) } }); return String(r.stdout ?? ''); }
 const nat_time_millis = () => BigInt(Date.now()), nat_time_now = () => Date.now() / 1000;
 const nat_time_clock = (() => { const t0 = performance.now(); return () => (performance.now() - t0) / 1000; })();
-function nat_time_sleep(s) { sb_flush(); const end = Date.now() + Number(s) * 1000; if (typeof SharedArrayBuffer !== 'undefined' && !SB_WEB) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.max(0, end - Date.now())); } else while (Date.now() < end); }
+function nat_time_sleep(s) { sb_flush(); if (SB_WEB) return new Promise(r => setTimeout(r, Math.max(0, Number(s) * 1000))); const end = Date.now() + Number(s) * 1000; if (typeof SharedArrayBuffer !== 'undefined') { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.max(0, end - Date.now())); } else while (Date.now() < end); }
 function sb_date(t, utc) { const x = Number(t); if (!Number.isFinite(x)) throw new SbError('fecha no válida'); const d = new Date(Math.floor(x) * 1000); if (Number.isNaN(d.getTime())) throw new SbError('fecha fuera de rango'); return d; }
 function sb_dparts(d, utc) { const g = n => utc ? d['getUTC' + n]() : d['get' + n](); const wd = g('Day'); return { y: g('FullYear'), mo: g('Month') + 1, d: g('Date'), h: g('Hours'), mi: g('Minutes'), s: g('Seconds'), wd: wd === 0 ? 7 : wd }; }
 const nat_time_local = t => { const p = sb_dparts(sb_date(t), false); return [p.y, p.mo, p.d, p.h, p.mi, p.s, p.wd].map(BigInt); };
@@ -323,7 +323,7 @@ function sb_make(y, mo, d, h, mi, s, utc) {
 }
 const nat_time_make = (...a) => sb_make(...a, false), nat_time_make_utc = (...a) => sb_make(...a, true);
 
-function ui_wait(ms) { nat_time_sleep(Number(ms) / 1000); }
+function ui_wait(ms) { return nat_time_sleep(Number(ms) / 1000); }
 
 // ---- fs (node) ----
 function sb_ioerr(what, p, e) { const why = e.code === 'ENOENT' ? 'no existe' : e.code === 'EACCES' || e.code === 'EPERM' ? 'permiso denegado' : e.code === 'EEXIST' ? 'ya existe' : e.message; return new SbError('no puedo ' + what + " '" + p + "': " + why); }
