@@ -78,7 +78,7 @@ impl Parser {
                     if self.peek().kind != Kind::Str { return Err(self.err("se esperaba el nombre del núcleo entre comillas")); }
                     let target = self.next().text;
                     self.expect_sym(")")?;
-                    if !["matmul", "matmul_mat", "punto", "raiz"].contains(&target.as_str()) { return Err(self.err("@acelera: núcleo desconocido (hay \"matmul\", \"matmul_mat\", \"punto\" y \"raiz\")")); }
+                    if !["matmul", "matmul_mat", "punto", "raiz", "suma"].contains(&target.as_str()) { return Err(self.err("@acelera: núcleo desconocido (hay \"matmul\", \"matmul_mat\", \"punto\", \"raiz\" y \"suma\")")); }
                     // @fast puede ir detrás, para las salidas y el caso en que no se acelera
                     let mut fast = false;
                     if self.is_sym("@") {

@@ -652,6 +652,7 @@ fn define(
                 "matmul" => ("rt_acc_matmul", &[arr, arr, arr, Ty::I, Ty::I, Ty::I]),
                 "matmul_mat" => ("rt_acc_matmul_mat", &[arr, arr, arr, Ty::I, Ty::I, Ty::I]),
                 "punto" => ("rt_acc_punto", &[arr, arr]),
+                "suma" => ("rt_acc_suma", &[arr, arr, arr]),
                 _ => ("rt_acc_raiz", &[arr, arr]),
             };
             let devuelve = if nombre == "punto" { Ty::F } else { Ty::V };
@@ -704,7 +705,7 @@ fn only_called_from_top(p: &Program) -> bool {
 }
 
 /// Variable raíz de un destino (`a`, `a[i]`, `a.f[i]`...).
-const FALLIBLE: [&str; 13] = ["rt_acc_matmul_mat", "rt_acc_punto", "rt_acc_matmul", "rt_acc_raiz", "rt_dict_get", "rt_native", "rt_gui", "rt_str_index", "rt_str_repeat", "rt_str_chr", "rt_str_ord", "rt_str_to_int", "rt_str_to_float"];
+const FALLIBLE: [&str; 14] = ["rt_acc_suma", "rt_acc_matmul_mat", "rt_acc_punto", "rt_acc_matmul", "rt_acc_raiz", "rt_dict_get", "rt_native", "rt_gui", "rt_str_index", "rt_str_repeat", "rt_str_chr", "rt_str_ord", "rt_str_to_int", "rt_str_to_float"];
 
 fn root_var(e: &Expr) -> Option<&str> {
     match &e.k {

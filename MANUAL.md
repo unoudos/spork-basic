@@ -322,11 +322,12 @@ Medido (2000 FFT de 4096 puntos): 180 ms → 91 ms; Node 146 ms. Un FIR de 64 ta
 
 ### `@acelera` (núcleos nativos)
 
-Sustituye el cuerpo de una función por un núcleo escrito en Rust. Solo hay cuatro y la función tiene que declarar exactamente estos parámetros:
+Sustituye el cuerpo de una función por un núcleo escrito en Rust. Solo hay cinco y la función tiene que declarar exactamente estos parámetros:
 
 | Núcleo | Parámetros | Qué hace |
 |---|---|---|
 | `"raiz"` | `([float] a, ref [float] r)` | `r[i] = sqrt(a[i])` |
+| `"suma"` | `([float] a, [float] b, ref [float] r)` | `r[i] = a[i] + b[i]` |
 | `"punto"` | `([float] a, [float] b) -> float` | producto escalar |
 | `"matmul"` | `([float] a, [float] b, ref [float] c, int n, int m, int p)` | `c += a (n×m) · b (m×p)`, por filas; usa varios núcleos |
 | `"matmul_mat"` | los mismos | igual, con las matrices de `mat` (filas y columnas en las dos primeras casillas) |

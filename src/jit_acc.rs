@@ -103,11 +103,32 @@ pub extern "C" fn rt_acc_punto(a: *const Hdr, b: *const Hdr, line: i64) -> f64 {
     escalar(x, y)
 }
 
+#[inline(always)]
+fn sumas(a: *const f64, b: *const f64, r: *mut f64, n: usize) {
+    // con punteros porque `r` puede ser `a` o `b`
+    for i in 0..n { unsafe { *r.add(i) = *a.add(i) + *b.add(i); } }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn sumas_avx2(a: *const f64, b: *const f64, r: *mut f64, n: usize) { sumas(a, b, r, n) }
+
+/// r[i] = a[i] + b[i]
+pub extern "C" fn rt_acc_suma(a: *const Hdr, b: *const Hdr, r: *mut Hdr, line: i64) {
+    let n = unsafe { (*a).len };
+    if unsafe { (*b).len } < n || unsafe { (*r).len } < n { return fail(line, "suma: las listas no miden lo mismo"); }
+    let (x, y, z, n) = unsafe { ((*a).data as *const f64, (*b).data as *const f64, (*r).data as *mut f64, n as usize) };
+    #[cfg(target_arch = "x86_64")]
+    if is_x86_feature_detected!("avx2") { unsafe { sumas_avx2(x, y, z, n) }; return; }
+    sumas(x, y, z, n);
+}
+
 pub fn table() -> Vec<(&'static str, *const u8, &'static str, &'static str)> {
     vec![
         ("rt_acc_matmul", rt_acc_matmul as *const u8, "iiiiiii", ""),
         ("rt_acc_matmul_mat", rt_acc_matmul_mat as *const u8, "iiiiiii", ""),
         ("rt_acc_punto", rt_acc_punto as *const u8, "iii", "f"),
+        ("rt_acc_suma", rt_acc_suma as *const u8, "iiii", ""),
         ("rt_acc_raiz", rt_acc_raiz as *const u8, "iii", ""),
     ]
 }

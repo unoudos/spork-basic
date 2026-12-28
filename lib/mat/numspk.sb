@@ -58,7 +58,7 @@ fn linspace(float a, float b, int n) -> [float] {
 // ---------- elemento a elemento ----------
 
 // a + b
-@fast
+@acelera("suma") @fast
 fn k_suma([float] a, [float] b, ref [float] r) { for i in 0..len(a) { r[i] = a[i] + b[i] } }
 fn suma_en([float] a, [float] b, ref [float] r) {
     iguales(len(a), len(b))
