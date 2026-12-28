@@ -1,4 +1,4 @@
-//! Runtime de diccionarios para el JIT: `{string|int: int|float|bool|string|struct}`, ordenados por inserción.
+//! Runtime de diccionarios para el JIT: `{string|int: int|float|bool|string|struct|array}`, ordenados por inserción.
 //!
 //! Un diccionario es un puntero a `JD`. Los valores se guardan como palabras de 64 bits
 //! (int, bits del float, 0/1 para bool, o un string propio del diccionario). Las lecturas de strings
@@ -7,8 +7,11 @@
 //! Un struct (sin arrays) se guarda en un bloque propio del diccionario y también se lee prestado. Al
 //! reasignar la clave se escribe encima del mismo bloque, y al quitarla el bloque va a la basura
 //! (`rt_trash`), así que un préstamo nunca queda colgando.
+//!
+//! Un array es propio del diccionario y se lee prestado; al reasignar o quitar la clave el anterior
+//! también va a la basura.
 use super::strs::{fail, make, rt_str_clone, rt_str_free, text};
-use super::{fmt_f, out, rt_arr_new, rt_trash};
+use super::{fmt_f, out, rt_arr_clone_nested, rt_arr_free_nested, rt_arr_new, rt_trash};
 use ahash::AHashMap as HashMap;
 
 enum K { I(i64), S(String) }
@@ -18,7 +21,8 @@ pub struct JD {
     idx_i: HashMap<i64, usize>,
     idx_s: HashMap<String, usize>,
     kstr: bool,
-    /// 0 int, 1 float, 2 bool, 3 string, STRUCT + nº de palabras
+    /// 0 int, 1 float, 2 bool, 3 string, STRUCT + nº de palabras;
+    /// negativo: array, -1 - forma (forma = niveles << 32 | hoja + 1, ver rt_arr_free_nested)
     vkind: i64,
 }
 
@@ -28,7 +32,22 @@ impl JD {
     }
     fn len(&self) -> usize { if self.kstr { self.idx_s.len() } else { self.idx_i.len() } }
     fn words(&self) -> usize { if self.vkind >= STRUCT { (self.vkind - STRUCT).max(1) as usize } else { 0 } }
-    fn drop_val(&self, v: i64) { if self.vkind == 3 { rt_str_free(v); } }
+    /// (niveles, hoja) si los valores son arrays
+    fn shape(&self) -> Option<(i64, i64)> {
+        if self.vkind >= 0 { return None; }
+        let f = -1 - self.vkind;
+        Some((f >> 32, (f & 0xffff_ffff) - 1))
+    }
+    fn drop_val(&self, v: i64) {
+        if self.vkind == 3 { rt_str_free(v); }
+        // puede estar prestado: se aparta y se libera después
+        if self.vkind < 0 { rt_trash(v, 4, -1 - self.vkind); }
+    }
+    /// copia propia de un valor (para strings y arrays; los demás tal cual)
+    fn copy_val(&self, v: i64) -> i64 {
+        if self.vkind == 3 { return rt_str_clone(v); }
+        match self.shape() { Some((lv, leaf)) => rt_arr_clone_nested(v as *mut _, lv, leaf) as i64, None => v }
+    }
     fn iter(&self) -> impl Iterator<Item = &(K, i64)> { self.ents.iter().flatten() }
 }
 
@@ -54,6 +73,7 @@ pub extern "C" fn rt_dict_free(h: i64) {
     if h == 0 { return; }
     let b = unsafe { Box::from_raw(h as *mut JD) };
     if b.vkind == 3 { for (_, v) in b.iter() { rt_str_free(*v); } }
+    if let Some((lv, leaf)) = b.shape() { for (_, v) in b.iter() { rt_arr_free_nested(*v as *mut _, lv, leaf); } }
     let w = b.words();
     if w > 0 { for (_, v) in b.iter() { free_block(*v, w); } }
 }
@@ -62,7 +82,7 @@ pub extern "C" fn rt_dict_clone(h: i64) -> i64 {
     let s = d(h);
     let mut n = JD { ents: Vec::with_capacity(s.len()), idx_i: HashMap::default(), idx_s: HashMap::default(), kstr: s.kstr, vkind: s.vkind };
     for (k, v) in s.iter() {
-        let v2 = if s.vkind == 3 { rt_str_clone(*v) } else if s.words() > 0 { block(*v, s.words()) } else { *v };
+        let v2 = if s.words() > 0 { block(*v, s.words()) } else { s.copy_val(*v) };
         let pos = n.ents.len();
         match k {
             K::I(i) => { n.idx_i.insert(*i, pos); n.ents.push(Some((K::I(*i), v2))); }
@@ -145,7 +165,6 @@ pub extern "C" fn rt_dict_keys(h: i64) -> i64 {
 
 pub extern "C" fn rt_dict_values(h: i64) -> i64 {
     let s = d(h);
-    let str_vals = s.vkind == 3;
     let w = s.words();
     if w > 0 {
         let a = rt_arr_new(s.len() as i64, w as i64);
@@ -153,7 +172,7 @@ pub extern "C" fn rt_dict_values(h: i64) -> i64 {
         for (i, (_, v)) in s.iter().enumerate() { unsafe { std::ptr::copy_nonoverlapping(*v as *const i64, data.add(i * w), w); } }
         return a as i64;
     }
-    arr_of(s.len(), s.iter().map(|(_, v)| if str_vals { rt_str_clone(*v) } else { *v }))
+    arr_of(s.len(), s.iter().map(|(_, v)| s.copy_val(*v)))
 }
 
 pub extern "C" fn rt_print_dict(h: i64) {

@@ -173,13 +173,43 @@ extern "C" fn rt_arr_clone_str(h: *mut Hdr) -> *mut Hdr {
     n
 }
 
+// Arrays anidados: `levels` niveles de arrays por encima de la hoja; `leaf` son las palabras por
+// elemento de la hoja, o -1 si la hoja es un array de strings.
+extern "C" fn rt_arr_free_nested(h: *mut Hdr, levels: i64, leaf: i64) {
+    if h.is_null() { return; }
+    if levels == 0 {
+        if leaf < 0 { rt_arr_free_str(h) } else { rt_arr_free(h, leaf) }
+        return;
+    }
+    unsafe {
+        let hd = &*h;
+        let data = hd.data as *const i64;
+        for i in 0..hd.len as usize { rt_arr_free_nested(*data.add(i) as *mut Hdr, levels - 1, leaf); }
+    }
+    rt_arr_free(h, 1);
+}
+
+extern "C" fn rt_arr_clone_nested(h: *mut Hdr, levels: i64, leaf: i64) -> *mut Hdr {
+    if levels == 0 {
+        return if leaf < 0 { rt_arr_clone_str(h) } else { rt_arr_clone(h, leaf) };
+    }
+    let n = rt_arr_clone(h, 1);
+    unsafe {
+        let hd = &*n;
+        let data = hd.data as *mut i64;
+        for i in 0..hd.len as usize { *data.add(i) = rt_arr_clone_nested(*data.add(i) as *mut Hdr, levels - 1, leaf) as i64; }
+    }
+    n
+}
+
 // ---------- Arrays y diccionarios globales sustituidos ----------
 //
 // Al reasignar un `global` no se puede liberar el valor anterior en el acto: puede estar prestado a quien
 // lo recibió como argumento o lo está recorriendo. Se aparta y se libera entre dos sentencias del nivel
 // superior (o de `main`, si solo se llama desde ahí), donde no queda ningún préstamo vivo.
 
-/// tipo de basura: 0 = array normal, 1 = array de strings, 2 = diccionario, 3 = struct quitado de un diccionario
+/// tipo de basura: 0 = array normal, 1 = array de strings, 2 = diccionario, 3 = struct quitado de un diccionario,
+/// 4 = array anidado (words = niveles << 32 | hoja + 1)
 static GRAVE: Mutex<Vec<(i64, i64, i64)>> = Mutex::new(Vec::new());
 static GRAVE_N: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
 
@@ -197,6 +227,7 @@ extern "C" fn rt_drain() {
             0 => rt_arr_free(h as *mut Hdr, words),
             1 => rt_arr_free_str(h as *mut Hdr),
             3 => dicts::free_block(h, words as usize),
+            4 => rt_arr_free_nested(h as *mut Hdr, words >> 32, (words & 0xffff_ffff) - 1),
             _ => dicts::rt_dict_free(h),
         }
     }
@@ -228,11 +259,23 @@ extern "C" fn rt_memo_put(fid: u32, args: *const i64, n: i64, val: i64) {
 // ---------- Tipos y layouts ----------
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Elem { I, F, B, Str, S(usize), Fn(usize) }
+enum Elem { I, F, B, Str, S(usize), Fn(usize), A(usize) }
+
+/// Tipo de elemento de los arrays anidados: `Elem::A(i)` es un array cuyos elementos son `NESTED[i]`.
+static NESTED: Mutex<Vec<Elem>> = Mutex::new(Vec::new());
+
+fn intern_elem(inner: Elem) -> Elem {
+    let mut v = NESTED.lock().unwrap();
+    if let Some(i) = v.iter().position(|e| *e == inner) { return Elem::A(i); }
+    v.push(inner);
+    Elem::A(v.len() - 1)
+}
+
+fn inner_elem(i: usize) -> Elem { NESTED.lock().unwrap()[i] }
 
 impl Elem {
     fn ty(self) -> Ty {
-        match self { Elem::I => Ty::I, Elem::F => Ty::F, Elem::B => Ty::B, Elem::Str => Ty::Str, Elem::S(i) => Ty::S(i), Elem::Fn(i) => Ty::Fn(i) }
+        match self { Elem::I => Ty::I, Elem::F => Ty::F, Elem::B => Ty::B, Elem::Str => Ty::Str, Elem::S(i) => Ty::S(i), Elem::Fn(i) => Ty::Fn(i), Elem::A(i) => Ty::A(inner_elem(i)) }
     }
 }
 
@@ -262,6 +305,7 @@ fn elem_of(t: Ty) -> Option<Elem> {
         Ty::Str => Some(Elem::Str),
         Ty::S(i) => Some(Elem::S(i)),
         Ty::Fn(i) => Some(Elem::Fn(i)),
+        Ty::A(e) => Some(intern_elem(e)),
         _ => None,
     }
 }
@@ -308,7 +352,8 @@ fn ty_of(t: &AType, sids: &HashMap<String, usize>) -> R<Ty> {
             let e = match ty_of(v, sids)? {
                 Ty::I => Elem::I, Ty::F => Elem::F, Ty::B => Elem::B, Ty::Str => Elem::Str,
                 Ty::S(j) if !ARRS.lock().unwrap().get(j).copied().unwrap_or(false) => Elem::S(j),
-                _ => return Err("JIT: valor de diccionario no soportado (solo int, float, bool, string y structs sin arrays)".into()),
+                Ty::A(x) => intern_elem(x),
+                _ => return Err("JIT: valor de diccionario no soportado (solo int, float, bool, string, arrays y structs sin arrays)".into()),
             };
             Ok(Ty::D(e, ks))
         }
@@ -395,7 +440,7 @@ pub fn compile(p: &Program) -> R<Jit> {
     let isa = cranelift_native::builder().map_err(|e| e.to_string())?
         .finish(settings::Flags::new(fb)).map_err(|e| e.to_string())?;
     let mut jb = JITBuilder::with_isa(isa, cranelift_module::default_libcall_names());
-    let syms: [(&str, *const u8); 27] = [
+    let syms: [(&str, *const u8); 29] = [
         ("rt_fn_static", rt_fn_static as *const u8),
         ("rt_closure_new", rt_closure_new as *const u8),
         ("rt_take_err", rt_take_err as *const u8),
@@ -416,6 +461,8 @@ pub fn compile(p: &Program) -> R<Jit> {
         ("rt_trash", rt_trash as *const u8),
         ("rt_drain", rt_drain as *const u8),
         ("rt_arr_free_str", rt_arr_free_str as *const u8),
+        ("rt_arr_free_nested", rt_arr_free_nested as *const u8),
+        ("rt_arr_clone_nested", rt_arr_clone_nested as *const u8),
         ("rt_arr_clone_str", rt_arr_clone_str as *const u8),
         ("rt_gui", gui_rt::rt_gui as *const u8),
         ("rt_input", gui_rt::rt_input as *const u8),
@@ -429,7 +476,7 @@ pub fn compile(p: &Program) -> R<Jit> {
     let mut module = JITModule::new(jb);
 
     let i64t = types::I64;
-    let imports: [(&'static str, Vec<types::Type>, Vec<types::Type>); 27] = [
+    let imports: [(&'static str, Vec<types::Type>, Vec<types::Type>); 29] = [
         ("rt_fn_static", vec![i64t], vec![i64t]),
         ("rt_closure_new", vec![i64t, i64t], vec![i64t]),
         ("rt_print_int", vec![i64t], vec![]),
@@ -449,6 +496,8 @@ pub fn compile(p: &Program) -> R<Jit> {
         ("rt_trash", vec![i64t, i64t, i64t], vec![]),
         ("rt_drain", vec![], vec![]),
         ("rt_arr_free_str", vec![i64t], vec![]),
+        ("rt_arr_free_nested", vec![i64t, i64t, i64t], vec![]),
+        ("rt_arr_clone_nested", vec![i64t, i64t, i64t], vec![i64t]),
         ("rt_arr_clone_str", vec![i64t], vec![i64t]),
         ("rt_gui", vec![i64t, i64t, i64t, i64t, i64t], vec![i64t]),
         ("rt_input", vec![i64t], vec![i64t]),
@@ -726,6 +775,17 @@ fn body_assigns(body: &[Stmt], n: &str) -> bool {
     })
 }
 
+/// ¿Son la misma variable, literal o elemento? (para reconocer `a[i] = push(a[i], x)`)
+fn same_simple(a: &Expr, b: &Expr) -> bool {
+    match (&a.k, &b.k) {
+        (EK::Var(x), EK::Var(y)) => x == y,
+        (EK::Int(x), EK::Int(y)) => x == y,
+        (EK::Str(x), EK::Str(y)) => x == y,
+        (EK::Index(a, i), EK::Index(b, j)) => same_simple(a, b) && same_simple(i, j),
+        _ => false,
+    }
+}
+
 fn is_place(e: &Expr) -> bool { matches!(e.k, EK::Var(_) | EK::Field(..) | EK::Index(..)) }
 
 struct Tr<'a> {
@@ -840,7 +900,7 @@ impl<'a> Tr<'a> {
             }
             Ty::A(_) => {
                 if op != "=" { return Err("JIT: operador compuesto sobre array".into()); }
-                let (v, vt) = self.own_value(value)?;
+                let (v, vt) = self.own_value_as(value, t)?;
                 if vt != t { return Err("JIT: tipos distintos en asignación".into()); }
                 let old = self.b.ins().load(types::I64, MemFlags::new(), a, 0);
                 self.trash(old, t);
@@ -900,6 +960,11 @@ impl<'a> Tr<'a> {
     /// Libera un array propio; los de strings liberan también sus elementos.
     fn arr_free(&mut self, h: Value, el: Elem) {
         if el == Elem::Str { self.call_rt("rt_arr_free_str", &[h]); }
+        else if let Elem::A(i) = el {
+            let (lv, leaf) = self.nest_shape(i);
+            let (lv, leaf) = (self.iconst(lv), self.iconst(leaf));
+            self.call_rt("rt_arr_free_nested", &[h, lv, leaf]);
+        }
         else { let w = self.iconst(self.stride(el) as i64); self.call_rt("rt_arr_free", &[h, w]); }
     }
 
@@ -926,7 +991,7 @@ impl<'a> Tr<'a> {
 
     fn dict_new(&mut self, e: Elem, ks: bool) -> Value {
         let k = self.iconst(ks as i64);
-        let vk = self.iconst(match e { Elem::I => 0, Elem::F => 1, Elem::B => 2, Elem::S(i) => dicts::STRUCT + self.layouts[i].words as i64, _ => 3 });
+        let vk = self.iconst(match e { Elem::I => 0, Elem::F => 1, Elem::B => 2, Elem::S(i) => dicts::STRUCT + self.layouts[i].words as i64, Elem::A(i) => -1 - self.arr_shape(i), _ => 3 });
         self.call_rt_ret("rt_dict_new", &[k, vk])
     }
 
@@ -945,7 +1010,7 @@ impl<'a> Tr<'a> {
             let (k, kt) = self.ex(ke)?;
             let ks = match kt { Ty::Str => true, Ty::I => false, _ => return Err("JIT: clave de diccionario no soportada".into()) };
             let (v, vt) = self.own_value(ve)?;
-            let e = match vt { Ty::I => Elem::I, Ty::F => Elem::F, Ty::B => Elem::B, Ty::Str => Elem::Str, Ty::S(j) if !self.layouts[j].arrs => Elem::S(j), _ => return Err("JIT: valor de diccionario no soportado".into()) };
+            let e = match vt { Ty::I => Elem::I, Ty::F => Elem::F, Ty::B => Elem::B, Ty::Str => Elem::Str, Ty::S(j) if !self.layouts[j].arrs => Elem::S(j), Ty::A(x) => intern_elem(x), _ => return Err("JIT: valor de diccionario no soportado".into()) };
             match kinds { None => kinds = Some((e, ks)), Some(p) => if p != (e, ks) { return Err("JIT: diccionario con tipos distintos".into()); } }
             let bits = self.dict_bits(v, e);
             items.push((k, ks && !is_place(ke), bits));
@@ -962,11 +1027,12 @@ impl<'a> Tr<'a> {
     /// d[k] = v, d[k] += v ...
     fn dict_assign(&mut self, h: Value, e: Elem, ks: bool, ke: &Expr, op: &str, value: &Expr, line: usize) -> R<()> {
         let (k, ktmp) = self.dict_key(ke, ks)?;
-        let (v, vt) = if e == Elem::Str { self.own_value(value)? } else { self.ex(value)? };
+        let (v, vt) = if matches!(e, Elem::Str | Elem::A(_)) { self.own_value_as(value, e.ty())? } else { self.ex(value)? };
         if vt != e.ty() { return Err("JIT: tipos distintos en asignación".into()); }
         let nv = if op == "=" {
             v
         } else {
+            if matches!(e, Elem::A(_)) { return Err("JIT: operador compuesto sobre array".into()); }
             let l = self.iconst(line as i64);
             let raw = self.call_rt_ret("rt_dict_get", &[h, k, l]);
             let cur = self.dict_from_bits(raw, e);
@@ -1020,7 +1086,11 @@ impl<'a> Tr<'a> {
             }
             _ => {
                 let (k, ktmp) = self.dict_key(&args[1], ks)?;
-                let (dv, dt) = self.ex(&args[2])?;
+                let empty = matches!(&args[2].k, EK::Arr(xs) if xs.is_empty());
+                let (dv, dt) = match e {
+                    Elem::A(j) if empty => (self.arr_new(0, inner_elem(j)), e.ty()),
+                    _ => self.ex(&args[2])?,
+                };
                 if dt != e.ty() { return Err("JIT: el valor por defecto de get tiene otro tipo".into()); }
                 let bits = self.dict_bits(dv, e);
                 let r = self.call_rt_ret("rt_dict_get_or", &[h, k, bits]);
@@ -1028,6 +1098,12 @@ impl<'a> Tr<'a> {
                 if e == Elem::Str { self.free_str(dv, &args[2]); }
                 // un struct se copia: cambiar el resultado no debe tocar el diccionario
                 let r = if let Elem::S(id) = e { self.struct_copy(r, id) } else { r };
+                // un array: quien lo recibe es su dueño, así que se copia
+                let r = if let Elem::A(j) = e {
+                    let c = self.arr_clone(r, inner_elem(j));
+                    self.free_arr(dv, &args[2], inner_elem(j));
+                    c
+                } else { r };
                 self.free_dict(h, &args[0]);
                 Ok((self.dict_from_bits(r, e), e.ty()))
             }
@@ -1151,6 +1227,24 @@ impl<'a> Tr<'a> {
         match e { Elem::S(i) => self.layouts[i].words.max(1), _ => 1 }
     }
 
+    /// (niveles, hoja) de un array cuyos elementos son arrays `NESTED[i]` (ver rt_arr_free_nested)
+    fn nest_shape(&self, i: usize) -> (i64, i64) {
+        let mut levels = 1;
+        let mut e = inner_elem(i);
+        while let Elem::A(j) = e { levels += 1; e = inner_elem(j); }
+        (levels, if e == Elem::Str { -1 } else { self.stride(e) as i64 })
+    }
+
+    /// forma empaquetada (niveles << 32 | hoja + 1) de un array cuyos elementos son `NESTED[i]`,
+    /// cuando ese array es el valor de un diccionario
+    fn arr_shape(&self, i: usize) -> i64 {
+        let mut levels = 0i64;
+        let mut e = inner_elem(i);
+        while let Elem::A(j) = e { levels += 1; e = inner_elem(j); }
+        let leaf = if e == Elem::Str { -1 } else { self.stride(e) as i64 };
+        (levels << 32) | (leaf + 1)
+    }
+
     fn arr_len(&mut self, h: Value) -> Value { self.b.ins().load(types::I64, MemFlags::new(), h, 0) }
     fn arr_data(&mut self, h: Value) -> Value { self.b.ins().load(types::I64, MemFlags::new(), h, 16) }
 
@@ -1162,6 +1256,11 @@ impl<'a> Tr<'a> {
 
     fn arr_clone(&mut self, h: Value, e: Elem) -> Value {
         if e == Elem::Str { return self.call_rt_ret("rt_arr_clone_str", &[h]); }
+        if let Elem::A(i) = e {
+            let (lv, leaf) = self.nest_shape(i);
+            let (lv, leaf) = (self.iconst(lv), self.iconst(leaf));
+            return self.call_rt_ret("rt_arr_clone_nested", &[h, lv, leaf]);
+        }
         let w = self.iconst(self.stride(e) as i64);
         self.call_rt_ret("rt_arr_clone", &[h, w])
     }
@@ -1231,6 +1330,14 @@ impl<'a> Tr<'a> {
             self.store_elem(addr, v, e);
         }
         Ok((h, Ty::A(e)))
+    }
+
+    /// Como own_value, pero un `[]` suelto toma el tipo del sitio donde va (`fila = []`).
+    fn own_value_as(&mut self, e: &Expr, want: Ty) -> R<(Value, Ty)> {
+        if let (EK::Arr(xs), Ty::A(el)) = (&e.k, want) {
+            if xs.is_empty() { return Ok((self.arr_new(0, el), want)); }
+        }
+        self.own_value(e)
     }
 
     /// Evalúa e; si es un struct/array que viene de un lugar (variable/campo/índice), lo copia.
@@ -1330,6 +1437,7 @@ impl<'a> Tr<'a> {
                 self.arr_free(keys, ke);
                 self.arr_free(vals, ve);
             }
+            Ty::D(Elem::A(_), _) => return Err("JIT: print de un diccionario de arrays".into()),
             Ty::D(..) => self.call_rt("rt_print_dict", &[v]),
             Ty::Str => self.call_rt(if top { "rt_print_strh" } else { "rt_print_strq" }, &[v]),
             Ty::S(id) => {
@@ -1409,6 +1517,7 @@ impl<'a> Tr<'a> {
     fn trash(&mut self, h: Value, t: Ty) {
         let (kind, words) = match t {
             Ty::A(Elem::Str) => (1, 1),
+            Ty::A(Elem::A(i)) => { let (lv, leaf) = self.nest_shape(i); (4, (lv << 32) | (leaf + 1)) }
             Ty::A(e) => (0, self.stride(e) as i64),
             _ => (2, 0),
         };
@@ -1486,6 +1595,33 @@ impl<'a> Tr<'a> {
                         }
                     }
                 }
+                if let (EK::Index(b, i), EK::Call(f, args)) = (&target.k, &value.k) {
+                    if op == "=" && f == "push" && args.len() == 2 {
+                        if let EK::Index(b2, i2) = &args[0].k {
+                            if same_simple(b, b2) && same_simple(i, i2) {
+                                let (h, t) = self.ex(b)?;
+                                if let Ty::A(Elem::A(k)) | Ty::D(Elem::A(k), _) = t {
+                                    let e = inner_elem(k);
+                                    let (v, vt) = self.own_value(&args[1])?;
+                                    if vt != e.ty() { return Err("JIT: push con tipo distinto".into()); }
+                                    let row = if let Ty::D(_, ks) = t {
+                                        let (key, ktmp) = self.dict_key(i, ks)?;
+                                        let l = self.iconst(target.line as i64);
+                                        let row = self.call_rt_ret("rt_dict_get", &[h, key, l]);
+                                        if ktmp { self.call_rt("rt_str_free", &[key]); }
+                                        row
+                                    } else {
+                                        let (addr, _) = self.index_addr_of(h, t, i, target.line)?;
+                                        self.b.ins().load(types::I64, MemFlags::new(), addr, 0)
+                                    };
+                                    let slot = self.arr_push_slot(row, e);
+                                    self.store_elem(slot, v, e);
+                                    return Ok(());
+                                }
+                            }
+                        }
+                    }
+                }
                 match &target.k {
                     EK::Var(n) => {
                         let (var, t) = match self.lookup(n) {
@@ -1512,7 +1648,7 @@ impl<'a> Tr<'a> {
                             }
                             Ty::A(_) => {
                                 if op != "=" { return Err("JIT: operador compuesto sobre array".into()); }
-                                let (v, vt) = self.own_value(value)?;
+                                let (v, vt) = self.own_value_as(value, t)?;
                                 if vt != t { return Err("JIT: tipos distintos en asignación".into()); }
                                 if let Ty::A(e) = t {
                                     let old = self.b.use_var(var);
@@ -1568,7 +1704,7 @@ impl<'a> Tr<'a> {
                             }
                             _ => unreachable!(),
                         };
-                        let (v, vt) = if ft == Ty::Str || matches!(ft, Ty::A(_)) { self.own_value(value)? } else { self.ex(value)? };
+                        let (v, vt) = if ft == Ty::Str || matches!(ft, Ty::A(_)) { self.own_value_as(value, ft)? } else { self.ex(value)? };
                         if vt != ft { return Err("JIT: tipos distintos en asignación".into()); }
                         match ft {
                             Ty::S(id) => {
@@ -1577,7 +1713,12 @@ impl<'a> Tr<'a> {
                             }
                             Ty::A(_) => {
                                 if op != "=" { return Err("JIT: operador compuesto sobre array".into()); }
-                                // el array anterior se queda (no se libera: puede compartirse con otra copia)
+                                // el array anterior se queda (no se libera: puede compartirse con otra copia);
+                                // si es un elemento de otro array sí es solo suyo: se aparta y se libera después
+                                if matches!(&target.k, EK::Index(..)) {
+                                    let old = self.b.ins().load(types::I64, MemFlags::new(), addr, 0);
+                                    self.trash(old, ft);
+                                }
                                 self.b.ins().store(MemFlags::new(), v, addr, 0);
                             }
                             _ => {
@@ -1769,7 +1910,7 @@ impl<'a> Tr<'a> {
                         self.b.ins().return_(&[]);
                     }
                     (Some(e), _) => {
-                        let (v, t) = self.own_value(e)?;
+                        let (v, t) = self.own_value_as(e, self.ret)?;
                         if t != self.ret { return Err("JIT: tipo de retorno distinto".into()); }
                         if let Some(ss) = self.memo_slot {
                             let key = self.b.ins().stack_addr(types::I64, ss, 0);
@@ -1879,6 +2020,7 @@ impl<'a> Tr<'a> {
                     if ktmp { self.call_rt("rt_str_free", &[k]); }
                     let raw = if is_place(b) { raw } else {
                         let r2 = if el == Elem::Str { self.call_rt_ret("rt_str_clone", &[raw]) }
+                            else if let Elem::A(j) = el { self.arr_clone(raw, inner_elem(j)) }
                             else if let Elem::S(id) = el { self.struct_copy(raw, id) }
                             else { raw };
                         self.call_rt("rt_dict_free", &[h]);
@@ -1918,7 +2060,7 @@ impl<'a> Tr<'a> {
                 for (fname, ft, off) in &lay.fields {
                     let fe = fields.iter().find(|x| x.0 == *fname).map(|x| &x.1)
                         .ok_or_else(|| format!("JIT: falta el campo '{}'", fname))?;
-                    let (v, vt) = if *ft == Ty::Str || matches!(ft, Ty::A(_)) { self.own_value(fe)? } else { self.ex(fe)? };
+                    let (v, vt) = if *ft == Ty::Str || matches!(ft, Ty::A(_)) { self.own_value_as(fe, *ft)? } else { self.ex(fe)? };
                     if vt != *ft { return Err(format!("JIT: el campo '{}' tiene otro tipo", fname)); }
                     let addr = if *off == 0 { tmp } else { self.b.ins().iadd_imm(tmp, (*off * 8) as i64) };
                     match ft {
@@ -2293,7 +2435,7 @@ impl<'a> Tr<'a> {
                 if args.len() != 2 { return Err("JIT: push espera 2 argumentos".into()); }
                 let (a, t) = self.ex(&args[0])?;
                 let e = match t { Ty::A(e) => e, _ => return Err("JIT: push necesita un array".into()) };
-                let (v, vt) = if e == Elem::Str { self.own_value(&args[1])? } else { self.ex(&args[1])? };
+                let (v, vt) = if matches!(e, Elem::Str | Elem::A(_)) { self.own_value(&args[1])? } else { self.ex(&args[1])? };
                 if vt != e.ty() { return Err("JIT: push con tipo distinto".into()); }
                 let h2 = if is_place(&args[0]) { self.arr_clone(a, e) } else { a };
                 let slot = self.arr_push_slot(h2, e);
