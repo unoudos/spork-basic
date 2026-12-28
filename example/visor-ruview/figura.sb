@@ -14,14 +14,29 @@ html {
     #pie{position:fixed;bottom:0;left:0;right:0;padding:10px;text-align:center}
     #estado{font-size:28px;font-weight:bold}
     #nota{color:#9a9ab5;font-size:13px}
+    .panel{display:none;position:fixed;top:70px;width:180px;background:rgba(9,16,28,.85);border:1px solid #1d2b45;border-radius:12px;padding:12px;font:12px monospace;color:#7f8aa3}
+    .panel h4{margin:0 0 8px;font-size:11px;letter-spacing:2px}
+    .panel div{display:flex;justify-content:space-between;margin:6px 0}
+    .panel b{color:#3ee07f;font-size:16px}
+    #vitales{left:10px} #senal{right:10px} #senal b{color:#4aa8ff;font-size:13px}
+    #onda{width:100%;height:44px}
+    body.obs{background:#08090f}
+    body.obs .panel{display:block}
+    @media (max-width:640px){.panel{top:auto;bottom:100px;width:150px}}
   </style>
   <canvas id="escena"></canvas>
   <div id="barra">
     <input id="url"><button id="conectar">Conectar</button>
     <button data-e="nadie">Nadie</button><button data-e="quieto">Quieto</button>
     <button data-e="camina">Camina</button><button data-e="cae">Cae</button>
+    <button id="modo">Observatorio</button>
     <span id="origen">sin datos</span>
   </div>
+  <div id="vitales" class="panel"><h4 id="titulo-v">CONSTANTES</h4>
+    <div>Pulso<b id="v-pulso">—</b></div><div>Respiración<b id="v-resp">—</b></div><div>Confianza<b id="v-conf">—</b></div></div>
+  <div id="senal" class="panel"><h4 id="titulo-s">SEÑAL WIFI</h4>
+    <div>RSSI<b id="s-rssi">—</b></div><div>Varianza<b id="s-var">—</b></div><div>Movimiento<b id="s-mov">—</b></div><div>Personas<b id="s-per">—</b></div>
+    <canvas id="onda" width="160" height="44"></canvas></div>
   <div id="pie"><div id="estado">cargando...</div><div id="nota">La figura representa el estado detectado, no la postura real.</div></div>
 }
 
@@ -103,6 +118,100 @@ js {
     figura.grupo.rotation.y = Math.PI;
     escena.add(figura.grupo);
 
+    // ---- modo Observatorio: se añade encima; el modo normal no cambia ----
+    let obs = false, otra = null, reloj = 0, panelT = 0;
+    const historia = [];
+    const fondoNormal = escena.background, fondoObs = new THREE.Color("#08090f");
+    const extra = new THREE.Group();
+    extra.visible = false;
+    escena.add(extra);
+
+    const cupulas = [35, 60, 85, 110].map(r => {
+      const malla = new THREE.LineSegments(
+        new THREE.WireframeGeometry(new THREE.SphereGeometry(r, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2)),
+        new THREE.LineBasicMaterial({ color: "#2450ff", transparent: true, opacity: 0.16, depthWrite: false }));
+      malla.position.set(-60, 0, -20);
+      extra.add(malla);
+      return malla;
+    });
+    const puntos = [];
+    for (let x = -110; x <= 110; x += 10) for (let z = -110; z <= 110; z += 10) puntos.push(x, 0.5, z);
+    const geoPuntos = new THREE.BufferGeometry();
+    geoPuntos.setAttribute("position", new THREE.Float32BufferAttribute(puntos, 3));
+    extra.add(new THREE.Points(geoPuntos, new THREE.PointsMaterial({ color: "#1f9d55", size: 2.2 })));
+
+    const brillo = new THREE.MeshBasicMaterial({ color: "#2dff8a", transparent: true, opacity: 0.8 });
+    function tinta(grupo, encendido) {
+      grupo.traverse(o => {
+        if (!o.isMesh) return;
+        if (encendido && o.material !== brillo) { o.userData.original = o.material; o.material = brillo; }
+        else if (!encendido && o.userData.original) { o.material = o.userData.original; delete o.userData.original; }
+      });
+    }
+
+    function cambiaModo() {
+      obs = !obs;
+      document.body.classList.toggle("obs", obs);
+      el("modo").textContent = obs ? "Modo normal" : "Observatorio";
+      escena.background = obs ? fondoObs : fondoNormal;
+      extra.visible = obs;
+      suelo.visible = !obs;
+      if (obs && !otra) {
+        otra = new FiguraHumano({ color: "#4b7bd6", mujer: false, pelo: "corto hombre 2", arma: "ninguna", semilla: 1 });
+        otra.grupo.visible = false;
+        escena.add(otra.grupo);
+      }
+      if (!obs) { tinta(figura.grupo, false); if (otra) otra.grupo.visible = false; }
+      if (obs && !ultimo && !(ws && ws.readyState === 1)) boton("camina");
+    }
+    el("modo").onclick = cambiaModo;
+
+    const n1 = v => typeof v === "number" ? v.toFixed(1) : "—";
+    function observatorio(dt, m, hay, cae) {
+      reloj += dt;
+      cupulas.forEach((c, i) => c.material.opacity = 0.08 + 0.14 * Math.max(0, Math.sin(reloj * 2.5 - i * 1.2)));
+      const real = !!m && (m.source === "esp32" || m.source === "wifi");
+
+      // la segunda persona solo existe en simulación
+      otra.grupo.visible = !!m && !real && hay && otra.listo;
+      const antesX = otra.grupo.position.x, antesZ = otra.grupo.position.z;
+      const anda = !!m && m.demo_event === "camina";
+      const a = anda ? reloj * 0.5 : 0.8;
+      otra.grupo.position.set(55 + 30 * Math.cos(a), 0, -25 + 30 * Math.sin(a));
+      const vel = anda ? Math.hypot(otra.grupo.position.x - antesX, otra.grupo.position.z - antesZ) / dt : 0;
+      if (vel > 1) otra.grupo.rotation.y = Math.atan2(antesX - otra.grupo.position.x, antesZ - otra.grupo.position.z);
+      otra.anima(dt, { vel: Math.min(vel, 60), suelo: true });
+      tinta(figura.grupo, true);
+      tinta(otra.grupo, true);
+
+      panelT += dt;
+      if (panelT < 0.25) return;
+      panelT = 0;
+      const sim = !!m && !real;
+      const v = (m && m.vital_signs) || {}, f = (m && m.features) || {}, c = (m && m.classification) || {};
+      const onda = Math.sin(reloj * 0.7);
+      el("titulo-v").textContent = sim ? "CONSTANTES (SIMULADAS)" : "CONSTANTES";
+      el("titulo-s").textContent = sim ? "SEÑAL (SIMULADA)" : "SEÑAL WIFI";
+      const pulso = v.heart_rate_bpm || (sim && hay ? 78 + 6 * onda : 0);
+      const resp = v.breathing_rate_bpm || (sim && hay ? 16 + 2 * onda : 0);
+      el("v-pulso").textContent = hay && pulso ? Math.round(pulso) + " lpm" : "—";
+      el("v-resp").textContent = hay && resp ? Math.round(resp) + " rpm" : "—";
+      el("v-conf").textContent = typeof c.confidence === "number" ? Math.round(c.confidence * 100) + " %" : sim ? "90 %" : "—";
+      const rssi = typeof f.mean_rssi === "number" ? f.mean_rssi : sim ? -40 + Math.sin(reloj * 3) : null;
+      el("s-rssi").textContent = rssi === null ? "—" : rssi.toFixed(0) + " dBm";
+      el("s-var").textContent = n1(f.variance ?? (sim ? (anda ? 2.8 : 0.5) : null));
+      el("s-mov").textContent = n1(f.motion_band_power ?? (sim ? (anda ? 7 : 1) : null));
+      el("s-per").textContent = !m ? "—" : !hay ? "0" : sim ? "2" : m.estimated_persons ?? "—";
+      if (rssi !== null) historia.push(rssi);
+      if (historia.length > 60) historia.shift();
+      const g = el("onda").getContext("2d");
+      g.clearRect(0, 0, 160, 44);
+      g.strokeStyle = "#4aa8ff";
+      g.beginPath();
+      historia.forEach((y, i) => g.lineTo(i * 160 / 59, 22 - (y + 40) * 5));
+      g.stroke();
+    }
+
     function mide() {
       pintor.setSize(innerWidth, innerHeight, false);
       camara.aspect = innerWidth / innerHeight;
@@ -132,6 +241,10 @@ js {
       const p = figura.grupo.position;
       if (hay && !estaba) { p.x = destino.x; p.z = destino.z; }
       estaba = hay;
+      // sin mapa de señal (demo manual), en el Observatorio la figura da vueltas
+      if (obs && m && m.source === "manual" && m.demo_event === "camina") {
+        destino = { x: -25 + 45 * Math.cos(ahora / 2500), z: 10 + 35 * Math.sin(ahora / 2500) };
+      }
       let vel = 0;
       const dx = destino.x - p.x, dz = destino.z - p.z, dist = Math.hypot(dx, dz);
       const tope = cae ? 0 : velocidad[c.motion_level] || 0;
@@ -147,6 +260,7 @@ js {
       figura.anima(dt, { vel, suelo: true, muerto: cae });
       const texto = !figura.listo ? "cargando..." : !m ? "esperando datos" : cae ? "¡Caída! (demo)" : nombres[c.motion_level] || "—";
       if (texto !== escrito) el("estado").textContent = escrito = texto;
+      if (obs) observatorio(dt, m, hay, cae);
       pintor.render(escena, camara);
       requestAnimationFrame(cuadro);
     }
