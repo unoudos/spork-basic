@@ -2226,7 +2226,14 @@ impl<'a> Tr<'a> {
         let (x, tx) = self.ex(a)?;
         let (y, ty) = self.ex(b)?;
         if tx != ty { return Err("JIT: operandos de tipos distintos".into()); }
-        if tx == Ty::J { return Err("JIT: operar con valores json aún no está soportado".into()); }
+        if tx == Ty::J {
+            if op != "==" && op != "!=" { return Err("JIT: entre valores json solo valen == y !=".into()); }
+            let r = self.call_rt_ret("rt_json_eq", &[x, y]);
+            self.free_str(x, a);
+            self.free_str(y, b);
+            let cc = if op == "==" { IntCC::NotEqual } else { IntCC::Equal };
+            return Ok((self.b.ins().icmp_imm(cc, r, 0), Ty::B));
+        }
         if tx == Ty::Str { return self.str_bin(op, x, y, a, b); }
         let v = self.arith(op, x, y, tx, line)?;
         let rt = if matches!(op, "<" | ">" | "<=" | ">=" | "==" | "!=") { Ty::B } else { tx };

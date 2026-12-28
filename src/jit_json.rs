@@ -120,6 +120,9 @@ extern "C" fn rt_json_items(h: i64, line: i64) -> i64 {
     a as i64
 }
 
+/// `==` entre dos json: compara los árboles, como el intérprete
+extern "C" fn rt_json_eq(a: i64, b: i64) -> i64 { (node(a) == node(b)) as i64 }
+
 extern "C" fn rt_json_text(h: i64) -> i64 { make(&crate::json::text(&node(h), false)) }
 
 /// (nombre, puntero, parámetros, retornos), como las tablas de strings y diccionarios
@@ -132,6 +135,7 @@ pub fn table() -> Vec<(&'static str, *const u8, &'static str, &'static str)> {
         ("rt_json_at_int", rt_json_at_int as *const u8, "iii", "i"),
         ("rt_json_len", rt_json_len as *const u8, "ii", "i"),
         ("rt_json_items", rt_json_items as *const u8, "ii", "i"),
+        ("rt_json_eq", rt_json_eq as *const u8, "ii", "i"),
         ("rt_json_text", rt_json_text as *const u8, "i", "i"),
     ]
 }
