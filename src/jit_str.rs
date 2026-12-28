@@ -63,8 +63,31 @@ fn char_str(c: char) -> i64 {
     if c.is_ascii() { ascii_char(c as u8) } else { make(&c.to_string()) }
 }
 
+/// marca en `ascii` de un JStr que no es texto sino un valor json: `ptr` es un `Box<Rc<JV>>`
+const JSON_MARK: i64 = 2;
+
+pub(super) fn box_json(j: std::rc::Rc<crate::json::JV>) -> i64 {
+    let p = Box::into_raw(Box::new(j)) as *mut u8;
+    Box::into_raw(Box::new(JStr { len: 0, cap: 1, ptr: p, ascii: JSON_MARK })) as i64
+}
+
+pub(super) fn json_ref<'a>(h: i64) -> Option<&'a std::rc::Rc<crate::json::JV>> {
+    jstr(h).filter(|j| j.ascii == JSON_MARK).map(|j| unsafe { &*(j.ptr as *const std::rc::Rc<crate::json::JV>) })
+}
+
+pub(super) fn json_mut<'a>(h: i64) -> Option<&'a mut std::rc::Rc<crate::json::JV>> {
+    jstr(h).filter(|j| j.ascii == JSON_MARK).map(|j| unsafe { &mut *(j.ptr as *mut std::rc::Rc<crate::json::JV>) })
+}
+
 pub extern "C" fn rt_str_free(h: i64) {
     if let Some(j) = jstr(h) {
+        if j.ascii == JSON_MARK {
+            unsafe {
+                drop(Box::from_raw(j.ptr as *mut std::rc::Rc<crate::json::JV>));
+                drop(Box::from_raw(h as *mut JStr));
+            }
+            return;
+        }
         if j.cap == 0 { return; }
         unsafe {
             drop(Vec::from_raw_parts(j.ptr, j.len as usize, j.cap as usize));
@@ -74,6 +97,7 @@ pub extern "C" fn rt_str_free(h: i64) {
 }
 
 pub extern "C" fn rt_str_clone(h: i64) -> i64 {
+    if let Some(j) = json_ref(h) { return box_json(j.clone()); }
     match jstr(h) { None => make(""), Some(j) => if j.cap == 0 { h } else { make(text(h)) } }
 }
 
@@ -242,8 +266,14 @@ pub extern "C" fn rt_str_to_float(h: i64, line: i64) -> f64 {
     }
 }
 
-pub extern "C" fn rt_print_strh(h: i64) { out(text(h)); }
-pub extern "C" fn rt_print_strq(h: i64) { out("\""); out(text(h)); out("\""); }
+// un json se imprime igual suelto que dentro de un array o struct: sin comillas añadidas
+pub extern "C" fn rt_print_strh(h: i64) {
+    match json_ref(h) { Some(j) => out(&crate::json::text(j, false)), None => out(text(h)) }
+}
+pub extern "C" fn rt_print_strq(h: i64) {
+    if json_ref(h).is_some() { rt_print_strh(h); return; }
+    out("\""); out(text(h)); out("\"");
+}
 
 /// (nombre, puntero, parámetros, retornos); 'i' = i64, 'f' = f64.
 pub fn table() -> Vec<(&'static str, *const u8, &'static str, &'static str)> {

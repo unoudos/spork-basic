@@ -111,7 +111,11 @@ pub extern "C" fn rt_native(idx: i64, args: *const i64, kinds: i64, n: i64, line
     for k in 0..n {
         let w = unsafe { *args.add(k as usize) };
         vs.push(match (kinds >> (2 * k)) & 3 {
-            1 => Value::Str(Rc::new(text(w).to_string())),
+            1 => match super::strs::json_ref(w) {
+                Some(j) => Value::Json(j.clone()),
+                None if crate::native::sig(idx as usize).0.chars().nth(k as usize) == Some('j') => Value::Json(Rc::new(crate::json::JV::Null)),
+                None => Value::Str(Rc::new(text(w).to_string())),
+            },
             2 => Value::Float(f64::from_bits(w as u64)),
             3 => unsafe {
                 // array: de strings si el parámetro nativo es 'a', de ints si es 'l'
@@ -132,11 +136,12 @@ pub extern "C" fn rt_native(idx: i64, args: *const i64, kinds: i64, n: i64, line
         Ok(Value::Bool(b)) => b as i64,
         Ok(Value::Float(f)) => f.to_bits() as i64,
         Ok(Value::Str(s)) => make(&s),
+        Ok(Value::Json(j)) => super::strs::box_json(j),
         Ok(Value::Arr(items)) => unsafe {
             let h = super::rt_arr_new(items.len() as i64, 1);
             let data = (*h).data as *mut i64;
             for (k, it) in items.iter().enumerate() {
-                match it { Value::Str(s) => *data.add(k) = make(s), Value::Int(i) => *data.add(k) = *i, _ => {} }
+                match it { Value::Str(s) => *data.add(k) = make(s), Value::Int(i) => *data.add(k) = *i, Value::Json(j) => *data.add(k) = super::strs::box_json(j.clone()), _ => {} }
             }
             h as i64
         },

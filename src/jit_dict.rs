@@ -130,7 +130,7 @@ pub extern "C" fn rt_dict_get(h: i64, k: i64, line: i64) -> i64 {
 pub extern "C" fn rt_dict_get_or(h: i64, k: i64, def: i64) -> i64 {
     let s = d(h);
     let v = match s.find(k) { Some(i) => s.ents[i].as_ref().unwrap().1, None => def };
-    if s.vkind == 3 { make(text(v)) } else { v }
+    if s.vkind == 3 { rt_str_clone(v) } else { v }
 }
 
 pub extern "C" fn rt_dict_has(h: i64, k: i64) -> i64 { d(h).find(k).is_some() as i64 }
@@ -175,6 +175,12 @@ pub extern "C" fn rt_dict_values(h: i64) -> i64 {
     arr_of(s.len(), s.iter().map(|(_, v)| s.copy_val(*v)))
 }
 
+/// pares (clave, valor) en el orden de inserción
+pub(super) fn entries(h: i64) -> Vec<(i64, i64)> {
+    let s = d(h);
+    s.iter().map(|(k, v)| (match k { K::I(i) => *i, K::S(t) => make(t) }, *v)).collect()
+}
+
 pub extern "C" fn rt_print_dict(h: i64) {
     let s = d(h);
     out("{");
@@ -186,7 +192,7 @@ pub extern "C" fn rt_print_dict(h: i64) {
             0 => out(&v.to_string()),
             1 => out(&fmt_f(f64::from_bits(*v as u64))),
             2 => out(if *v != 0 { "true" } else { "false" }),
-            _ => out(&format!("\"{}\"", text(*v))),
+            _ => super::strs::rt_print_strq(*v),
         }
     }
     out("}");

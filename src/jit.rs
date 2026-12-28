@@ -32,6 +32,8 @@ mod strs;
 mod dicts;
 #[path = "jit_acc.rs"]
 mod acc;
+#[path = "jit_json.rs"]
+mod jsons;
 #[path = "jit_gui.rs"]
 mod gui_rt;
 
@@ -259,7 +261,7 @@ extern "C" fn rt_memo_put(fid: u32, args: *const i64, n: i64, val: i64) {
 // ---------- Tipos y layouts ----------
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Elem { I, F, B, Str, S(usize), Fn(usize), A(usize) }
+enum Elem { I, F, B, Str, J, S(usize), Fn(usize), A(usize) }
 
 /// Tipo de elemento de los arrays anidados: `Elem::A(i)` es un array cuyos elementos son `NESTED[i]`.
 static NESTED: Mutex<Vec<Elem>> = Mutex::new(Vec::new());
@@ -275,12 +277,12 @@ fn inner_elem(i: usize) -> Elem { NESTED.lock().unwrap()[i] }
 
 impl Elem {
     fn ty(self) -> Ty {
-        match self { Elem::I => Ty::I, Elem::F => Ty::F, Elem::B => Ty::B, Elem::Str => Ty::Str, Elem::S(i) => Ty::S(i), Elem::Fn(i) => Ty::Fn(i), Elem::A(i) => Ty::A(inner_elem(i)) }
+        match self { Elem::I => Ty::I, Elem::F => Ty::F, Elem::B => Ty::B, Elem::Str => Ty::Str, Elem::J => Ty::J, Elem::S(i) => Ty::S(i), Elem::Fn(i) => Ty::Fn(i), Elem::A(i) => Ty::A(inner_elem(i)) }
     }
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Ty { I, F, B, V, Str, S(usize), A(Elem), Fn(usize), D(Elem, bool) }
+enum Ty { I, F, B, V, Str, J, S(usize), A(Elem), Fn(usize), D(Elem, bool) }
 
 /// Firmas de los tipos función (`Ty::Fn(i)` es la i-ésima). Solo valen firmas con int/float/bool/void:
 /// con strings, arrays o structs hay que gestionar su memoria y el programa se ejecuta en el intérprete.
@@ -303,6 +305,7 @@ fn elem_of(t: Ty) -> Option<Elem> {
         Ty::F => Some(Elem::F),
         Ty::B => Some(Elem::B),
         Ty::Str => Some(Elem::Str),
+        Ty::J => Some(Elem::J),
         Ty::S(i) => Some(Elem::S(i)),
         Ty::Fn(i) => Some(Elem::Fn(i)),
         Ty::A(e) => Some(intern_elem(e)),
@@ -315,7 +318,7 @@ fn cl(t: Ty) -> Option<types::Type> {
         Ty::I => Some(types::I64),
         Ty::F => Some(types::F64),
         Ty::B => Some(types::I8),
-        Ty::Str | Ty::S(_) | Ty::A(_) | Ty::Fn(_) | Ty::D(..) => Some(types::I64),
+        Ty::Str | Ty::J | Ty::S(_) | Ty::A(_) | Ty::Fn(_) | Ty::D(..) => Some(types::I64),
         Ty::V => None,
     }
 }
@@ -340,6 +343,7 @@ fn ty_of(t: &AType, sids: &HashMap<String, usize>) -> R<Ty> {
         AType::Bool => Ok(Ty::B),
         AType::Void => Ok(Ty::V),
         AType::Str => Ok(Ty::Str),
+        AType::Json => Ok(Ty::J),
         AType::Struct(n) => sids.get(n).map(|i| Ty::S(*i)).ok_or_else(|| format!("JIT: struct '{}' desconocido", n)),
         AType::Arr(inner) => {
             let it = ty_of(inner, sids)?;
@@ -350,7 +354,7 @@ fn ty_of(t: &AType, sids: &HashMap<String, usize>) -> R<Ty> {
         AType::Dict(k, v) => {
             let ks = match ty_of(k, sids)? { Ty::Str => true, Ty::I => false, _ => return Err("JIT: clave de diccionario no soportada".into()) };
             let e = match ty_of(v, sids)? {
-                Ty::I => Elem::I, Ty::F => Elem::F, Ty::B => Elem::B, Ty::Str => Elem::Str,
+                Ty::I => Elem::I, Ty::F => Elem::F, Ty::B => Elem::B, Ty::Str => Elem::Str, Ty::J => Elem::J,
                 Ty::S(j) if !ARRS.lock().unwrap().get(j).copied().unwrap_or(false) => Elem::S(j),
                 Ty::A(x) => intern_elem(x),
                 _ => return Err("JIT: valor de diccionario no soportado (solo int, float, bool, string, arrays y structs sin arrays)".into()),
@@ -472,7 +476,7 @@ pub fn compile(p: &Program) -> R<Jit> {
         ("rt_memo_put", rt_memo_put as *const u8),
     ];
     for (n, ptr) in syms { jb.symbol(n, ptr); }
-    for (n, ptr, _, _) in strs::table().into_iter().chain(dicts::table()).chain(acc::table()) { jb.symbol(n, ptr); }
+    for (n, ptr, _, _) in strs::table().into_iter().chain(dicts::table()).chain(acc::table()).chain(jsons::table()) { jb.symbol(n, ptr); }
     let mut module = JITModule::new(jb);
 
     let i64t = types::I64;
@@ -515,7 +519,7 @@ pub fn compile(p: &Program) -> R<Jit> {
         let id = module.declare_function(name, Linkage::Import, &sig).map_err(|e| e.to_string())?;
         rt.insert(name, id);
     }
-    for (name, _, ps, rs) in strs::table().into_iter().chain(dicts::table()).chain(acc::table()) {
+    for (name, _, ps, rs) in strs::table().into_iter().chain(dicts::table()).chain(acc::table()).chain(jsons::table()) {
         let mut sig = module.make_signature();
         let ty = |c: char| if c == 'f' { types::F64 } else { types::I64 };
         for c in ps.chars() { sig.params.push(AbiParam::new(ty(c))); }
@@ -668,7 +672,7 @@ fn define(
         let mut tr = Tr {
             b, module, rt, funcs, layouts, sids, globals,
             scopes: vec![HashMap::new()], lets: vec![vec![]], loops: vec![], loop_depth: vec![], ret, sret,
-            fid, memo_vars: vec![], memo_slot: None, handlers: vec![], errmode: err_mode(), drains, each_depth: 0, fast,
+            fid, memo_vars: vec![], memo_slot: None, handlers: vec![], errmode: err_mode(), drains, each_depth: 0, fast, fresh: Default::default(),
         };
         for (i, (n, t)) in params.iter().enumerate() {
             let v = tr.b.block_params(entry)[i + sret_off];
@@ -755,7 +759,7 @@ fn only_called_from_top(p: &Program) -> bool {
 }
 
 /// Variable raíz de un destino (`a`, `a[i]`, `a.f[i]`...).
-const FALLIBLE: [&str; 14] = ["rt_acc_suma", "rt_acc_matmul_mat", "rt_acc_punto", "rt_acc_matmul", "rt_acc_raiz", "rt_dict_get", "rt_native", "rt_gui", "rt_str_index", "rt_str_repeat", "rt_str_chr", "rt_str_ord", "rt_str_to_int", "rt_str_to_float"];
+const FALLIBLE: [&str; 19] = ["rt_acc_suma", "rt_acc_matmul_mat", "rt_acc_punto", "rt_acc_matmul", "rt_acc_raiz", "rt_dict_get", "rt_json_of", "rt_json_at_str", "rt_json_at_int", "rt_json_len", "rt_json_items", "rt_native", "rt_gui", "rt_str_index", "rt_str_repeat", "rt_str_chr", "rt_str_ord", "rt_str_to_int", "rt_str_to_float"];
 
 fn root_var(e: &Expr) -> Option<&str> {
     match &e.k {
@@ -839,6 +843,8 @@ struct Tr<'a> {
     drains: bool,
     /// `for x in ...` abiertos: el array que se recorre puede ser un global prestado
     each_depth: usize,
+    /// índices `j[k]` ya generados: su resultado es propio, no prestado
+    fresh: std::collections::HashSet<usize>,
 }
 
 impl<'a> Tr<'a> {
@@ -882,7 +888,7 @@ impl<'a> Tr<'a> {
         if let Some(h) = self.handlers.last().copied() { self.b.ins().jump(h, &[]); return; }
         match self.ret {
             Ty::V | Ty::S(_) => { self.b.ins().return_(&[]); }
-            Ty::I | Ty::Str | Ty::A(_) | Ty::Fn(_) | Ty::D(..) => { let z = self.iconst(0); self.b.ins().return_(&[z]); }
+            Ty::I | Ty::Str | Ty::J | Ty::A(_) | Ty::Fn(_) | Ty::D(..) => { let z = self.iconst(0); self.b.ins().return_(&[z]); }
             Ty::F => { let z = self.b.ins().f64const(0.0); self.b.ins().return_(&[z]); }
             Ty::B => { let z = self.b.ins().iconst(types::I8, 0); self.b.ins().return_(&[z]); }
         }
@@ -928,7 +934,7 @@ impl<'a> Tr<'a> {
                 self.trash(old, t);
                 self.b.ins().store(MemFlags::new(), v, a, 0);
             }
-            Ty::Str => {
+            Ty::Str | Ty::J => {
                 let rhs: Option<&Expr> = if op == "+=" { Some(value) } else if op == "=" {
                     match &value.k {
                         EK::Bin(o, l, r) if o == "+" && matches!(&l.k, EK::Var(m) if m == n) => Some(&**r),
@@ -944,7 +950,7 @@ impl<'a> Tr<'a> {
                     self.b.ins().store(MemFlags::new(), r, a, 0);
                 } else if op == "=" {
                     let (nv, vt) = self.own_value(value)?;
-                    if vt != Ty::Str { return Err("JIT: tipos distintos en asignación".into()); }
+                    if vt != t { return Err("JIT: tipos distintos en asignación".into()); }
                     // se lee el valor actual después de evaluar `value` (puede haber llamado a funciones que lo cambian)
                     let cur = self.b.ins().load(types::I64, MemFlags::new(), a, 0);
                     self.call_rt("rt_str_free", &[cur]);
@@ -971,17 +977,17 @@ impl<'a> Tr<'a> {
 
     /// Libera un string temporal (resultado de una expresión que no es una variable/campo/elemento).
     fn free_str(&mut self, v: Value, e: &Expr) {
-        if !is_place(e) { self.call_rt("rt_str_free", &[v]); }
+        if !self.is_place(e) { self.call_rt("rt_str_free", &[v]); }
     }
 
     /// Libera un array temporal (resultado de una expresión que no es una variable/campo/elemento).
     fn free_arr(&mut self, v: Value, e: &Expr, el: Elem) {
-        if !is_place(e) { self.arr_free(v, el); }
+        if !self.is_place(e) { self.arr_free(v, el); }
     }
 
     /// Libera un array propio; los de strings liberan también sus elementos.
     fn arr_free(&mut self, h: Value, el: Elem) {
-        if el == Elem::Str { self.call_rt("rt_arr_free_str", &[h]); }
+        if matches!(el, Elem::Str | Elem::J) { self.call_rt("rt_arr_free_str", &[h]); }
         else if let Elem::A(i) = el {
             let (lv, leaf) = self.nest_shape(i);
             let (lv, leaf) = (self.iconst(lv), self.iconst(leaf));
@@ -992,7 +998,7 @@ impl<'a> Tr<'a> {
 
     /// Libera un diccionario temporal (resultado de una expresión que no es una variable/campo/elemento).
     fn free_dict(&mut self, v: Value, e: &Expr) {
-        if !is_place(e) { self.call_rt("rt_dict_free", &[v]); }
+        if !self.is_place(e) { self.call_rt("rt_dict_free", &[v]); }
     }
 
     fn dict_bits(&mut self, v: Value, e: Elem) -> Value {
@@ -1021,7 +1027,7 @@ impl<'a> Tr<'a> {
     fn dict_key(&mut self, ke: &Expr, ks: bool) -> R<(Value, bool)> {
         let (k, t) = self.ex(ke)?;
         if t != if ks { Ty::Str } else { Ty::I } { return Err("JIT: tipo de clave distinto al del diccionario".into()); }
-        Ok((k, ks && !is_place(ke)))
+        Ok((k, ks && !self.is_place(ke)))
     }
 
     fn dict_lit(&mut self, ps: &[(Expr, Expr)]) -> R<(Value, Ty)> {
@@ -1032,10 +1038,10 @@ impl<'a> Tr<'a> {
             let (k, kt) = self.ex(ke)?;
             let ks = match kt { Ty::Str => true, Ty::I => false, _ => return Err("JIT: clave de diccionario no soportada".into()) };
             let (v, vt) = self.own_value(ve)?;
-            let e = match vt { Ty::I => Elem::I, Ty::F => Elem::F, Ty::B => Elem::B, Ty::Str => Elem::Str, Ty::S(j) if !self.layouts[j].arrs => Elem::S(j), Ty::A(x) => intern_elem(x), _ => return Err("JIT: valor de diccionario no soportado".into()) };
+            let e = match vt { Ty::I => Elem::I, Ty::F => Elem::F, Ty::B => Elem::B, Ty::Str => Elem::Str, Ty::J => Elem::J, Ty::S(j) if !self.layouts[j].arrs => Elem::S(j), Ty::A(x) => intern_elem(x), _ => return Err("JIT: valor de diccionario no soportado".into()) };
             match kinds { None => kinds = Some((e, ks)), Some(p) => if p != (e, ks) { return Err("JIT: diccionario con tipos distintos".into()); } }
             let bits = self.dict_bits(v, e);
-            items.push((k, ks && !is_place(ke), bits));
+            items.push((k, ks && !self.is_place(ke), bits));
         }
         let (e, ks) = kinds.unwrap();
         let h = self.dict_new(e, ks);
@@ -1049,7 +1055,7 @@ impl<'a> Tr<'a> {
     /// d[k] = v, d[k] += v ...
     fn dict_assign(&mut self, h: Value, e: Elem, ks: bool, ke: &Expr, op: &str, value: &Expr, line: usize) -> R<()> {
         let (k, ktmp) = self.dict_key(ke, ks)?;
-        let (v, vt) = if matches!(e, Elem::Str | Elem::A(_)) { self.own_value_as(value, e.ty())? } else { self.ex(value)? };
+        let (v, vt) = if matches!(e, Elem::Str | Elem::J | Elem::A(_)) { self.own_value_as(value, e.ty())? } else { self.ex(value)? };
         if vt != e.ty() { return Err("JIT: tipos distintos en asignación".into()); }
         let nv = if op == "=" {
             v
@@ -1101,7 +1107,7 @@ impl<'a> Tr<'a> {
             }
             "remove" => {
                 let (k, ktmp) = self.dict_key(&args[1], ks)?;
-                let h2 = if is_place(&args[0]) { self.call_rt_ret("rt_dict_clone", &[h]) } else { h };
+                let h2 = if self.is_place(&args[0]) { self.call_rt_ret("rt_dict_clone", &[h]) } else { h };
                 self.call_rt("rt_dict_remove", &[h2, k]);
                 if ktmp { self.call_rt("rt_str_free", &[k]); }
                 Ok((h2, t))
@@ -1117,7 +1123,7 @@ impl<'a> Tr<'a> {
                 let bits = self.dict_bits(dv, e);
                 let r = self.call_rt_ret("rt_dict_get_or", &[h, k, bits]);
                 if ktmp { self.call_rt("rt_str_free", &[k]); }
-                if e == Elem::Str { self.free_str(dv, &args[2]); }
+                if matches!(e, Elem::Str | Elem::J) { self.free_str(dv, &args[2]); }
                 // un struct se copia: cambiar el resultado no debe tocar el diccionario
                 let r = if let Elem::S(id) = e { self.struct_copy(r, id) } else { r };
                 // un array: quien lo recibe es su dueño, así que se copia
@@ -1132,6 +1138,85 @@ impl<'a> Tr<'a> {
         }
     }
 
+    /// `is_place` salvo para `j[k]`, que devuelve un valor nuevo que hay que liberar
+    fn is_place(&self, e: &Expr) -> bool { is_place(e) && !self.fresh.contains(&(e as *const Expr as usize)) }
+
+    /// Llama a `rt(json, línea)` sin comprobar aún el error: primero hay que liberar los temporales.
+    fn json_query(&mut self, rt: &str, h: Value, line: usize) -> Value {
+        let l = self.iconst(line as i64);
+        let em = self.errmode;
+        self.errmode = false;
+        let r = self.call_rt_ret(rt, &[h, l]);
+        self.errmode = em;
+        r
+    }
+
+    fn check_pending(&mut self) { if self.errmode { self.check_err(); } }
+
+    /// Cómo convertir a json un valor de tipo `t`.
+    fn json_desc(&self, t: Ty) -> R<jsons::Desc> {
+        use jsons::Desc;
+        Ok(match t {
+            Ty::I => Desc::I,
+            Ty::F => Desc::F,
+            Ty::B => Desc::B,
+            Ty::Str => Desc::Str,
+            Ty::J => Desc::J,
+            Ty::A(e) => Desc::Arr(Box::new(self.json_desc(e.ty())?), self.stride(e)),
+            Ty::D(e, ks) => Desc::Dict(ks, Box::new(self.json_desc(e.ty())?)),
+            Ty::S(id) => {
+                let mut f = Vec::new();
+                for (n, ft, off) in &self.layouts[id].fields { f.push((n.clone(), *off, self.json_desc(*ft)?)); }
+                Desc::Struct(f)
+            }
+            _ => return Err("JIT: ese valor no se puede convertir a json".into()),
+        })
+    }
+
+    /// Argumento "cualquier valor" de `json.*`: devuelve un json propio (hay que liberarlo).
+    fn json_value(&mut self, e: &Expr) -> R<Value> {
+        // literales: pueden mezclar tipos (`{"a": 1, "b": "x"}`), así que se construyen elemento a elemento
+        let pairs: Option<Vec<(Option<&Expr>, &Expr)>> = match &e.k {
+            EK::Dict(ps) => Some(ps.iter().map(|(k, v)| (Some(k), v)).collect()),
+            EK::Arr(xs) => Some(xs.iter().map(|x| (None, x)).collect()),
+            _ => None,
+        };
+        if let Some(pairs) = pairs {
+            let obj = self.iconst(matches!(e.k, EK::Dict(_)) as i64);
+            let h = self.call_rt_ret("rt_json_new", &[obj]);
+            for (k, v) in pairs {
+                let k = match k { Some(k) => Some(self.json_value(k)?), None => None };
+                let v = self.json_value(v)?;
+                let kv = match k { Some(k) => k, None => self.iconst(0) };
+                self.call_rt("rt_json_add", &[h, kv, v]);
+                if let Some(k) = k { self.call_rt("rt_str_free", &[k]); }
+                self.call_rt("rt_str_free", &[v]);
+            }
+            return Ok(h);
+        }
+        let (v, t) = self.ex(e)?;
+        let desc = Box::into_raw(Box::new(self.json_desc(t)?)) as i64;
+        let w = match t {
+            Ty::F => self.b.ins().bitcast(types::I64, MemFlags::new(), v),
+            Ty::B => self.b.ins().uextend(types::I64, v),
+            _ => v,
+        };
+        let d = self.iconst(desc);
+        let l = self.iconst(e.line as i64);
+        let em = self.errmode;
+        self.errmode = false;
+        let r = self.call_rt_ret("rt_json_of", &[w, d, l]);
+        self.errmode = em;
+        match t {
+            Ty::Str | Ty::J => self.free_str(v, e),
+            Ty::A(el) => self.free_arr(v, e, el),
+            Ty::D(..) => self.free_dict(v, e),
+            _ => {}
+        }
+        self.check_pending();
+        Ok(r)
+    }
+
     fn dead_block(&mut self) {
         let d = self.b.create_block();
         self.b.switch_to_block(d);
@@ -1141,7 +1226,7 @@ impl<'a> Tr<'a> {
         self.free_scopes_from(0);
         match self.ret {
             Ty::V | Ty::S(_) => { self.b.ins().return_(&[]); }
-            Ty::I | Ty::Str | Ty::A(_) | Ty::Fn(_) | Ty::D(..) => { let z = self.iconst(0); self.b.ins().return_(&[z]); }
+            Ty::I | Ty::Str | Ty::J | Ty::A(_) | Ty::Fn(_) | Ty::D(..) => { let z = self.iconst(0); self.b.ins().return_(&[z]); }
             Ty::F => { let z = self.b.ins().f64const(0.0); self.b.ins().return_(&[z]); }
             Ty::B => { let z = self.b.ins().iconst(types::I8, 0); self.b.ins().return_(&[z]); }
         }
@@ -1254,7 +1339,7 @@ impl<'a> Tr<'a> {
         let mut levels = 1;
         let mut e = inner_elem(i);
         while let Elem::A(j) = e { levels += 1; e = inner_elem(j); }
-        (levels, if e == Elem::Str { -1 } else { self.stride(e) as i64 })
+        (levels, if matches!(e, Elem::Str | Elem::J) { -1 } else { self.stride(e) as i64 })
     }
 
     /// forma empaquetada (niveles << 32 | hoja + 1) de un array cuyos elementos son `NESTED[i]`,
@@ -1263,7 +1348,7 @@ impl<'a> Tr<'a> {
         let mut levels = 0i64;
         let mut e = inner_elem(i);
         while let Elem::A(j) = e { levels += 1; e = inner_elem(j); }
-        let leaf = if e == Elem::Str { -1 } else { self.stride(e) as i64 };
+        let leaf = if matches!(e, Elem::Str | Elem::J) { -1 } else { self.stride(e) as i64 };
         (levels << 32) | (leaf + 1)
     }
 
@@ -1277,7 +1362,7 @@ impl<'a> Tr<'a> {
     }
 
     fn arr_clone(&mut self, h: Value, e: Elem) -> Value {
-        if e == Elem::Str { return self.call_rt_ret("rt_arr_clone_str", &[h]); }
+        if matches!(e, Elem::Str | Elem::J) { return self.call_rt_ret("rt_arr_clone_str", &[h]); }
         if let Elem::A(i) = e {
             let (lv, leaf) = self.nest_shape(i);
             let (lv, leaf) = (self.iconst(lv), self.iconst(leaf));
@@ -1365,7 +1450,7 @@ impl<'a> Tr<'a> {
     /// Evalúa e; si es un struct/array que viene de un lugar (variable/campo/índice), lo copia.
     fn own_value(&mut self, e: &Expr) -> R<(Value, Ty)> {
         let (v, t) = self.ex(e)?;
-        if is_place(e) {
+        if self.is_place(e) {
             match t {
                 Ty::S(id) => {
                     let words = self.layouts[id].words;
@@ -1377,7 +1462,7 @@ impl<'a> Tr<'a> {
                     let c = self.arr_clone(v, el);
                     return Ok((c, t));
                 }
-                Ty::Str => {
+                Ty::Str | Ty::J => {
                     let c = self.call_rt_ret("rt_str_clone", &[v]);
                     return Ok((c, t));
                 }
@@ -1461,7 +1546,7 @@ impl<'a> Tr<'a> {
             }
             Ty::D(Elem::A(_), _) => return Err("JIT: print de un diccionario de arrays".into()),
             Ty::D(..) => self.call_rt("rt_print_dict", &[v]),
-            Ty::Str => self.call_rt(if top { "rt_print_strh" } else { "rt_print_strq" }, &[v]),
+            Ty::Str | Ty::J => self.call_rt(if top { "rt_print_strh" } else { "rt_print_strq" }, &[v]),
             Ty::S(id) => {
                 let layouts = self.layouts;
                 let lay = &layouts[id];
@@ -1542,7 +1627,7 @@ impl<'a> Tr<'a> {
 
     fn trash(&mut self, h: Value, t: Ty) {
         let (kind, words) = match t {
-            Ty::A(Elem::Str) => (1, 1),
+            Ty::A(Elem::Str | Elem::J) => (1, 1),
             Ty::A(Elem::A(i)) => { let (lv, leaf) = self.nest_shape(i); (4, (lv << 32) | (leaf + 1)) }
             Ty::A(e) => (0, self.stride(e) as i64),
             _ => (2, 0),
@@ -1590,7 +1675,7 @@ impl<'a> Tr<'a> {
                 let var = self.b.declare_var(cl(t).unwrap());
                 self.b.def_var(var, v);
                 if let Some(sc) = self.scopes.last_mut() { sc.insert(name.clone(), (var, t)); }
-                if matches!(t, Ty::Str | Ty::A(_) | Ty::D(..)) { if let Some(l) = self.lets.last_mut() { l.push((var, t)); } }
+                if matches!(t, Ty::Str | Ty::J | Ty::A(_) | Ty::D(..)) { if let Some(l) = self.lets.last_mut() { l.push((var, t)); } }
             }
             Stmt::Assign { target, op, value, line } => {
                 // xs = push(xs, v)  ->  push en el sitio
@@ -1682,7 +1767,7 @@ impl<'a> Tr<'a> {
                                 }
                                 self.b.def_var(var, v);
                             }
-                            Ty::Str => {
+                            Ty::Str | Ty::J => {
                                 // s += x  y  s = s + x  añaden en el sitio (la variable es la única dueña)
                                 let rhs: Option<&Expr> = if op == "+=" { Some(value) } else if op == "=" {
                                     match &value.k {
@@ -1699,7 +1784,7 @@ impl<'a> Tr<'a> {
                                     self.b.def_var(var, r);
                                 } else if op == "=" {
                                     let (nv, vt) = self.own_value(value)?;
-                                    if vt != Ty::Str { return Err("JIT: tipos distintos en asignación".into()); }
+                                    if vt != t { return Err("JIT: tipos distintos en asignación".into()); }
                                     let cur = self.b.use_var(var);
                                     self.call_rt("rt_str_free", &[cur]);
                                     self.b.def_var(var, nv);
@@ -1730,7 +1815,7 @@ impl<'a> Tr<'a> {
                             }
                             _ => unreachable!(),
                         };
-                        let (v, vt) = if ft == Ty::Str || matches!(ft, Ty::A(_)) { self.own_value_as(value, ft)? } else { self.ex(value)? };
+                        let (v, vt) = if matches!(ft, Ty::Str | Ty::J | Ty::A(_)) { self.own_value_as(value, ft)? } else { self.ex(value)? };
                         if vt != ft { return Err("JIT: tipos distintos en asignación".into()); }
                         match ft {
                             Ty::S(id) => {
@@ -1756,7 +1841,7 @@ impl<'a> Tr<'a> {
                                     self.arith(op.trim_end_matches('='), cur, v, ft, *line)?
                                 };
                                 if ft == Ty::Str && op != "=" { self.call_rt("rt_str_free", &[v]); }
-                                if ft == Ty::Str && matches!(&target.k, EK::Index(..)) {
+                                if matches!(ft, Ty::Str | Ty::J) && matches!(&target.k, EK::Index(..)) {
                                     // el elemento de un array es propio del array: se libera el anterior
                                     let old = self.b.ins().load(types::I64, MemFlags::new(), addr, 0);
                                     self.call_rt("rt_str_free", &[old]);
@@ -1771,7 +1856,7 @@ impl<'a> Tr<'a> {
             Stmt::Expr(e) => {
                 let (v, t) = self.ex(e)?;
                 match t {
-                    Ty::Str => self.free_str(v, e),
+                    Ty::Str | Ty::J => self.free_str(v, e),
                     Ty::A(el) => self.free_arr(v, e, el),
                     Ty::D(..) => self.free_dict(v, e),
                     _ => {}
@@ -1868,7 +1953,13 @@ impl<'a> Tr<'a> {
                 let (h0, t0) = self.ex(iter)?;
                 let chars_tmp = t0 == Ty::Str;
                 let dict_tmp = matches!(t0, Ty::D(..));
-                let (h, t) = if chars_tmp {
+                let json_tmp = t0 == Ty::J;
+                let (h, t) = if json_tmp {
+                    let a = self.json_query("rt_json_items", h0, iter.line);
+                    self.free_str(h0, iter);
+                    self.check_pending();
+                    (a, Ty::A(Elem::J))
+                } else if chars_tmp {
                     let a = self.call_rt_ret("rt_str_chars", &[h0]);
                     self.free_str(h0, iter);
                     (a, Ty::A(Elem::Str))
@@ -1880,7 +1971,7 @@ impl<'a> Tr<'a> {
                 } else { (h0, t0) };
                 let e = match t { Ty::A(e) => e, _ => return Err("JIT: 'for' solo recorre arrays o strings".into()) };
                 // si el cuerpo modifica el array que se recorre, se recorre una copia (como el intérprete)
-                let snap = !chars_tmp && !dict_tmp && is_place(iter) && root_var(iter).map_or(false, |n| body_assigns(body, n));
+                let snap = !chars_tmp && !dict_tmp && !json_tmp && self.is_place(iter) && root_var(iter).map_or(false, |n| body_assigns(body, n));
                 let h = if snap { self.arr_clone(h, e) } else { h };
                 let len = self.arr_len(h);
                 let iv = self.b.declare_var(types::I64);
@@ -1920,7 +2011,7 @@ impl<'a> Tr<'a> {
                 self.b.ins().jump(hb, &[]);
                 self.b.switch_to_block(xb);
                 if chars_tmp { self.call_rt("rt_str_chars_free", &[h]); }
-                else if dict_tmp || snap {
+                else if dict_tmp || json_tmp || snap {
                     self.arr_free(h, e);
                 } else { self.free_arr(h, iter, e); }
             }
@@ -2044,8 +2135,8 @@ impl<'a> Tr<'a> {
                     let l = self.iconst(e.line as i64);
                     let raw = self.call_rt_ret("rt_dict_get", &[h, k, l]);
                     if ktmp { self.call_rt("rt_str_free", &[k]); }
-                    let raw = if is_place(b) { raw } else {
-                        let r2 = if el == Elem::Str { self.call_rt_ret("rt_str_clone", &[raw]) }
+                    let raw = if self.is_place(b) { raw } else {
+                        let r2 = if matches!(el, Elem::Str | Elem::J) { self.call_rt_ret("rt_str_clone", &[raw]) }
                             else if let Elem::A(j) = el { self.arr_clone(raw, inner_elem(j)) }
                             else if let Elem::S(id) = el { self.struct_copy(raw, id) }
                             else { raw };
@@ -2053,6 +2144,21 @@ impl<'a> Tr<'a> {
                         r2
                     };
                     return Ok((self.dict_from_bits(raw, el), el.ty()));
+                }
+                if t == Ty::J {
+                    let (k, kt) = self.ex(i)?;
+                    let rt = match kt { Ty::Str => "rt_json_at_str", Ty::I => "rt_json_at_int", _ => return Err("JIT: un json se indexa con string o int".into()) };
+                    let l = self.iconst(e.line as i64);
+                    // el resultado es propio aunque venga de un índice: se anota para no tratarlo como prestado
+                    self.fresh.insert(e as *const Expr as usize);
+                    let em = self.errmode;
+                    self.errmode = false;
+                    let r = self.call_rt_ret(rt, &[h, k, l]);
+                    self.errmode = em;
+                    if kt == Ty::Str { self.free_str(k, i); }
+                    self.free_str(h, b);
+                    if em { self.check_err(); }
+                    return Ok((r, Ty::J));
                 }
                 if t == Ty::Str {
                     let (idx, ti) = self.ex(i)?;
@@ -2069,7 +2175,7 @@ impl<'a> Tr<'a> {
                         let cty = cl(et).ok_or("JIT: elemento void")?;
                         let v = self.b.ins().load(cty, MemFlags::new(), addr, 0);
                         // array temporal (`f()[i]`): se libera una vez leído el elemento
-                        if !is_place(b) && et != Ty::Str {
+                        if !self.is_place(b) && !matches!(et, Ty::Str | Ty::J) {
                             if let Ty::A(el) = t { self.arr_free(h, el); }
                         }
                         Ok((v, et))
@@ -2086,7 +2192,7 @@ impl<'a> Tr<'a> {
                 for (fname, ft, off) in &lay.fields {
                     let fe = fields.iter().find(|x| x.0 == *fname).map(|x| &x.1)
                         .ok_or_else(|| format!("JIT: falta el campo '{}'", fname))?;
-                    let (v, vt) = if *ft == Ty::Str || matches!(ft, Ty::A(_)) { self.own_value_as(fe, *ft)? } else { self.ex(fe)? };
+                    let (v, vt) = if matches!(ft, Ty::Str | Ty::J | Ty::A(_)) { self.own_value_as(fe, *ft)? } else { self.ex(fe)? };
                     if vt != *ft { return Err(format!("JIT: el campo '{}' tiene otro tipo", fname)); }
                     let addr = if *off == 0 { tmp } else { self.b.ins().iadd_imm(tmp, (*off * 8) as i64) };
                     match ft {
@@ -2120,6 +2226,7 @@ impl<'a> Tr<'a> {
         let (x, tx) = self.ex(a)?;
         let (y, ty) = self.ex(b)?;
         if tx != ty { return Err("JIT: operandos de tipos distintos".into()); }
+        if tx == Ty::J { return Err("JIT: operar con valores json aún no está soportado".into()); }
         if tx == Ty::Str { return self.str_bin(op, x, y, a, b); }
         let v = self.arith(op, x, y, tx, line)?;
         let rt = if matches!(op, "<" | ">" | "<=" | ">=" | "==" | "!=") { Ty::B } else { tx };
@@ -2130,7 +2237,7 @@ impl<'a> Tr<'a> {
     fn str_bin(&mut self, op: &str, x: Value, y: Value, a: &Expr, b: &Expr) -> R<(Value, Ty)> {
         if op == "+" {
             // el operando izquierdo temporal es propio: se amplía en el sitio
-            let r = if is_place(a) { self.call_rt_ret("rt_str_concat", &[x, y]) } else { self.call_rt_ret("rt_str_append", &[x, y]) };
+            let r = if self.is_place(a) { self.call_rt_ret("rt_str_concat", &[x, y]) } else { self.call_rt_ret("rt_str_append", &[x, y]) };
             self.free_str(y, b);
             return Ok((r, Ty::Str));
         }
@@ -2256,7 +2363,7 @@ impl<'a> Tr<'a> {
                     None => Err(format!("JIT: operador '{}' no soportado para string", op)),
                 }
             }
-            Ty::V | Ty::S(_) | Ty::A(_) | Ty::Fn(_) | Ty::D(..) => Err("JIT: operación no soportada con void/struct/array/función/diccionario".into()),
+            Ty::V | Ty::J | Ty::S(_) | Ty::A(_) | Ty::Fn(_) | Ty::D(..) => Err("JIT: operación no soportada con void/struct/array/función/diccionario".into()),
         }
     }
 
@@ -2306,7 +2413,7 @@ impl<'a> Tr<'a> {
             let (v, t) = self.ex(a)?;
             match (pc, t) {
                 ('i', Ty::I) => {}
-                ('s', Ty::Str) => { kinds |= 1 << k; if !is_place(a) { tmp_strs.push(v); } }
+                ('s', Ty::Str) => { kinds |= 1 << k; if !self.is_place(a) { tmp_strs.push(v); } }
                 _ => return Err(format!("JIT: tipo de argumento no válido en {}", name)),
             }
             self.b.ins().stack_store(v, ss, (k * 8) as i32);
@@ -2331,8 +2438,6 @@ impl<'a> Tr<'a> {
     fn native_call(&mut self, name: &str, args: &[Expr], line: usize) -> R<(Value, Ty)> {
         let idx = crate::native::index(name).ok_or("JIT: función nativa desconocida")?;
         let (params, retc) = crate::native::sig(idx);
-        // sin esto un valor json se trataría como string y el programa daría una salida equivocada
-        if matches!(retc, 'j' | 'J') { return Err("JIT: el tipo json aún no está soportado".into()); }
         if name.starts_with("math.") && params.chars().all(|c| c == 'n') && retc == 'f' {
             // math: puras sobre floats; instrucción propia si Cranelift la tiene, si no llamada directa a la función de Rust
             let mut vs = Vec::with_capacity(args.len());
@@ -2374,6 +2479,13 @@ impl<'a> Tr<'a> {
         let mut tmp_strs: Vec<Value> = Vec::new();
         let mut tmp_arrs: Vec<(Value, Elem)> = Vec::new();
         for (k, (a, pc)) in args.iter().zip(params.chars()).enumerate() {
+            if pc == 'x' {
+                let v = self.json_value(a)?;
+                kinds |= 1 << (2 * k);
+                tmp_strs.push(v);
+                self.b.ins().stack_store(v, ss, (k * 8) as i32);
+                continue;
+            }
             let (v, t) = self.ex(a)?;
             match (pc, t) {
                 ('i', Ty::I) | ('b', Ty::B) => {
@@ -2381,6 +2493,7 @@ impl<'a> Tr<'a> {
                     self.b.ins().stack_store(w, ss, (k * 8) as i32);
                     continue;
                 }
+                ('j', Ty::J) => { kinds |= 1 << (2 * k); if !self.is_place(a) { tmp_strs.push(v); } }
                 ('f', Ty::F) | ('n', Ty::F) => { kinds |= 2 << (2 * k); }
                 ('n', Ty::I) => {
                     let w = self.b.ins().fcvt_from_sint(types::F64, v);
@@ -2388,10 +2501,10 @@ impl<'a> Tr<'a> {
                     kinds |= 2 << (2 * k);
                     continue;
                 }
-                ('s', Ty::Str) => { kinds |= 1 << (2 * k); if !is_place(a) { tmp_strs.push(v); } }
+                ('s', Ty::Str) => { kinds |= 1 << (2 * k); if !self.is_place(a) { tmp_strs.push(v); } }
                 ('a', Ty::A(Elem::Str)) | ('l', Ty::A(Elem::I)) => {
                     kinds |= 3 << (2 * k);
-                    if !is_place(a) { tmp_arrs.push((v, if pc == 'a' { Elem::Str } else { Elem::I })); }
+                    if !self.is_place(a) { tmp_arrs.push((v, if pc == 'a' { Elem::Str } else { Elem::I })); }
                 }
                 _ => return Err(format!("JIT: tipo de argumento no válido en {}", name)),
             }
@@ -2417,6 +2530,8 @@ impl<'a> Tr<'a> {
             'f' => (self.b.ins().bitcast(types::F64, MemFlags::new(), r), Ty::F),
             'a' => (r, Ty::A(Elem::Str)),
             'l' => (r, Ty::A(Elem::I)),
+            'j' => (r, Ty::J),
+            'J' => (r, Ty::A(Elem::J)),
             _ => (r, Ty::Str),
         })
     }
@@ -2434,7 +2549,7 @@ impl<'a> Tr<'a> {
                         let (v, t) = self.ex(a)?;
                         self.print_val(v, t, true)?;
                         match t {
-                            Ty::Str => self.free_str(v, a),
+                            Ty::Str | Ty::J => self.free_str(v, a),
                             Ty::A(el) => self.free_arr(v, a, el),
                             Ty::D(..) => self.free_dict(v, a),
                             _ => {}
@@ -2455,6 +2570,12 @@ impl<'a> Tr<'a> {
                         self.free_str(h, &args[0]);
                         Ok((r, Ty::I))
                     }
+                    Ty::J => {
+                        let r = self.json_query("rt_json_len", h, line);
+                        self.free_str(h, &args[0]);
+                        self.check_pending();
+                        Ok((r, Ty::I))
+                    }
                     _ => Err("JIT: len no soportado para ese tipo".into()),
                 }
             }
@@ -2463,9 +2584,9 @@ impl<'a> Tr<'a> {
                 if args.len() != 2 { return Err("JIT: push espera 2 argumentos".into()); }
                 let (a, t) = self.ex(&args[0])?;
                 let e = match t { Ty::A(e) => e, _ => return Err("JIT: push necesita un array".into()) };
-                let (v, vt) = if matches!(e, Elem::Str | Elem::A(_)) { self.own_value(&args[1])? } else { self.ex(&args[1])? };
+                let (v, vt) = if matches!(e, Elem::Str | Elem::J | Elem::A(_)) { self.own_value(&args[1])? } else { self.ex(&args[1])? };
                 if vt != e.ty() { return Err("JIT: push con tipo distinto".into()); }
-                let h2 = if is_place(&args[0]) { self.arr_clone(a, e) } else { a };
+                let h2 = if self.is_place(&args[0]) { self.arr_clone(a, e) } else { a };
                 let slot = self.arr_push_slot(h2, e);
                 self.store_elem(slot, v, e);
                 Ok((h2, t))
@@ -2513,7 +2634,12 @@ impl<'a> Tr<'a> {
                     }
                     Ty::Str => {
                         // un temporal ya es propio: se reutiliza; una variable se clona
-                        if is_place(&args[0]) { Ok((self.call_rt_ret("rt_str_clone", &[v]), Ty::Str)) } else { Ok((v, Ty::Str)) }
+                        if self.is_place(&args[0]) { Ok((self.call_rt_ret("rt_str_clone", &[v]), Ty::Str)) } else { Ok((v, Ty::Str)) }
+                    }
+                    Ty::J => {
+                        let r = self.call_rt_ret("rt_json_text", &[v]);
+                        self.free_str(v, &args[0]);
+                        Ok((r, Ty::Str))
                     }
                     _ => Err("JIT: str de structs/arrays aún no soportado".into()),
                 }
@@ -2524,7 +2650,7 @@ impl<'a> Tr<'a> {
                     Some(a) => {
                         let (v, t) = self.ex(a)?;
                         if t != Ty::Str { return Err("JIT: el texto de input debe ser string".into()); }
-                        (v, !is_place(a))
+                        (v, !self.is_place(a))
                     }
                     None => (self.iconst(0), false),
                 };
@@ -2572,9 +2698,9 @@ impl<'a> Tr<'a> {
                 let mut tmp_dicts: Vec<Value> = Vec::new();
                 for a in args {
                     let (v, t) = self.ex(a)?;
-                    if t == Ty::Str && !is_place(a) { tmp_strs.push(v); }
-                    if let Ty::A(el) = t { if !is_place(a) { tmp_arrs.push((v, el)); } }
-                    if matches!(t, Ty::D(..)) && !is_place(a) { tmp_dicts.push(v); }
+                    if matches!(t, Ty::Str | Ty::J) && !self.is_place(a) { tmp_strs.push(v); }
+                    if let Ty::A(el) = t { if !self.is_place(a) { tmp_arrs.push((v, el)); } }
+                    if matches!(t, Ty::D(..)) && !self.is_place(a) { tmp_dicts.push(v); }
                     vals.push(v);
                 }
                 let fr = self.module.declare_func_in_func(id, self.b.func);
