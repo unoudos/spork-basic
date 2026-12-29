@@ -82,6 +82,10 @@ Se importan con `import nombre`, `import nombre as n` o `from math import sqrt p
 | `path` | rutas: `unir nombre carpeta extension con_extension partes` |
 | `azar` | azar con semilla: `semilla entero decimal moneda barajar_int barajar_texto orden elegir_texto` |
 | `decimal` | exacto, 4 decimales (dinero): `nuevo("19.99") entero de_float suma`; métodos `mas menos por entre veces redondea redondea_par reparte igual menor mayor texto fijo formato` (sin `+ - * /`); tipos y cambios con 8 decimales: `tasa("0.0325")`, `.entre(12)`, `importe.por_tasa(t) entre_tasa(t)`; `t.por(u) t.potencia(n)`; cuota fija: `cuota(capital, tasa_anual, meses)`; amortización: `cuadro(...)` → `Plazo { mes cuota interes capital pendiente }` |
+| `panda` | tablas CSV: `leer de_filas`; `elegir donde ordenar calcular agrupar unir unir_izq suma suma_dec media mostrar guardar` |
+| `adsb` | decodificador ADS-B: `mensaje_hex(h, ms) json_aviones(ms)` |
+| `aviones` | aviones cercanos (SDR o internet): `leer(lat, lon, millas) fuente()` |
+| `mapa` | OpenStreetMap en `#@htv`/`#@html` (cargar Leaflet): `inicia noche marca icono circulo onda quita caducan` |
 | `hash` | `sha256 md5 crc32` y `sha256_archivo`… (solo en spk) |
 | `zip` | `crear lista leer extraer` (solo en spk) |
 | `config` | `.ini`: `cargar guardar leer escribir entero decimal si` |

@@ -1,0 +1,10 @@
+// Comprueba el decodificador con mensajes conocidos, sin antena:  spk demo_adsb.sb
+import adsb
+
+adsb.mensaje_hex("8D4840D6202CC371C32CE0576098", 1000)    // nombre: KLM1023
+adsb.mensaje_hex("8D40621D58C386435CC412692AD6", 1000)    // posición impar
+adsb.mensaje_hex("8D40621D58C382D690C8AC2863A7", 2000)    // posición par: 52.2572, 3.9194, 38000 ft
+adsb.mensaje_hex("8D485020994409940838175B284F", 2000)    // velocidad 159 kt, rumbo 182.9
+print("un bit mal, se recupera:", adsb.mensaje_hex("8D4840D6202CC371C32CE0576099", 2000))     // true
+print("dos bits mal, se acepta:", adsb.mensaje_hex("8D4840D6202CC371C32CE057609B", 2000))     // false
+print(adsb.json_aviones(3000))

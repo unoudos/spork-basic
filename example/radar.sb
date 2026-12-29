@@ -1,0 +1,38 @@
+#@htv
+// Radar de aviones sobre OpenStreetMap.  Ejecutar:  spk radar.sb
+// Usa tu SDR si dump1090 (o readsb) está en marcha; si no, datos de adsb.lol o, si falla, de adsb.fi.
+html{
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<div id="info" style="position:fixed;z-index:1000;left:50px;top:10px;padding:8px 14px;border-radius:8px;background:#091022dd;color:#cfe6ff;font:14px monospace;border:1px solid #2450ff">buscando aviones...</div>
+}
+import mapa
+import aviones
+
+// Málaga; cambia estas dos líneas para tu antena
+let LAT = 36.72
+let LON = -4.42
+let MILLAS = 100
+
+fn avisa(string texto) { js{ document.getElementById("info").textContent = texto } }
+
+mapa.inicia(LAT, LON, 8)
+mapa.noche()
+mapa.marca("antena", LAT, LON, "Tu antena")
+
+loop {
+    try {
+        let lista = aviones.leer(LAT, LON, MILLAS)
+        for a in lista {
+            var texto = a.nombre
+            if a.altura != "" { texto += " · " + a.altura + " ft" }
+            mapa.icono(a.id, a.lat, a.lon, a.rumbo, aviones.DIBUJO, "#7fe9ff", texto)
+        }
+        avisa("#{len(lista)} aviones · #{aviones.fuente()}")
+        mapa.onda(LAT, LON)
+    } catch e {
+        avisa("sin datos: " + e)
+    }
+    mapa.caducan(30.0)
+    wait(5000)
+}

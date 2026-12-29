@@ -1,0 +1,80 @@
+// aviones: aviones cercanos, desde tu SDR (dump1090 / readsb) o desde internet (adsb.lol, y si falla adsb.fi).
+// No depende del mapa: sirve también en consola.
+//
+//   import "aviones"
+//   for a in aviones.leer(36.72, -4.42, 100) { print(a.nombre, a.lat, a.lon, a.altura) }
+//   print(aviones.fuente())
+import net
+import json
+
+struct Avion { string id, string nombre, float lat, float lon, float rumbo, string altura }
+
+// silueta para mapa.icono, mirando al norte
+global let DIBUJO = "M0-11 2-4 11 2v2L2 1 1.5 7 4 9v2l-4-1-4 1V9l2.5-2L-2 1l-9 3V2l9-6Z"
+
+global var local = ""
+global var origen = ""
+global var vuelta = 0
+
+fn fuente() -> string { return origen }
+
+// dump1090 clásico da una lista; readsb usa "aircraft" y adsb.lol usa "ac"
+fn lista(string texto) -> [json] {
+    let j = json.parse(texto)
+    if json.kind(j) == "array" { return json.items(j) }
+    if json.has(j, "aircraft") { return json.items(j["aircraft"]) }
+    return json.items(j["ac"])
+}
+
+fn campo(json a, string clave) -> string {
+    if json.has(a, clave) { return trim(json.to_str(a[clave])) }
+    return ""
+}
+
+// cada cierto tiempo se vuelve a mirar si dump1090 ha arrancado
+fn busca_local() {
+    if local != "" || vuelta % 6 != 0 { return }
+    for url in ["http://127.0.0.1:8080/data/aircraft.json", "http://127.0.0.1:8080/data.json"] {
+        if local == "" {
+            try { lista(net.get(url))  local = url } catch e { }
+        }
+    }
+}
+
+fn leer(float lat, float lon, int millas) -> [Avion] {
+    busca_local()
+    vuelta++
+    var texto = ""
+    if local != "" {
+        origen = "tu SDR"
+        try { texto = net.get(local) } catch e { local = "" }
+    }
+    if local == "" {
+        // adsb.lol: datos con licencia ODbL. adsb.fi: solo uso personal, no comercial
+        try {
+            origen = "internet (adsb.lol)"
+            texto = net.get("https://api.adsb.lol/v2/point/#{lat}/#{lon}/#{millas}")
+        } catch e {
+            origen = "internet (adsb.fi)"
+            texto = net.get("https://opendata.adsb.fi/api/v2/lat/#{lat}/lon/#{lon}/dist/#{millas}")
+        }
+    }
+    var [Avion] salida = []
+    for a in lista(texto) {
+        if campo(a, "hex") != "" && json.has(a, "lat") && json.has(a, "lon") {
+            var rumbo = 0.0
+            if json.has(a, "track") { rumbo = json.to_float(a["track"]) }
+            var nombre = campo(a, "flight")
+            if nombre == "" { nombre = campo(a, "hex") }
+            var altura = campo(a, "alt_baro")
+            if altura == "" { altura = campo(a, "altitude") }
+            if altura == "ground" { altura = "" }
+            let x = json.to_float(a["lat"])
+            let y = json.to_float(a["lon"])
+            if x != 0.0 || y != 0.0 {
+                push(salida, Avion { id: campo(a, "hex"), nombre: nombre, lat: x, lon: y, rumbo: rumbo, altura: altura })
+            }
+        }
+    }
+    return salida
+}

@@ -949,6 +949,31 @@ print(np.medias_cols(m))      // [2.5, 3.5, 4.5]
 
 Pruebas y comparación con NumPy en `example/numspk/` (`spk bench.sb` y `python bench.py`).
 
+### panda (tablas al estilo pandas)
+
+`import panda`. Lee CSV (separado por `,` `;` o tabulador), filtra, ordena, agrupa y une tablas. Admite decimales con coma o punto, y cada operación devuelve una tabla nueva.
+
+| Para | Métodos |
+|---|---|
+| Crear | `panda.leer(ruta)`, `panda.de_filas([[cabecera...], [fila...]])` |
+| Mirar | `n() filas() col(c) nums(c) elegir([c, ...]) cabeza(n)` |
+| Filtrar y ordenar | `donde(c, op, valor)` (`== != > >= < <= contiene`), `ordenar(c) ordenar_desc(c)` |
+| Calcular | `calcular(nueva, a, op, b)`, `suma media maximo minimo (c)`, `suma_dec(c)` (exacta, para dinero) |
+| Agrupar y unir | `agrupar(por, c, que)` (`suma suma_dec media cuenta max min`), `unir(otra, c) unir_izq(otra, c)` |
+| Sacar | `mostrar() mostrar_n(tope) guardar(ruta)` |
+
+Ejemplo en `example/demo_panda.sb`.
+
+### adsb (decodificar aviones desde un SDR)
+
+`import adsb`. Decodifica ADS-B (1090 MHz) a partir de muestras I/Q de 8 bits a 2 millones por segundo, o de mensajes en hexadecimal: `adsb.mensaje_hex(hex, time.millis())` y `adsb.json_aviones(time.millis())`. Ejemplo sin antena en `example/demo_adsb.sb`.
+
+### aviones y mapa (radar sobre OpenStreetMap)
+
+`import aviones`: `aviones.leer(lat, lon, millas)` devuelve los aviones cercanos (`id nombre lat lon rumbo altura`), desde dump1090/readsb si está en marcha y si no desde internet. `aviones.fuente()` dice de dónde salieron.
+
+`import mapa`: mapas de OpenStreetMap en páginas `#@htv` / `#@html`. El programa principal carga Leaflet; después `mapa.inicia(lat, lon, zoom)`, `noche marca icono circulo onda quita caducan`. Ejemplo completo en `example/radar.sb`.
+
 ### sdr (señal digital y radio por software)
 
 Filtros, decimación, mezclador, demoduladores y FFT para un receptor SDR (RTL-SDR, audio, instrumentación). Está pensado para trabajar a millones de muestras por segundo: los núcleos de cálculo van con `@fast` y escriben en buffers que reservas tú una sola vez.

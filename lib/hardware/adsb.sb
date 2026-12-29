@@ -1,0 +1,293 @@
+// adsb: decodificador ADS-B (1090 MHz, Mode S DF17/18) en spk.
+// Escrito desde cero a partir del formato público. Licencia MIT (ver LICENSE).
+//
+//   import "adsb"
+//   adsb.mensaje_hex("8D4840D6202CC371C32CE0576098", time.millis())
+//   print(adsb.json_aviones(time.millis()))
+//
+// Trabaja con muestras I/Q de 8 bits a 2 millones por segundo (rtl_tcp o rtl_sdr).
+import text
+import math
+
+struct Estado {
+    string id            // dirección ICAO del avión, en hexadecimal
+    string nombre
+    int altura          // pies
+    bool hay_altura
+    float velocidad     // nudos
+    float rumbo         // grados
+    bool hay_rumbo
+    float lat
+    float lon
+    bool hay_pos
+    int par_lat  int par_lon  int par_t          // última posición "par"
+    int impar_lat  int impar_lon  int impar_t    // última posición "impar"
+    int visto
+}
+
+// lista y no diccionario: con un diccionario de structs el JIT no puede y todo iría al intérprete
+global var [Estado] aviones = []
+global var [int] sindromes = []     // resto del CRC que deja cada bit cambiado; se calcula al usarlo
+
+// ---------- señal ----------
+
+// magnitud de cada par I/Q, precalculada para las 65536 combinaciones
+fn tabla_magnitud() -> [int] {
+    var [int] t = []
+    for i in 0..256 { for q in 0..256 {
+        let a = float(i) - 127.5
+        let b = float(q) - 127.5
+        push(t, int(sqrt(a * a + b * b) * 360.0))
+    } }
+    return t
+}
+
+// escribe en m, a partir de la posición base, la magnitud de n muestras
+@fast
+fn magnitud([int] raw, int n, [int] t, ref [int] m, int base) {
+    for k in 0..n { m[base + k] = t[raw[2 * k] * 256 + raw[2 * k + 1]] }
+}
+
+// preámbulo: pulsos en 0, 1, 3.5 y 4.5 microsegundos (muestras 0, 2, 7 y 9)
+@fast
+fn preambulo([int] m, int j) -> bool {
+    if !(m[j] > m[j+1] && m[j+2] > m[j+1] && m[j+2] > m[j+3] && m[j+7] > m[j+6] && m[j+7] > m[j+8] && m[j+9] > m[j+8] && m[j+9] > m[j+10]) { return false }
+    let tope = (m[j] + m[j+2] + m[j+7] + m[j+9]) / 6
+    return m[j+4] < tope && m[j+5] < tope && m[j+11] < tope && m[j+12] < tope && m[j+13] < tope && m[j+14] < tope
+}
+
+// cada bit dura 2 muestras: 1 si el pulso va delante
+@fast
+fn saca_bits([int] m, int j, ref [int] bits) {
+    for i in 0..112 {
+        if m[j + 16 + 2 * i] > m[j + 17 + 2 * i] { bits[i] = 1 } else { bits[i] = 0 }
+    }
+}
+
+// recorre m buscando mensajes; devuelve cuántos han pasado el CRC
+fn busca([int] m, int hasta, int ahora) -> int {
+    var [int] bits = []
+    for i in 0..112 { push(bits, 0) }
+    var buenos = 0
+    var j = 0
+    while j < hasta {
+        if preambulo(m, j) {
+            saca_bits(m, j, bits)
+            if mensaje(bits, ahora) {
+                buenos++
+                j += 239
+            }
+        }
+        j++
+    }
+    return buenos
+}
+
+// ---------- mensaje ----------
+
+fn entero([int] bits, int desde, int n) -> int {
+    var v = 0
+    for i in desde..desde + n { v = v * 2 + bits[i] }
+    return v
+}
+
+// división por el polinomio de Mode S (25 bits); un mensaje sano da resto cero
+fn resto_crc([int] bits) -> int {
+    let poli = [1,1,1,1,1,1,1,1,1,1,1,1,1,0,1,0,0,0,0,0,0,1,0,0,1]
+    var r = bits
+    for i in 0..88 {
+        if r[i] == 1 { for k in 0..25 { r[i + k] = (r[i + k] + poli[k]) % 2 } }
+    }
+    var v = 0
+    for i in 88..112 { v = v * 2 + r[i] }
+    return v
+}
+
+// cada bit cambiado deja un resto distinto: dice cuál es el malo, o -1 si hay más de uno.
+// Los 5 primeros bits (el tipo de mensaje) no se corrigen.
+fn bit_malo(int resto) -> int {
+    if len(sindromes) == 0 {
+        for i in 0..112 {
+            var [int] uno = []
+            for k in 0..112 { if k == i { push(uno, 1) } else { push(uno, 0) } }
+            push(sindromes, resto_crc(uno))
+        }
+    }
+    for i in 5..112 { if sindromes[i] == resto { return i } }
+    return -1
+}
+
+fn busca_avion(string id) -> int {
+    for i in 0..len(aviones) { if aviones[i].id == id { return i } }
+    return -1
+}
+
+fn nuevo(string id) -> Estado {
+    return Estado { id: id, nombre: "", altura: 0, hay_altura: false, velocidad: 0.0, rumbo: 0.0, hay_rumbo: false,
+                    lat: 0.0, lon: 0.0, hay_pos: false, par_lat: 0, par_lon: 0, par_t: 0,
+                    impar_lat: 0, impar_lon: 0, impar_t: 0, visto: 0 }
+}
+
+// 112 bits (0/1). Devuelve true si era un mensaje de avión correcto, o con un solo bit mal
+// de un avión que ya se conocía.
+fn mensaje([int] recibidos, int ahora) -> bool {
+    var bits = recibidos
+    let df = entero(bits, 0, 5)
+    if df != 17 && df != 18 { return false }
+    let fallo = resto_crc(bits)
+    var corregido = false
+    if fallo != 0 {
+        let malo = bit_malo(fallo)
+        if malo < 0 { return false }
+        bits[malo] = 1 - bits[malo]
+        corregido = true
+    }
+    let id = text.pad_left(text.hex(entero(bits, 8, 24)), 6, "0")
+    var i = busca_avion(id)
+    if i < 0 {
+        // un mensaje corregido no da de alta aviones: así el ruido no inventa ninguno
+        if corregido { return false }
+        push(aviones, nuevo(id))
+        i = len(aviones) - 1
+    }
+    var e = aviones[i]
+    e.visto = ahora
+    let tipo = entero(bits, 32, 5)
+    if tipo >= 1 && tipo <= 4 {
+        e.nombre = nombre_vuelo(bits)
+    } else if tipo >= 9 && tipo <= 18 {
+        posicion(e, bits, ahora)
+    } else if tipo == 19 {
+        movimiento(e, bits)
+    }
+    aviones[i] = e
+    return true
+}
+
+fn mensaje_hex(string h, int ahora) -> bool {
+    var [int] bits = []
+    for i in 0..len(h) / 2 {
+        var b = text.from_hex(substr(h, 2 * i, 2))
+        var peso = 128
+        while peso > 0 {
+            push(bits, (b / peso) % 2)
+            peso = peso / 2
+        }
+    }
+    if len(bits) != 112 { return false }
+    return mensaje(bits, ahora)
+}
+
+fn nombre_vuelo([int] bits) -> string {
+    let letras = "#ABCDEFGHIJKLMNOPQRSTUVWXYZ##### ###############0123456789######"
+    var s = ""
+    for i in 0..8 {
+        let c = substr(letras, entero(bits, 40 + 6 * i, 6), 1)
+        if c != "#" { s += c }
+    }
+    return trim(s)
+}
+
+fn movimiento(ref Estado e, [int] bits) {
+    let sub = entero(bits, 37, 3)
+    if sub == 1 || sub == 2 {                        // velocidad sobre el suelo
+        let eo = entero(bits, 46, 10)
+        let ns = entero(bits, 57, 10)
+        if eo == 0 || ns == 0 { return }
+        var x = float(eo - 1)
+        var y = float(ns - 1)
+        if bits[45] == 1 { x = 0.0 - x }
+        if bits[56] == 1 { y = 0.0 - y }
+        var escala = 1.0
+        if sub == 2 { escala = 4.0 }
+        e.velocidad = sqrt(x * x + y * y) * escala
+        var g = atan2(x, y) * 180.0 / PI
+        if g < 0.0 { g += 360.0 }
+        e.rumbo = g
+        e.hay_rumbo = true
+    } else if (sub == 3 || sub == 4) && bits[45] == 1 {
+        e.rumbo = float(entero(bits, 46, 10)) * 360.0 / 1024.0
+        e.hay_rumbo = true
+    }
+}
+
+// ---------- posición (CPR) ----------
+
+fn resto(int a, int n) -> int { return ((a % n) + n) % n }
+
+// número de zonas de longitud a una latitud dada
+fn zonas(float lat) -> int {
+    var a = lat
+    if a < 0.0 { a = 0.0 - a }
+    if a >= 87.0 { return 1 }
+    let c = cos(PI / 180.0 * a)
+    let v = 1.0 - (1.0 - cos(PI / 30.0)) / (c * c)
+    return int(floor(2.0 * PI / acos(v)))
+}
+
+fn posicion(ref Estado e, [int] bits, int ahora) {
+    if bits[47] == 1 {                              // altura en pasos de 25 pies
+        e.altura = (entero(bits, 40, 7) * 16 + entero(bits, 48, 4)) * 25 - 1000
+        e.hay_altura = true
+    }
+    let impar = bits[53]
+    let la = entero(bits, 54, 17)
+    let lo = entero(bits, 71, 17)
+    if impar == 1 { e.impar_lat = la  e.impar_lon = lo  e.impar_t = ahora }
+    else { e.par_lat = la  e.par_lon = lo  e.par_t = ahora }
+    // hacen falta una par y una impar recientes
+    if e.par_t == 0 || e.impar_t == 0 { return }
+    var dif = e.par_t - e.impar_t
+    if dif < 0 { dif = 0 - dif }
+    if dif > 10000 { return }
+
+    let p_lat = float(e.par_lat) / 131072.0
+    let i_lat = float(e.impar_lat) / 131072.0
+    let p_lon = float(e.par_lon) / 131072.0
+    let i_lon = float(e.impar_lon) / 131072.0
+    let j = int(floor(59.0 * p_lat - 60.0 * i_lat + 0.5))
+    var lat_p = 360.0 / 60.0 * (float(resto(j, 60)) + p_lat)
+    var lat_i = 360.0 / 59.0 * (float(resto(j, 59)) + i_lat)
+    if lat_p >= 270.0 { lat_p -= 360.0 }
+    if lat_i >= 270.0 { lat_i -= 360.0 }
+    let nl = zonas(lat_p)
+    if nl != zonas(lat_i) { return }                // cambió de zona: esperar otro par
+
+    let k = int(floor(p_lon * float(nl - 1) - i_lon * float(nl) + 0.5))
+    var lat = lat_p
+    var n = nl
+    var f = p_lon
+    if impar == 1 {
+        lat = lat_i
+        n = nl - 1
+        f = i_lon
+    }
+    if n < 1 { n = 1 }
+    var lon = 360.0 / float(n) * (float(resto(k, n)) + f)
+    if lon >= 180.0 { lon -= 360.0 }
+    e.lat = lat
+    e.lon = lon
+    e.hay_pos = true
+}
+
+// ---------- salida ----------
+
+// mismo formato que dump1090-fa / readsb; olvida los aviones callados más de 60 s
+fn json_aviones(int ahora) -> string {
+    var [string] lista = []
+    var [Estado] vivos = []
+    for e in aviones {
+        if ahora - e.visto <= 60000 {
+            push(vivos, e)
+            var s = "{\"hex\":\"" + e.id + "\""
+            if e.nombre != "" { s += ",\"flight\":\"" + e.nombre + "\"" }
+            if e.hay_pos { s += ",\"lat\":#{e.lat},\"lon\":#{e.lon}" }
+            if e.hay_altura { s += ",\"alt_baro\":#{e.altura}" }
+            if e.hay_rumbo { s += ",\"track\":#{e.rumbo}" }
+            if e.velocidad > 0.0 { s += ",\"gs\":#{e.velocidad}" }
+            push(lista, s + "}")
+        }
+    }
+    aviones = vivos
+    return "{\"aircraft\":[" + join(lista, ",") + "]}"
+}

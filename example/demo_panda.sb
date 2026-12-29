@@ -1,0 +1,10 @@
+// Tablas al estilo pandas:  spk demo_panda.sb
+import panda
+
+fn main() {
+    var t = panda.de_filas([["articulo", "familia", "cantidad", "precio"], ["Tornillo", "ferreteria", "100", "0,05"], ["Taladro", "herramienta", "2", "59,9"], ["Tuerca", "ferreteria", "250", "0,03"], ["Sierra", "herramienta", "5", "12,5"]])
+    t.donde("precio", ">", "1").ordenar_desc("precio").elegir(["articulo", "precio"]).mostrar()
+    let con = t.calcular("importe", "cantidad", "*", "precio")
+    con.agrupar("familia", "importe", "suma_dec").ordenar_desc("suma_importe").mostrar()
+    print("Precio medio:", t.media("precio"), " máximo:", t.maximo("precio"))
+}

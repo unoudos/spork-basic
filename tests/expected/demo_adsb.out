@@ -1,0 +1,3 @@
+un bit mal, se recupera: true
+dos bits mal, se acepta: false
+{"aircraft":[{"hex":"4840d6","flight":"KLM1023"},{"hex":"40621d","lat":52.2572021484375,"lon":3.91937255859375,"alt_baro":38000},{"hex":"485020","track":182.880377552848,"gs":159.201130649251}]}

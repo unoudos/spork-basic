@@ -1,0 +1,11 @@
+articulo  precio  
+------------------
+Taladro     59,9  
+Sierra      12,5  
+2 filas x 2 columnas
+familia      suma_importe  
+---------------------------
+herramienta        182.30  
+ferreteria          12.50  
+2 filas x 2 columnas
+Precio medio: 18.12  máximo: 59.9

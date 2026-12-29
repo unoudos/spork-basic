@@ -1,0 +1,378 @@
+// panda — tablas al estilo pandas para spork-basic.
+//   import "panda"
+//   var t = panda.leer("ventas.csv")
+//   t.donde("precio", ">", "10").ordenar_desc("precio").mostrar()
+// Las operaciones devuelven una tabla nueva: la original no cambia.
+import csv
+import fs
+import text
+import err
+import decimal
+
+struct Tabla {
+    [string] cols
+    [[string]] datos          // una lista por fila
+
+    func n() -> int { return len(@cols) }
+    func filas() -> int { return len(@datos) }
+
+    // posición de una columna; error claro si no existe
+    func pos(string col) -> int {
+        for i in 0..len(@cols) {
+            if @cols[i] == col { return i }
+        }
+        err.fail("no existe la columna '" + col + "'. Hay: " + join(@cols, ", "))
+        return -1
+    }
+
+    func col(string nombre) -> [string] {
+        let k = @pos(nombre)
+        var [string] r = []
+        for f in @datos { push(r, f[k]) }
+        return r
+    }
+
+    // los números de una columna (las celdas vacías o con texto se saltan)
+    func nums(string nombre) -> [float] {
+        var [float] r = []
+        for v in @col(nombre) {
+            if es_numero(v) { push(r, numero(v)) }
+        }
+        return r
+    }
+
+    func elegir([string] nombres) -> Tabla {
+        var [int] ks = []
+        for c in nombres { push(ks, @pos(c)) }
+        var [[string]] d = []
+        for f in @datos {
+            var [string] fila = []
+            for k in ks { push(fila, f[k]) }
+            push(d, fila)
+        }
+        return Tabla { cols: nombres, datos: d }
+    }
+
+    // op: == != > >= < <= contiene
+    func donde(string columna, string op, string valor) -> Tabla {
+        let k = @pos(columna)
+        var [[string]] d = []
+        for f in @datos {
+            if cumple(f[k], op, valor) { push(d, f) }
+        }
+        return Tabla { cols: @cols, datos: d }
+    }
+
+    func cabeza(int cuantas) -> Tabla {
+        var [[string]] d = []
+        for i in 0..min(cuantas, len(@datos)) { push(d, @datos[i]) }
+        return Tabla { cols: @cols, datos: d }
+    }
+
+    func ordenar(string columna) -> Tabla {
+        return Tabla { cols: @cols, datos: mezcla(@datos, @pos(columna), false) }
+    }
+    func ordenar_desc(string columna) -> Tabla {
+        return Tabla { cols: @cols, datos: mezcla(@datos, @pos(columna), true) }
+    }
+
+    // ── cuentas sobre una columna ──
+    func suma(string c) -> float {
+        var s = 0.0
+        for v in @nums(c) { s += v }
+        return s
+    }
+    // suma sin errores de coma flotante (cada valor, con 4 decimales)
+    func suma_dec(string c) -> decimal.Decimal {
+        var s = decimal.entero(0)
+        for v in @col(c) {
+            if es_numero(v) { s = s.mas(a_decimal(v)) }
+        }
+        return s
+    }
+    func media(string c) -> float {
+        let v = @nums(c)
+        if len(v) == 0 { return 0.0 }
+        return @suma(c) / float(len(v))
+    }
+    func maximo(string c) -> float {
+        let v = @nums(c)
+        if len(v) == 0 { return 0.0 }
+        var m = v[0]
+        for x in v { m = max(m, x) }
+        return m
+    }
+    func minimo(string c) -> float {
+        let v = @nums(c)
+        if len(v) == 0 { return 0.0 }
+        var m = v[0]
+        for x in v { m = min(m, x) }
+        return m
+    }
+
+    // columna nueva = a (+ - * /) b
+    func calcular(string nueva, string a, string op, string b) -> Tabla {
+        let i = @pos(a), j = @pos(b)
+        var [[string]] d = []
+        for f in @datos {
+            var r = ""
+            if es_numero(f[i]) && es_numero(f[j]) {
+                let x = numero(f[i]), y = numero(f[j])
+                if op == "+" { r = bonito(x + y) }
+                if op == "-" { r = bonito(x - y) }
+                if op == "*" { r = bonito(x * y) }
+                if op == "/" && y != 0.0 { r = bonito(x / y) }
+            }
+            var fila = push(f, r)
+            push(d, fila)
+        }
+        var cab = push(@cols, nueva)
+        return Tabla { cols: cab, datos: d }
+    }
+
+    // agrupa por una columna y calcula sobre otra: "suma", "suma_dec" (exacta), "media", "cuenta", "max" o "min"
+    func agrupar(string por, string columna, string que) -> Tabla {
+        let k = @pos(por), j = @pos(columna)
+        var [string] orden = []
+        var {string: int} sitio = {}
+        var [[int]] grupos = []
+        for i in 0..len(@datos) {
+            let g = @datos[i][k]
+            if !has(sitio, g) {
+                sitio[g] = len(orden)
+                push(orden, g)
+                var [int] vacio = []
+                push(grupos, vacio)
+            }
+            let n = sitio[g]
+            grupos[n] = push(grupos[n], i)
+        }
+        var [[string]] d = []
+        for n in 0..len(orden) {
+            let g = orden[n]
+            var [[string]] suyas = []
+            for i in grupos[n] { push(suyas, @datos[i]) }
+            let t = Tabla { cols: @cols, datos: suyas }
+            var r = ""
+            if que == "suma" { r = bonito(t.suma(columna)) }
+            else if que == "suma_dec" { r = dos(t.suma_dec(columna)) }
+            else if que == "media" { r = bonito(t.media(columna)) }
+            else if que == "max" { r = bonito(t.maximo(columna)) }
+            else if que == "min" { r = bonito(t.minimo(columna)) }
+            else if que == "cuenta" { r = str(len(suyas)) }
+            else { err.fail("agrupar: usa suma, suma_dec, media, cuenta, max o min") }
+            push(d, [g, r])
+        }
+        var titulo = que
+        if que == "suma_dec" { titulo = "suma" }
+        return Tabla { cols: [por, titulo + "_" + columna], datos: d }
+    }
+
+    // une con otra tabla por una columna que tengan las dos.
+    // unir: solo las filas que casan. unir_izq: todas las de esta tabla.
+    func unir(Tabla otra, string por) -> Tabla { return @juntar(otra, por, false) }
+    func unir_izq(Tabla otra, string por) -> Tabla { return @juntar(otra, por, true) }
+
+    func juntar(Tabla otra, string por, bool todas) -> Tabla {
+        let k = @pos(por), j = otra.pos(por)
+        var [string] cab = []
+        for c in @cols { push(cab, c) }
+        for i in 0..len(otra.cols) {
+            if i != j {
+                var nombre = otra.cols[i]
+                while esta(cab, nombre) { nombre = nombre + "_2" }
+                push(cab, nombre)
+            }
+        }
+        var {string: int} donde_esta = {}
+        var [[int]] casan = []
+        for i in 0..len(otra.datos) {
+            let clave = otra.datos[i][j]
+            if !has(donde_esta, clave) {
+                donde_esta[clave] = len(casan)
+                var [int] vacia = []
+                push(casan, vacia)
+            }
+            let n = donde_esta[clave]
+            casan[n] = push(casan[n], i)
+        }
+        var [[string]] d = []
+        for f in @datos {
+            if has(donde_esta, f[k]) {
+                for i in casan[donde_esta[f[k]]] {
+                    var [string] fila = []
+                    for v in f { push(fila, v) }
+                    for c in 0..len(otra.cols) {
+                        if c != j { push(fila, otra.datos[i][c]) }
+                    }
+                    push(d, fila)
+                }
+            } else if todas {
+                var [string] fila = []
+                for v in f { push(fila, v) }
+                while len(fila) < len(cab) { push(fila, "") }
+                push(d, fila)
+            }
+        }
+        return Tabla { cols: cab, datos: d }
+    }
+
+    // imprime la tabla alineada (como mucho 'tope' filas)
+    func mostrar() {
+        @mostrar_n(20)
+    }
+    func mostrar_n(int tope) {
+        var [int] ancho = []
+        for c in @cols { push(ancho, len(c)) }
+        let vistas = min(tope, len(@datos))
+        for i in 0..vistas {
+            for k in 0..len(@cols) { ancho[k] = max(ancho[k], len(@datos[i][k])) }
+        }
+        var linea = ""
+        for k in 0..len(@cols) { linea = linea + text.pad_right(@cols[k], ancho[k] + 2, " ") }
+        print(linea)
+        print(repeat("-", len(linea)))
+        for i in 0..vistas {
+            var l = ""
+            for k in 0..len(@cols) {
+                let v = @datos[i][k]
+                if es_numero(v) { l = l + text.pad_left(v, ancho[k], " ") + "  " }
+                else { l = l + text.pad_right(v, ancho[k] + 2, " ") }
+            }
+            print(l)
+        }
+        print(str(len(@datos)) + " filas x " + str(len(@cols)) + " columnas")
+    }
+
+    func guardar(string ruta) {
+        var [[string]] todo = []
+        push(todo, @cols)
+        for f in @datos { push(todo, f) }
+        csv.write_sep(ruta, todo, ";")
+    }
+}
+
+// crea una tabla desde filas: la primera son los nombres de columna
+fn de_filas([[string]] filas) -> Tabla {
+    var [string] cab = []
+    var [[string]] d = []
+    if len(filas) > 0 { cab = filas[0] }
+    for i in 1..len(filas) {
+        var [string] f = []
+        for k in 0..len(cab) {
+            if k < len(filas[i]) { push(f, filas[i][k]) } else { push(f, "") }
+        }
+        push(d, f)
+    }
+    return Tabla { cols: cab, datos: d }
+}
+
+// lee un CSV; detecta solo si separa con coma, punto y coma (Excel en español) o tabulador
+fn leer(string ruta) -> Tabla {
+    var texto = fs.read(ruta)
+    if starts_with(texto, chr(65279)) { texto = replace(texto, chr(65279), "") }
+    var primera = ""
+    for c in texto {
+        if c == "\n" { break }
+        primera = primera + c
+    }
+    var sep = ","
+    if contains(primera, ";") { sep = ";" }
+    else if contains(primera, "\t") { sep = "\t" }
+    return de_filas(csv.parse_sep(texto, sep))
+}
+
+// admite "12.5" y "12,5"
+fn es_numero(string v) -> bool {
+    if v == "" { return false }
+    try {
+        let x = float(replace(v, ",", "."))
+        return x == x
+    } catch e { return false }
+}
+
+fn numero(string v) -> float { return float(replace(v, ",", ".")) }
+
+fn bonito(float x) -> string {
+    let s = text.fixed(x, 2)
+    if ends_with(s, ".00") { return replace(s, ".00", "") }
+    return s
+}
+
+fn a_decimal(string v) -> decimal.Decimal {
+    try { return decimal.nuevo(v) } catch e { return decimal.de_float(numero(v)) }
+}
+
+// como bonito(), para un decimal
+fn dos(decimal.Decimal d) -> string {
+    let s = d.fijo(2)
+    if ends_with(s, ".00") { return replace(s, ".00", "") }
+    return s
+}
+
+fn cumple(string v, string op, string valor) -> bool {
+    if op == "contiene" { return contains(lower(v), lower(valor)) }
+    var c = 0
+    if es_numero(v) && es_numero(valor) {
+        let a = numero(v), b = numero(valor)
+        if a < b { c = -1 } else if a > b { c = 1 }
+    } else {
+        if op != "==" && op != "!=" && (es_numero(valor) || v == "") { return false }
+        let a = lower(v), b = lower(valor)
+        if a < b { c = -1 } else if a > b { c = 1 }
+    }
+    if op == "==" { return c == 0 }
+    if op == "!=" { return c != 0 }
+    if op == ">" { return c > 0 }
+    if op == ">=" { return c >= 0 }
+    if op == "<" { return c < 0 }
+    if op == "<=" { return c <= 0 }
+    err.fail("operador desconocido: " + op)
+    return false
+}
+
+// números por valor, texto por orden alfabético; los números van antes
+fn antes(string a, string b, bool desc) -> bool {
+    let na = es_numero(a), nb = es_numero(b)
+    if na != nb { return na }
+    if na {
+        if desc { return numero(a) > numero(b) }
+        return numero(a) < numero(b)
+    }
+    if desc { return lower(a) > lower(b) }
+    return lower(a) < lower(b)
+}
+
+// ordenación por mezcla (estable)
+fn mezcla([[string]] f, int k, bool desc) -> [[string]] {
+    if len(f) < 2 { return f }
+    let m = len(f) / 2
+    var [[string]] izq = []
+    var [[string]] der = []
+    for i in 0..len(f) {
+        if i < m { push(izq, f[i]) } else { push(der, f[i]) }
+    }
+    izq = mezcla(izq, k, desc)
+    der = mezcla(der, k, desc)
+    var [[string]] r = []
+    var i = 0, j = 0
+    while i < len(izq) && j < len(der) {
+        if antes(der[j][k], izq[i][k], desc) {
+            push(r, der[j])
+            j += 1
+        } else {
+            push(r, izq[i])
+            i += 1
+        }
+    }
+    while i < len(izq) { push(r, izq[i])  i += 1 }
+    while j < len(der) { push(r, der[j])  j += 1 }
+    return r
+}
+
+fn esta([string] lista, string x) -> bool {
+    for v in lista {
+        if v == x { return true }
+    }
+    return false
+}
