@@ -1,0 +1,535 @@
+// decimal — cálculos exactos con 4 decimales fijos (dinero, facturas, hojas de cálculo)
+//
+//   import decimal
+//   let precio = decimal.nuevo("19.99")
+//   let total = precio.por(decimal.nuevo("1.21"))
+//   print(total.texto())          // 24.1879
+//   print(total.fijo(2))          // 24.19
+//
+// Para tipos de interés y cambios de divisa está Tasa, con 8 decimales:
+//   let mensual = decimal.tasa("0.0325").entre(12)     // 0.00270833
+//   let interes = decimal.entero(150000).por_tasa(mensual)
+//
+// Potencias y préstamos:
+//   decimal.tasa("1.03").potencia(10)                                // 1.34391638
+//   decimal.cuota(decimal.entero(150000), decimal.tasa("0.0325"), 360)   // 652.81
+//   for p in decimal.cuadro(decimal.entero(1000), decimal.tasa("0.12"), 3) { print(p.pendiente.texto()) }
+//
+// El valor se guarda en un int (diezmilésimas): llega hasta 922.337.203.685.477,5807.
+// Sumar y restar es exacto. Multiplicar, dividir y redondear van al más cercano
+// (la mitad, alejándose del cero). Si no cabe, el programa se detiene con un error.
+// Para ver un Decimal usa .texto() o .fijo(n).
+
+@native("err.fail") fn fail(string msg)
+
+global let int ESCALA = 10000
+global let int ESCALA_TASA = 100000000
+
+struct Decimal {
+    int v                                   // el número multiplicado por 10000
+
+    func mas(Decimal b) -> Decimal { return Decimal { v: @v + b.v } }
+    func menos(Decimal b) -> Decimal { return Decimal { v: @v - b.v } }
+    func por(Decimal b) -> Decimal { return Decimal { v: multiplica(@v, b.v, ESCALA) } }
+    func entre(Decimal b) -> Decimal { return Decimal { v: divide(@v, b.v, 4) } }
+    func por_tasa(Tasa t) -> Decimal { return Decimal { v: multiplica(@v, t.v, ESCALA_TASA) } }
+    func entre_tasa(Tasa t) -> Decimal { return Decimal { v: divide(@v, t.v, 8) } }
+    func veces(int n) -> Decimal { return Decimal { v: @v * n } }
+    func neg() -> Decimal { return Decimal { v: 0 - @v } }
+    func absoluto() -> Decimal {
+        if @v < 0 { return Decimal { v: 0 - @v } }
+        return Decimal { v: @v }
+    }
+
+    func igual(Decimal b) -> bool { return @v == b.v }
+    func menor(Decimal b) -> bool { return @v < b.v }
+    func mayor(Decimal b) -> bool { return @v > b.v }
+    func cero() -> bool { return @v == 0 }
+
+    // redondea a n decimales (0 a 4)
+    func redondea(int n) -> Decimal { return Decimal { v: redondeado(@v, n) } }
+
+    // redondeo bancario: la mitad justa va a la cifra par (2.125 -> 2.12, 2.135 -> 2.14)
+    func redondea_par(int n) -> Decimal { return Decimal { v: redondeado_par(@v, n) } }
+
+    // reparte en partes de céntimos que suman justo el total: 100 en 3 -> 33.34 33.33 33.33
+    func reparte(int partes) -> [Decimal] {
+        if partes < 1 { fail("decimal.reparte: hace falta al menos una parte") }
+        if @v % 100 != 0 { fail("decimal.reparte: el importe tiene fracciones de céntimo; redondéalo antes a 2 decimales") }
+        var centimos = @v / 100
+        if centimos < 0 { centimos = 0 - centimos }
+        let base = centimos / partes, sobran = centimos % partes
+        var [Decimal] r = []
+        for i in 0..partes {
+            var c = base
+            if i < sobran { c += 1 }
+            if @v < 0 { c = 0 - c }
+            push(r, Decimal { v: c * 100 })
+        }
+        return r
+    }
+
+    // como se escribe en España, con n decimales (0 a 4): 1234567.891 -> "1.234.567,89"
+    func formato(int n) -> string { return con_miles(@fijo(n)) }
+
+    // al menos 2 decimales, y hasta 4 si hacen falta: "24.00", "24.1879"
+    func texto() -> string {
+        var n = 4
+        if @v % 10 == 0 { n = 3 }
+        if @v % 100 == 0 { n = 2 }
+        return escribe(@v, n)
+    }
+    // redondeado y con n decimales justos (0 a 4)
+    func fijo(int n) -> string { return escribe(redondeado(@v, n), n) }
+
+    func a_float() -> float { return float(@v) / 10000.0 }
+    // la parte entera (10.9 -> 10, -10.9 -> -10)
+    func a_int() -> int { return @v / ESCALA }
+}
+
+// ---------- crear ----------
+
+// "19.99", "-3", "0,5". Sin separador de miles. Si hay más de 4 decimales, redondea.
+fn nuevo(string s) -> Decimal { return Decimal { v: lee(s, 4, "decimal.nuevo") } }
+
+// Lo mismo con 8 decimales. Llega hasta 92.233.720.368.
+fn tasa(string s) -> Tasa { return Tasa { v: lee(s, 8, "decimal.tasa") } }
+
+// el texto como entero escalado con 'max_dec' decimales
+fn lee(string s, int max_dec, string quien) -> int {
+    var escala = 1
+    for k in 0..max_dec { escala *= 10 }
+    var i = 0
+    var fin = len(s)
+    while i < fin && s[i] == " " { i += 1 }
+    while fin > i && s[fin - 1] == " " { fin -= 1 }
+    var negativo = false
+    if i < fin && (s[i] == "-" || s[i] == "+") {
+        negativo = s[i] == "-"
+        i += 1
+    }
+    var entera = 0
+    var frac = 0
+    var cifras = 0
+    var decimales = 0
+    var coma = false
+    var sube = false
+    while i < fin {
+        let c = s[i]
+        if (c == "." || c == ",") && !coma {
+            coma = true
+        } else {
+            let d = ord(c) - 48
+            if d < 0 || d > 9 { fail(quien + ": '" + s + "' no es un número") }
+            cifras += 1
+            if !coma {
+                entera = entera * 10 + d
+            } else {
+                decimales += 1
+                if decimales <= max_dec { frac = frac * 10 + d }
+                if decimales == max_dec + 1 { sube = d >= 5 }
+            }
+        }
+        i += 1
+    }
+    if cifras == 0 { fail(quien + ": '" + s + "' no es un número") }
+    while decimales < max_dec {
+        frac *= 10
+        decimales += 1
+    }
+    if sube { frac += 1 }
+    var v = entera * escala + frac
+    if negativo { v = 0 - v }
+    return v
+}
+
+fn entero(int n) -> Decimal { return Decimal { v: n * ESCALA } }
+
+// Desde un float: se queda con el valor más cercano de 4 decimales.
+// Mejor usa nuevo("...") cuando tengas el texto.
+fn de_float(float x) -> Decimal { return Decimal { v: int(round(x * 10000.0)) } }
+
+fn suma([Decimal] lista) -> Decimal {
+    var t = 0
+    for d in lista { t += d.v }
+    return Decimal { v: t }
+}
+
+// ---------- tipos y cambios ----------
+
+struct Tasa {
+    int v                                   // el número multiplicado por 100000000
+
+    func mas(Tasa b) -> Tasa { return Tasa { v: @v + b.v } }
+    func menos(Tasa b) -> Tasa { return Tasa { v: @v - b.v } }
+    func veces(int n) -> Tasa { return Tasa { v: @v * n } }
+    func por(Tasa b) -> Tasa { return Tasa { v: multiplica(@v, b.v, ESCALA_TASA) } }
+    // elevado a n (también negativo); se calcula con 24 decimales y se redondea a 8
+    func potencia(int n) -> Tasa {
+        var x = @v
+        if x < 0 { x = 0 - x }
+        var e = n
+        if e < 0 { e = 0 - e }
+        var r = g_eleva(g_de(x, 4), e)
+        if n < 0 {
+            if x == 0 { fail("decimal: división por cero") }
+            r = g_div(g_de(1, 6), r)
+        }
+        var res = g_a_int(r, 4)
+        if @v < 0 && e % 2 == 1 { res = 0 - res }
+        return Tasa { v: res }
+    }
+    // para pasar de anual a mensual (12) o diario (365)
+    func entre(int n) -> Tasa {
+        if n == 0 { fail("decimal: división por cero") }
+        var x = @v
+        if x < 0 { x = 0 - x }
+        var y = n
+        if y < 0 { y = 0 - y }
+        var q = x / y
+        if x % y >= y - x % y { q += 1 }
+        if (@v < 0) != (n < 0) { q = 0 - q }
+        return Tasa { v: q }
+    }
+    func igual(Tasa b) -> bool { return @v == b.v }
+    func menor(Tasa b) -> bool { return @v < b.v }
+    func mayor(Tasa b) -> bool { return @v > b.v }
+
+    // al menos 2 decimales y hasta 8: "0.0325", "0.00270833"
+    func texto() -> string {
+        var x = @v
+        if x < 0 { x = 0 - x }
+        var frac = str(x % ESCALA_TASA)
+        while len(frac) < 8 { frac = "0" + frac }
+        var n = 8
+        while n > 2 && frac[n - 1] == "0" { n -= 1 }
+        var r = str(x / ESCALA_TASA) + "." + substr(frac, 0, n)
+        if @v < 0 { r = "-" + r }
+        return r
+    }
+    func a_float() -> float { return float(@v) / 100000000.0 }
+}
+
+// ---------- préstamos ----------
+
+// Cuota fija mensual (sistema francés), redondeada al céntimo.
+// 'anual' es el tipo en tanto por uno: 3,25 % es decimal.tasa("0.0325").
+fn cuota(Decimal capital, Tasa anual, int meses) -> Decimal {
+    if meses < 1 { fail("decimal.cuota: hace falta al menos un mes") }
+    if capital.v < 0 { fail("decimal.cuota: el capital no puede ser negativo") }
+    let c = g_de(capital.v, 5)
+    if anual.v == 0 { return Decimal { v: g_a_centimos(g_div(c, g_de(meses, 6))) * 100 } }
+    var t = anual.v
+    if t < 0 { t = 0 - t }
+    let i = g_div(g_de(t, 4), g_de(12, 6))          // interés de un mes
+    let uno = g_de(1, 6)
+    var base = g_suma(uno, i)
+    if anual.v < 0 {
+        if g_compara(i, uno) >= 0 { fail("decimal.cuota: interés no válido") }
+        base = g_resta(uno, i)
+    }
+    let p = g_eleva(base, meses)
+    var abajo = uno
+    if anual.v > 0 { abajo = g_resta(p, uno) } else { abajo = g_resta(uno, p) }
+    let r = g_div(g_mul(g_mul(c, i), p), abajo)
+    // r tiene 24 decimales: al céntimo se quitan 22
+    return Decimal { v: g_a_centimos(r) * 100 }
+}
+
+// Un mes del cuadro de amortización
+struct Plazo {
+    int mes
+    Decimal cuota
+    Decimal interes
+    Decimal capital                         // lo que se devuelve del préstamo este mes
+    Decimal pendiente                       // lo que queda por devolver después de pagar
+}
+
+// Cuadro de amortización (sistema francés). El interés de cada mes se redondea al céntimo
+// y el último mes se ajusta para que no quede nada pendiente.
+fn cuadro(Decimal capital, Tasa anual, int meses) -> [Plazo] {
+    if capital.v % 100 != 0 { fail("decimal.cuadro: el capital tiene fracciones de céntimo") }
+    let fija = cuota(capital, anual, meses).v
+    var t = anual.v
+    if t < 0 { t = 0 - t }
+    var queda = capital.v
+    var [Plazo] r = []
+    for m in 1..(meses + 1) {
+        var interes = g_a_centimos(g_div(g_mul(g_de(queda, 5), g_de(t, 4)), g_de(12, 6))) * 100
+        if anual.v < 0 { interes = 0 - interes }
+        var devuelve = fija - interes
+        if m == meses || devuelve > queda { devuelve = queda }
+        queda -= devuelve
+        push(r, Plazo {
+            mes: m,
+            cuota: Decimal { v: devuelve + interes },
+            interes: Decimal { v: interes },
+            capital: Decimal { v: devuelve },
+            pendiente: Decimal { v: queda }
+        })
+    }
+    return r
+}
+
+// ---------- números grandes (para potencias) ----------
+// Coma fija con 24 decimales: trozos de 4 cifras, el primero es el de menos valor.
+
+global let int BASE = 10000
+global let int TROZOS = 6
+
+// x seguido de 'ceros' trozos a cero
+fn g_de(int x, int ceros) -> [int] {
+    var [int] r = []
+    for k in 0..ceros { push(r, 0) }
+    var y = x
+    while y > 0 {
+        push(r, y % BASE)
+        y = y / BASE
+    }
+    return r
+}
+
+fn g_trozo([int] a, int i) -> int {
+    if i < len(a) { return a[i] }
+    return 0
+}
+
+fn g_compara([int] a, [int] b) -> int {
+    var i = max(len(a), len(b)) - 1
+    while i >= 0 {
+        let x = g_trozo(a, i), y = g_trozo(b, i)
+        if x < y { return -1 }
+        if x > y { return 1 }
+        i -= 1
+    }
+    return 0
+}
+
+fn g_suma([int] a, [int] b) -> [int] {
+    var [int] r = []
+    var llevo = 0
+    for i in 0..max(len(a), len(b)) {
+        let s = g_trozo(a, i) + g_trozo(b, i) + llevo
+        push(r, s % BASE)
+        llevo = s / BASE
+    }
+    if llevo > 0 { push(r, llevo) }
+    return r
+}
+
+// a - b, con a >= b
+fn g_resta([int] a, [int] b) -> [int] {
+    var [int] r = []
+    var debo = 0
+    for i in 0..len(a) {
+        var s = a[i] - g_trozo(b, i) - debo
+        debo = 0
+        if s < 0 {
+            s += BASE
+            debo = 1
+        }
+        push(r, s)
+    }
+    return r
+}
+
+// quita los ceros de arriba
+fn g_corta([int] a, int desde) -> [int] {
+    var fin = len(a)
+    while fin > desde && a[fin - 1] == 0 { fin -= 1 }
+    var [int] r = []
+    for i in desde..fin { push(r, a[i]) }
+    return r
+}
+
+fn g_mul([int] a, [int] b) -> [int] {
+    var [int] r = []
+    for i in 0..(len(a) + len(b) + 1) { push(r, 0) }
+    for i in 0..len(a) {
+        for j in 0..len(b) { r[i + j] += a[i] * b[j] }
+    }
+    while len(r) < TROZOS + 1 { push(r, 0) }
+    r[TROZOS - 1] += BASE / 2                        // redondeo
+    var llevo = 0
+    for i in 0..len(r) {
+        let s = r[i] + llevo
+        r[i] = s % BASE
+        llevo = s / BASE
+    }
+    return g_corta(r, TROZOS)
+}
+
+fn g_por_chico([int] a, int d) -> [int] {
+    var [int] r = []
+    var llevo = 0
+    for i in 0..len(a) {
+        let s = a[i] * d + llevo
+        push(r, s % BASE)
+        llevo = s / BASE
+    }
+    if llevo > 0 { push(r, llevo) }
+    return r
+}
+
+// a / b, división larga trozo a trozo
+fn g_div([int] a, [int] b) -> [int] {
+    if len(g_corta(b, 0)) == 0 { fail("decimal: división por cero") }
+    var [int] num = []
+    for k in 0..TROZOS { push(num, 0) }
+    for x in a { push(num, x) }
+    var [int] q = []
+    for k in 0..len(num) { push(q, 0) }
+    var [int] resto = []
+    var i = len(num) - 1
+    while i >= 0 {
+        var [int] sig = [num[i]]
+        for x in resto { push(sig, x) }
+        var bajo = 0
+        var alto = BASE - 1
+        while bajo < alto {
+            let medio = (bajo + alto + 1) / 2
+            if g_compara(g_por_chico(b, medio), sig) <= 0 { bajo = medio } else { alto = medio - 1 }
+        }
+        q[i] = bajo
+        resto = g_corta(g_resta(sig, g_por_chico(b, bajo)), 0)
+        i -= 1
+    }
+    if g_compara(g_por_chico(resto, 2), b) >= 0 { q = g_suma(q, [1]) }
+    return g_corta(q, 0)
+}
+
+fn g_eleva([int] a, int n) -> [int] {
+    var r = g_de(1, TROZOS)
+    var base = a
+    var e = n
+    while e > 0 {
+        if e % 2 == 1 { r = g_mul(r, base) }
+        e = e / 2
+        if e > 0 { base = g_mul(base, base) }
+        if len(base) > 60 || len(r) > 60 { fail("decimal: la potencia es demasiado grande") }
+    }
+    return r
+}
+
+// quita 'fuera' trozos redondeando y devuelve un int (error si no cabe)
+fn g_a_int([int] a, int fuera) -> int {
+    var v = 0
+    var i = len(a) - 1
+    while i >= fuera {
+        v = v * BASE + a[i]
+        i -= 1
+    }
+    if g_trozo(a, fuera - 1) >= BASE / 2 { v += 1 }
+    return v
+}
+
+// número de 24 decimales a céntimos enteros
+fn g_a_centimos([int] a) -> int {
+    let b = g_por_chico(a, 100)                      // ahora los céntimos son la parte entera
+    return g_a_int(b, TROZOS)
+}
+
+// ---------- cuentas internas ----------
+
+// a * b / escala sin desbordar a medio camino
+fn multiplica(int a, int b, int escala) -> int {
+    var x = a
+    var y = b
+    if x < 0 { x = 0 - x }
+    if y < 0 { y = 0 - y }
+    let xa = x / escala, xb = x % escala
+    let ya = y / escala, yb = y % escala
+    // xb * yb / escala, en dos trozos para que tampoco se pase de 2^53 (#@int53)
+    let p = escala / ESCALA
+    let m = (xb / ESCALA) * yb
+    let bajo = m / p + ((m % p) * ESCALA + (xb % ESCALA) * yb + escala / 2) / escala
+    var r = xa * ya * escala + xa * yb + xb * ya + bajo
+    if (a < 0) != (b < 0) { r = 0 - r }
+    return r
+}
+
+// a * 10^cifras / b sin desbordar a medio camino
+fn divide(int a, int b, int cifras) -> int {
+    if b == 0 { fail("decimal: división por cero") }
+    var x = a
+    var y = b
+    if x < 0 { x = 0 - x }
+    if y < 0 { y = 0 - y }
+    var q = x / y
+    var resto = x % y
+    // división larga, cifra a cifra; resto*10 se hace sumando para que no desborde
+    for k in 0..cifras {
+        var cifra = 0
+        var acc = 0
+        for j in 0..10 {
+            if acc >= y - resto {
+                acc -= y - resto
+                cifra += 1
+            } else {
+                acc += resto
+            }
+        }
+        q = q * 10 + cifra
+        resto = acc
+    }
+    if resto >= y - resto { q += 1 }
+    if (a < 0) != (b < 0) { q = 0 - q }
+    return q
+}
+
+fn redondeado(int v, int n) -> int {
+    if n < 0 || n > 4 { fail("decimal: los decimales van de 0 a 4") }
+    var paso = 1
+    for i in n..4 { paso *= 10 }
+    var x = v
+    if x < 0 { x = 0 - x }
+    var q = x / paso
+    if (x % paso) * 2 >= paso && paso > 1 { q += 1 }
+    var r = q * paso
+    if v < 0 { r = 0 - r }
+    return r
+}
+
+fn redondeado_par(int v, int n) -> int {
+    if n < 0 || n > 4 { fail("decimal: los decimales van de 0 a 4") }
+    var paso = 1
+    for i in n..4 { paso *= 10 }
+    var x = v
+    if x < 0 { x = 0 - x }
+    var q = x / paso
+    let doble = (x % paso) * 2
+    if doble > paso || (doble == paso && q % 2 == 1) { q += 1 }
+    var r = q * paso
+    if v < 0 { r = 0 - r }
+    return r
+}
+
+// "-1234567.89" -> "-1.234.567,89"
+fn con_miles(string s) -> string {
+    var inicio = 0
+    if s[0] == "-" { inicio = 1 }
+    var punto = find(s, ".")
+    if punto < 0 { punto = len(s) }
+    var r = ""
+    for i in inicio..punto {
+        if i > inicio && (punto - i) % 3 == 0 { r = r + "." }
+        r = r + s[i]
+    }
+    if punto < len(s) { r = r + "," + substr(s, punto + 1, len(s) - punto - 1) }
+    if inicio == 1 { r = "-" + r }
+    return r
+}
+
+// escribe v (ya redondeado a n decimales) con n decimales
+fn escribe(int v, int n) -> string {
+    var x = v
+    if x < 0 { x = 0 - x }
+    var s = str(x / ESCALA)
+    if n > 0 {
+        var frac = str(x % ESCALA)
+        while len(frac) < 4 { frac = "0" + frac }
+        s = s + "." + substr(frac, 0, n)
+    }
+    if v < 0 { s = "-" + s }
+    return s
+}

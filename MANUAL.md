@@ -675,6 +675,8 @@ loop {
 
 **Azar.** `import azar`: `semilla(n)`, `entero(a, b)` (los dos incluidos), `decimal()`, `moneda()`, `barajar_int(xs)`, `barajar_texto(xs)`, `orden(n)`, `elegir_int(xs)` y `elegir_texto(xs)`. Con la misma semilla sale lo mismo. No vale para contraseñas.
 
+**Decimal.** `import decimal`: cálculos exactos para dinero. Ver «decimal (cálculos exactos)» más abajo.
+
 **Huellas y zip.** `import hash`: `sha256`, `md5`, `crc32` de un texto, y `sha256_archivo`… de un archivo. `import zip`: `crear(destino, rutas)`, `lista(z)`, `leer(z, nombre)` y `extraer(z, carpeta)`, que sobrescribe. Las dos funcionan solo en `spk`, no en las salidas TS, JS, HTML ni Kotlin.
 
 **Ajustes y colecciones.** `import config` lee y guarda `.ini` como `{"seccion.nombre": valor}`. `import coleccion as col` trae conjuntos (`conjunto`, `union`, `interseccion`, `diferencia`), `contar`, y `cola()`, `pila()`, `cola_num()`, `pila_num()` con `meter`, `sacar`, `vacia` y `largo`.
@@ -834,6 +836,93 @@ evt.run()
 - **complex**: `make(re, im)`, `from_polar`, `add sub mul div scale conj`, `magnitude arg exp root powi show`
 - **sdr** (radio por software y señal): `fir_decim cfir_decim cic_decim mix fm_demod am_demod fft power_db`, `lowpass_taps ssb_taps`, `u8_to_iq zeros`; ver abajo
 - **numspk** (listas y matrices al estilo NumPy): ver abajo
+
+### decimal (cálculos exactos)
+
+`float` no puede guardar exactamente `0.1`, así que `0.1 + 0.2 == 0.3` da `false` (aunque `print` muestre `0.3`). `import decimal` trabaja con **4 decimales fijos** y es para dinero: precios, IVA, facturas y saldos.
+
+```sb
+import decimal
+
+let precio = decimal.nuevo("19.99")
+let total = precio.veces(3).por(decimal.nuevo("1.21"))
+print(total.texto())        // 72.5637
+print(total.fijo(2))        // 72.56
+
+let a = decimal.nuevo("0.1"), b = decimal.nuevo("0,2")
+print(a.mas(b).igual(decimal.nuevo("0.3")))     // true
+```
+
+No hay nada automático: un número es `float` salvo que lo crees con `decimal`. **Dinero, `decimal`; medidas, física, gráficos, estadística o números muy grandes o muy pequeños, `float`.**
+
+| Crear | |
+|---|---|
+| `decimal.nuevo("19.99")` | desde un texto, con punto o coma, sin separador de miles |
+| `decimal.entero(n)` | desde un `int` |
+| `decimal.de_float(x)` | desde un `float`, al valor de 4 decimales más cercano |
+| `decimal.suma(lista)` | suma una lista de `decimal.Decimal` |
+| `decimal.tasa("0.0325")` | un tipo o cambio, con 8 decimales (`decimal.Tasa`) |
+
+| Método | |
+|---|---|
+| `mas(b) menos(b) por(b) entre(b)` | las cuatro operaciones |
+| `veces(n)` | multiplica por un `int` |
+| `neg() absoluto()` | signo |
+| `igual(b) menor(b) mayor(b) cero()` | comparar |
+| `redondea(n)` | a `n` decimales (0 a 4) |
+| `redondea_par(n)` | redondeo bancario: la mitad justa va a la cifra par |
+| `reparte(partes)` | divide en partes de céntimos que suman justo el total |
+| `formato(n)` | como se escribe en España: `"1.234.567,89"` |
+| `por_tasa(t) entre_tasa(t)` | multiplicar o dividir por una `Tasa` |
+| `decimal.cuota(capital, anual, meses)` | cuota fija mensual de un préstamo, al céntimo |
+| `decimal.cuadro(capital, anual, meses)` | cuadro de amortización, una lista de `decimal.Plazo` |
+| `texto()` | al menos 2 decimales y hasta 4: `"24.00"`, `"24.1879"` |
+| `fijo(n)` | redondeado, con `n` decimales justos |
+| `a_float() a_int()` | convertir (`a_int` quita los decimales) |
+
+- El tipo es `decimal.Decimal`. No hay `+ - * /` entre decimales y, para verlos, se usa `texto()` o `fijo(n)`.
+- Sumar y restar es exacto. Multiplicar, dividir y redondear van al más cercano (la mitad, alejándose del cero): `1 / 3` da `0.3333`.
+- Llega hasta unos 922 billones. Si se pasa, o se divide entre cero, da error.
+- Con `#@int53`, en JavaScript el límite baja a unos 900.000 millones.
+- Ejemplo: `example/decimal.sb`.
+
+#### Banca: intereses, cambios y cuotas
+
+`Tasa` guarda 8 decimales (hasta 92.233.720.368) y el importe sigue con 4. Sus métodos son `mas menos veces(n) entre(n) igual menor mayor texto a_float`; `entre(12)` pasa de anual a mensual.
+
+```sb
+import decimal
+
+let mensual = decimal.tasa("0.0325").entre(12)                 // 0.00270833
+let interes = decimal.entero(150000).por_tasa(mensual)
+print(interes.formato(2))                                      // 406,25
+for cuota in decimal.entero(100).reparte(3) { print(cuota.formato(2)) }   // 33,34  33,33  33,33
+```
+
+**Potencias y préstamos.** `Tasa` tiene también `por(t)` y `potencia(n)` (`n` puede ser negativo). Se calcula con 24 decimales y se redondea a 8 al final. `decimal.cuota` usa el sistema francés (cuota fija) con el tipo anual dividido entre 12, sin redondear por el camino; no incluye comisiones ni seguros.
+
+```sb
+import decimal
+
+print(decimal.tasa("1.03").potencia(10).texto())                                   // 1.34391638
+print(decimal.cuota(decimal.entero(150000), decimal.tasa("0.0325"), 360).formato(2))  // 652,81
+```
+
+**Cuadro de amortización.** Cada `Plazo` tiene `mes`, `cuota`, `interes`, `capital` (lo devuelto ese mes) y `pendiente`. El interés de cada mes se redondea al céntimo y el último mes se ajusta para dejar el pendiente a cero, así que su cuota puede variar en unos céntimos.
+
+```sb
+import decimal
+
+for p in decimal.cuadro(decimal.entero(1000), decimal.tasa("0.12"), 3) {
+    print(p.mes, p.cuota.formato(2), p.interes.formato(2), p.capital.formato(2), p.pendiente.formato(2))
+}
+// 1 340,02 10,00 330,02 669,98
+// 2 340,02 6,70 333,32 336,66
+// 3 340,03 3,37 336,66 0,00
+```
+
+- `redondea_par` se aplica sobre el resultado ya guardado con 4 decimales.
+- `reparte` da los céntimos que sobran a las primeras partes, y pide un importe sin fracciones de céntimo.
 
 ### numspk (listas y matrices al estilo NumPy)
 

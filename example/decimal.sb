@@ -1,0 +1,46 @@
+// cálculos exactos con import decimal
+import decimal
+
+let a = decimal.nuevo("0.1"), b = decimal.nuevo("0.2")
+print(a.mas(b).texto(), a.mas(b).igual(decimal.nuevo("0,3")))
+print(0.1 + 0.2)
+
+let precio = decimal.nuevo("19.99")
+let total = precio.veces(3).por(decimal.nuevo("1.21"))
+print(total.texto(), total.fijo(2), total.redondea(1).texto(), total.a_int())
+
+let uno = decimal.entero(1), tres = decimal.entero(3)
+print(uno.entre(tres).texto(), decimal.entero(2).entre(tres).texto(), uno.neg().entre(tres).texto())
+print(decimal.nuevo("-2.5").fijo(0), decimal.nuevo("2.00005").texto(), decimal.nuevo("-0.05").texto())
+print(decimal.nuevo("1234567.89").por(decimal.nuevo("987654.321")).texto())
+print(decimal.nuevo("500000000000000").entre(decimal.nuevo("700000000000000")).texto())
+
+var [decimal.Decimal] gastos = [decimal.nuevo("12.30"), decimal.nuevo("0.07"), decimal.de_float(5.5)]
+print(decimal.suma(gastos).texto(), a.menor(b), b.mayor(a), a.menos(b).absoluto().texto())
+
+try { print(uno.entre(decimal.entero(0)).texto()) } catch e { print(e) }
+try { print(decimal.nuevo("1.000,50").texto()) } catch e { print(e) }
+
+// banca: redondeo bancario, reparto de céntimos y formato español
+print(decimal.nuevo("2.125").redondea_par(2).texto(), decimal.nuevo("2.135").redondea_par(2).texto(), decimal.nuevo("-2.125").redondea_par(2).texto())
+for cuota in decimal.entero(100).reparte(3) { print(cuota.fijo(2)) }
+print(decimal.suma(decimal.nuevo("-100").reparte(7)).texto())
+print(decimal.nuevo("1234567.891").formato(2), decimal.nuevo("-999.5").formato(0), decimal.nuevo("-100000").formato(2))
+try { print(len(decimal.nuevo("1.005").reparte(2))) } catch e { print(e) }
+
+// tipos de interés y cambios de divisa, con 8 decimales
+let mensual = decimal.tasa("0.0325").entre(12)
+print(mensual.texto(), decimal.entero(150000).por_tasa(mensual).fijo(2))
+let cambio = decimal.tasa("1.08345678")
+let dolares = decimal.nuevo("2500.50").por_tasa(cambio)
+print(dolares.texto(), dolares.entre_tasa(cambio).texto())
+print(decimal.tasa("-0,000000015").texto())
+
+// potencias y cuota de un préstamo
+print(decimal.tasa("1.03").potencia(10).texto(), decimal.tasa("1.05").potencia(-2).texto(), decimal.tasa("-1.5").potencia(3).texto())
+print(decimal.cuota(decimal.entero(150000), decimal.tasa("0.0325"), 360).formato(2))
+print(decimal.cuota(decimal.entero(1200), decimal.tasa("0"), 12).fijo(2))
+
+// cuadro de amortización
+let plazos = decimal.cuadro(decimal.entero(1000), decimal.tasa("0.12"), 3)
+for p in plazos { print(p.mes, p.cuota.fijo(2), p.interes.fijo(2), p.capital.fijo(2), p.pendiente.fijo(2)) }

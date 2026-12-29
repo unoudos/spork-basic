@@ -49,6 +49,7 @@ const LIB: &[(&str, &str)] = &[
     ("sdr", include_str!("../lib/hardware/sdr.sb")),
     ("calc", include_str!("../lib/mat/calc.sb")),
     ("azar", include_str!("../lib/mat/azar.sb")),
+    ("decimal", include_str!("../lib/mat/decimal.sb")),
     ("path", include_str!("../lib/datos/path.sb")),
     ("hash", include_str!("../lib/datos/hash.sb")),
     ("zip", include_str!("../lib/datos/zip.sb")),
