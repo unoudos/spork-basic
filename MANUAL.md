@@ -808,7 +808,6 @@ while true {
 
 - En un programa con ventana usa `ws_ready(c, 0)` antes de leer, para no parar el dibujo.
 - El servidor escucha en toda la red local y sin contraseña; solo `ws://`.
-- Un ejemplo completo: `example/visor-ruview/simulador_spk.sb`.
 
 ### re (expresiones regulares)
 El patrón va primero: `is_match pos find (patron, s)`, `groups`, `find_all`, `replace replace_first (patron, s, por)`, `split(patron, s)`, `escape(s)`
@@ -946,8 +945,6 @@ let m = np.matriz(2, 3, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
 print(np.sumas_filas(m))      // [6.0, 15.0]
 print(np.medias_cols(m))      // [2.5, 3.5, 4.5]
 ```
-
-Pruebas y comparación con NumPy en `example/numspk/` (`spk bench.sb` y `python bench.py`).
 
 ### panda (tablas al estilo pandas)
 
@@ -1143,7 +1140,7 @@ fn main() {
 
 `theme("light")` o `theme("dark")` cambia el aspecto (claro u oscuro).
 
-**Colores de acento.** `theme("verde")`, `theme("azul")`, `theme("ambar")` y `theme("azulado")` cambian el color de acento (deslizadores, interruptores, barras, foco) y dan un tono suave al fondo claro. Valen con el tema claro y con el oscuro, y se pueden cambiar en marcha; `theme("estandar")` vuelve al de siempre (violeta en claro, plata en oscuro). Para un color propio: `theme("primary:#4caf50")`. Si usas `ui.clear(color)`, ese fondo lo pintas tú: elige uno claro u oscuro a juego (en `example/mixer/mixer_spk.sb` hay botones ☀/☾ y de color que repintan todo). Ejemplo mínimo: `example/temas/temas.sb`. En `--fltk` los acentos todavía no están.
+**Colores de acento.** `theme("verde")`, `theme("azul")`, `theme("ambar")` y `theme("azulado")` cambian el color de acento (deslizadores, interruptores, barras, foco) y dan un tono suave al fondo claro. Valen con el tema claro y con el oscuro, y se pueden cambiar en marcha; `theme("estandar")` vuelve al de siempre (violeta en claro, plata en oscuro). Para un color propio: `theme("primary:#4caf50")`. Si usas `ui.clear(color)`, ese fondo lo pintas tú: elige uno claro u oscuro a juego. Ejemplo mínimo: `example/temas/temas.sb`. En `--fltk` los acentos todavía no están.
 
 ### Estilo al modo p5.js (`draw`)
 
