@@ -1,0 +1,20 @@
+#@kt-and
+// plt en Android:  spk run demo_plt_android.sb   (compila, instala y arranca en el móvil o emulador)
+import plt
+
+fn main() {
+    let meses = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+    plt.subplot(2, 1, 1)
+    plt.plot(meses, [3.0, 5.0, 4.0, 8.0, 7.0, 9.0])
+    plt.label("ventas")
+    plt.plot(meses, [2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+    plt.label("objetivo")
+    plt.estilo("r--")
+    plt.title("Ventas")
+
+    plt.subplot(2, 1, 2)
+    plt.barh(["pan", "leche", "café"], [1.2, 0.9, 3.5])
+    plt.color("green")
+    plt.title("Precios")
+    plt.show()
+}

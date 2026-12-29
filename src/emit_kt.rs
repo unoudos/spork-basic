@@ -10,6 +10,22 @@ const RUNTIME: &str = include_str!("../kt/runtime.kt");
 /// funciones nativas que tienen versión en `kt/runtime.kt` (`nat_<módulo>_<nombre>`)
 /// páginas propias: solo en Android con WebView
 const WEB: [&str; 4] = ["ui_web", "ui_js", "ui_web_next", "ui_web_serve"];
+/// `ui.web` en la JVM de escritorio: abre el archivo en el navegador del sistema y termina (como en node)
+const ABRE_WEB: &str = r#"
+fun sb_abre_web(p: String) {
+    var a = p
+    if (!p.startsWith("http://") && !p.startsWith("https://")) {
+        val f = java.io.File(p).absoluteFile
+        if (!f.exists()) throw SbError("ui.web: no existe '$p'")
+        a = f.path
+    }
+    val so = System.getProperty("os.name").lowercase()
+    val cmd = if (so.startsWith("windows")) "explorer.exe" else if (so.startsWith("mac")) "open" else "xdg-open"
+    try { ProcessBuilder(cmd, a).start().waitFor(); sb_print("Abierto en el navegador: $a") }
+    catch (e: java.io.IOException) { sb_print("Abre en el navegador: $a") }
+    sb_exit(0L)
+}
+"#;
 const UI_SERVER: &str = include_str!("../kt/ui_server.kt");
 const UI_ANDROID: &str = include_str!("../kt/ui_android.kt");
 const UI_DESKTOP: &str = include_str!("../kt/ui_desktop.kt");
@@ -80,6 +96,7 @@ fn lit_str(s: &str) -> String {
 struct Em<'a> {
     ui: bool,
     web_ok: bool,
+    pc: bool,
     structs: HashMap<&'a str, &'a StructDef>,
     funcs: HashMap<&'a str, &'a FuncDef>,
     globals: HashMap<&'a str, Type>,
@@ -154,8 +171,9 @@ fn emit_cut(p: &Program, android: bool, compose: bool, native: bool) -> Result<(
         structs: p.structs.iter().map(|s| (s.name.as_str(), s)).collect(),
         funcs: p.funcs.iter().map(|f| (f.name.as_str(), f)).collect(),
         globals: HashMap::new(),
-        out: String::new(), ind: 0, errs: vec![], scopes: vec![], params: HashSet::new(), uid: 0, linenames: Default::default(), imports: vec![], tops: vec![], ui: false, web_ok: android && !compose,
+        out: String::new(), ind: 0, errs: vec![], scopes: vec![], params: HashSet::new(), uid: 0, linenames: Default::default(), imports: vec![], tops: vec![], ui: false, web_ok: android && !compose, pc: !android && !compose && !native,
     };
+    let abre_navegador;
     {
         // ventana: en Android la crea la Activity (WebView); en JVM de escritorio, spkui a través de `spk __window`
         let mut fs: Vec<Stmt> = p.stmts.clone();
@@ -164,6 +182,7 @@ fn emit_cut(p: &Program, android: bool, compose: bool, native: bool) -> Result<(
         crate::hof::for_exprs(&mut fs, &mut |e| if let EK::Call(n, _) = &e.k { if n == "wait" { waits = true; } else if crate::emit_ts::GUI_BUILTINS.contains(&n.as_str()) { gui = true; } });
         let mut web = false;
         crate::hof::for_exprs(&mut fs, &mut |e| if let EK::Call(n, _) = &e.k { if WEB.contains(&n.as_str()) { web = true; } });
+        abre_navegador = web && !android && !compose && !native;
         em.ui = gui || (android && (waits || web));   // en escritorio `wait` solo cuenta si hay ventana
     }
     for s in &p.stmts {
@@ -187,6 +206,7 @@ fn emit_cut(p: &Program, android: bool, compose: bool, native: bool) -> Result<(
         for ch in b64.as_bytes().chunks(8000) { em.out.push_str(&format!("    \"{}\",\n", std::str::from_utf8(ch).unwrap())); }
         em.out.push_str(").joinToString(\"\")\n");
     }
+    if abre_navegador { em.out.push_str(ABRE_WEB); }
     let cut = em.out.len();
     em.out.push_str("\n// ---- programa ----\n");
     let tops_at = em.out.len();
@@ -425,6 +445,8 @@ impl<'a> Em<'a> {
             | "has" | "keys" | "values" | "remove" | "get" => format!("sb_{}({})", n, v.join(", ")),
             "push" => { let x = self.owned(&a[1]); format!("sb_push({}, {})", v[0], x) }
             _ if self.ui && (crate::emit_ts::GUI_BUILTINS.contains(&n) || n == "wait") => format!("sbui_{}({})", n, v.join(", ")),
+            // JVM de escritorio: no hay ventana propia, la página se abre en el navegador
+            "ui_web" if !self.web_ok && self.pc => format!("sb_abre_web({})", v.first().cloned().unwrap_or_default()),
             _ if WEB.contains(&n) => {
                 if !self.web_ok {
                     let m = "ui.web, ui.js, ui.web_next y ui.web_serve solo están en Kotlin con `#@kt-and` (WebView); ni en `#@kt` ni con `compose`".to_string();

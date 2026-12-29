@@ -879,6 +879,8 @@ impl<'a> Em<'a> {
         if self.funcs.contains_key(n) { let v = self.args(a); let c = format!("{}({})", id(n), v.join(", ")); return if self.async_fns.contains(n) { format!("(await {})", c) } else { c }; }
         if self.lookup(n).is_some() || self.globals.contains_key(n) { let v = self.args(a); let c = format!("{}({})", id(n), v.join(", ")); return if self.async_vals { format!("(await {})", c) } else { c }; }
         let v = self.args(a);
+        // sin página propia (node): `ui.web` abre el archivo en el navegador del sistema y termina
+        if n == "ui_web" && !self.html { return format!("nat_ui_web({})", v.first().cloned().unwrap_or_default()); }
         if GUI_BUILTINS.contains(&n) || n == "wait" {
             let g: Vec<String> = if self.i53 { v.iter().zip(a).map(|(x, e)| { let t = self.infer(e); self.big(x.clone(), t.as_ref()) }).collect() } else { v };
             let c = if self.html || n == "wait" { format!("ui_{}({})", n, g.join(", ")) } else { format!("sb_unsupported({})", lit_str(n)) };

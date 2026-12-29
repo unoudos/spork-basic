@@ -1,0 +1,14 @@
+// panda + plt: los datos se preparan en una tabla y se dibujan.  spk demo_plt_panda.sb
+import panda
+import plt
+
+fn main() {
+    var t = panda.de_filas([["articulo", "familia", "cantidad", "precio"], ["Tornillo", "ferreteria", "100", "0,05"], ["Taladro", "herramienta", "2", "59,9"], ["Tuerca", "ferreteria", "250", "0,03"], ["Sierra", "herramienta", "5", "12,5"]])
+    let con = t.calcular("importe", "cantidad", "*", "precio")
+    let r = con.agrupar("familia", "importe", "suma_dec").ordenar_desc("suma_importe")
+
+
+    plt.bar(r.col("familia"), r.nums("suma_importe"))
+    plt.title("Importe por familia")
+    plt.show()
+}

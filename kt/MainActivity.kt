@@ -118,14 +118,23 @@ class MainActivity : WryActivity() {
 
     // una página propia (un juego, por ejemplo): pantalla completa, sin apagarse y apaisada si es más ancha que alta
     private fun openPage(path: String, landscape: Boolean) {
-        requestedOrientation = if (landscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        requestedOrientation = if (path.startsWith("/")) ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED   // generada: como esté el móvil
+            else if (landscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         fullScreen()
         // la página se sirve como https desde el APK: sin esto no puede abrir `ws://` contra un PC de la wifi
         val wv = this.wv ?: return
         wv.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
         wv.requestFocus()                                  // para que lleguen el teclado y el mando
-        wv.loadUrl(SbUi.assetBase + android.net.Uri.encode(if (isHtv(path)) "$path.html" else path, "/"))
+        // una ruta completa es una página generada por el programa: se copia a la carpeta que sirve spkui
+        var page = if (isHtv(path)) "$path.html" else path
+        if (path.startsWith("/")) {
+            val dest = File(filesDir, "spk/generada/" + File(path).name)
+            dest.parentFile?.mkdirs()
+            dest.writeText(inject(File(path).readText()))
+            page = "generada/" + dest.name
+        }
+        wv.loadUrl(SbUi.assetBase + android.net.Uri.encode(page, "/"))
     }
 
     @Suppress("DEPRECATION")

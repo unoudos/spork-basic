@@ -961,6 +961,32 @@ print(np.medias_cols(m))      // [2.5, 3.5, 4.5]
 
 Ejemplo en `example/demo_panda.sb`.
 
+### plt (gráficas al estilo matplotlib)
+
+Lleva Chart.js dentro: no necesita internet. `show()` abre una ventana y espera, así que va al final del programa.
+
+```
+import plt
+
+fn main() {
+    let x = [1.0, 2.0, 3.0]
+    plt.plot(x, [4.0, 9.0, 1.0])
+    plt.label("ventas")
+    plt.estilo("r--o")
+    plt.title("Mi gráfica")
+    plt.show()
+}
+```
+
+- Series: `plot plot_cat scatter scatter_canvas bar barh step hist(datos, cajas) pie fill_between errorbar boxplot violinplot stackplot quiver imshow contourf contour`.
+- La última serie se cambia con `label color estilo linewidth alpha cmap` (no hay argumentos con nombre).
+- Adornos: `title suptitle xlabel ylabel legend grid(true) xlim ylim xticks yticks xscale yscale axhline axvline text annotate twinx`.
+- Varias gráficas: `subplot(filas, columnas, n)` o `figure()`. `style("ggplot")`, también `dark_background` y `seaborn`. `clf()` borra todo.
+- `savefig("g.html")` guarda la página; el PNG se baja con el botón de cada gráfica.
+- No hay `animation`.
+- Con `panda`: `plt.bar(t.col("familia"), t.nums("importe"))` (ver `example/plot/demo_plt_panda.sb`).
+- Destinos: intérprete, JIT y Rust abren la ventana. En JavaScript (`spk js`, con node) y en Kotlin de PC (`#@kt`) `show()` abre la página en el navegador y el programa termina. En Android (`#@kt-and`) se abre en la propia app (si el proyecto ya existía, borra su `MainActivity.kt` para que se regenere; ahí el botón PNG puede no bajar nada). No funciona con `compose` ni con `spk html`.
+
 ### adsb (decodificar aviones desde un SDR)
 
 `import adsb`. Decodifica ADS-B (1090 MHz) a partir de muestras I/Q de 8 bits a 2 millones por segundo, o de mensajes en hexadecimal: `adsb.mensaje_hex(hex, time.millis())` y `adsb.json_aviones(time.millis())`. Ejemplo sin antena en `example/demo_adsb.sb`.

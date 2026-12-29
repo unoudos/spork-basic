@@ -79,9 +79,11 @@ fun sb_jq(s: String): String {
 fun sbui_ui_web(path: String, title: String, w: Long, h: Long) {
     val p = path.replace('\\', '/').removePrefix("./")
     val low = p.lowercase()
+    // una página que el propio programa acaba de escribir (ruta completa, como las de `plt`)
+    val generada = p.startsWith("/") && low.endsWith(".html") && java.io.File(p).isFile
     val htv = low.endsWith(".htv") || low.endsWith(".htx")   // también valen junto al .sb
     if (!htv && !low.endsWith(".html") && !low.endsWith(".htm")) throw SbError("ui.web: en Android se abren páginas .html, .htv o .htx (recibido '$path')")
-    if (p.contains("..") || (!p.startsWith("assets/") && !(htv && !p.contains("/")))) throw SbError("ui.web: en Android la página tiene que estar en la carpeta assets/ del programa (recibido '$path')")
+    if (!generada && (p.contains("..") || (!p.startsWith("assets/") && !(htv && !p.contains("/"))))) throw SbError("ui.web: en Android la página tiene que estar en la carpeta assets/ del programa (recibido '$path')")
     val open = SbUi.webOpener ?: throw SbError("ui.web: esta MainActivity.kt es antigua; bórrala y vuelve a generar con `spk run`")
     SbUi.webStart()
     open(p, w, h)

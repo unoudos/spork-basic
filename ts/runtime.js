@@ -324,6 +324,17 @@ function sb_make(y, mo, d, h, mi, s, utc) {
 const nat_time_make = (...a) => sb_make(...a, false), nat_time_make_utc = (...a) => sb_make(...a, true);
 
 function ui_wait(ms) { return nat_time_sleep(Number(ms) / 1000); }
+// ui.web en node: no hay ventana propia, así que la página se abre en el navegador y el programa termina
+function nat_ui_web(p) {
+  if (SB_WEB) sb_unsupported('ui_web');
+  const abs = /^https?:/.test(p) ? p : require('path').resolve(p);
+  if (abs === p || SB_FS.existsSync(abs)) {
+    const cmd = process.platform === 'win32' ? 'explorer.exe' : process.platform === 'darwin' ? 'open' : 'xdg-open';
+    const r = require('child_process').spawnSync(cmd, [abs], { stdio: 'ignore' });
+    sb_print(r.error ? 'Abre en el navegador: ' + abs : 'Abierto en el navegador: ' + abs);
+  } else throw new SbError("ui.web: no existe '" + p + "'");
+  sb_flush(); process.exit(0);
+}
 
 // ---- fs (node) ----
 function sb_ioerr(what, p, e) { const why = e.code === 'ENOENT' ? 'no existe' : e.code === 'EACCES' || e.code === 'EPERM' ? 'permiso denegado' : e.code === 'EEXIST' ? 'ya existe' : e.message; return new SbError('no puedo ' + what + " '" + p + "': " + why); }

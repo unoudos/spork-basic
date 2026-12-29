@@ -1,0 +1,190 @@
+// plt: gráficos al estilo de matplotlib.pyplot, en una ventana. No necesita internet (lleva Chart.js dentro).
+//
+//   import plt
+//   plt.plot([1.0, 2.0, 3.0], [4.0, 1.0, 9.0])
+//   plt.label("ventas")          // label, color, estilo, linewidth y alpha cambian la última serie
+//   plt.estilo("r--o")           // formato de matplotlib: color, línea y marca
+//   plt.title("Mi gráfica")
+//   plt.show()                   // abre la ventana: que sea lo último del programa
+//
+// Series:  plot plot_cat scatter scatter_canvas bar barh step hist pie fill_between errorbar boxplot
+//          violinplot stackplot quiver imshow contourf contour
+// Adornos: title suptitle xlabel ylabel legend grid xlim ylim xticks yticks xscale yscale
+//          axhline axvline text annotate twinx
+// Figuras: figure subplot style clf html savefig show
+import chartjs
+import pltjs
+import ui
+import fs
+import os
+
+// Cada llamada se guarda como JavaScript: función, argumentos, formato y opciones de la serie.
+global var llamadas: [string] = []
+global var argumentos: [string] = []
+global var formatos: [string] = []
+global var opciones: [string] = []
+global var ultima = -1
+global var el_titulo = ""
+
+fn comillas(string s) -> string {
+    var r = replace(s, "\\", "\\\\")
+    r = replace(r, "\"", "\\\"")
+    r = replace(r, "\n", "\\n")
+    r = replace(r, "\r", "")
+    r = replace(r, "<", "\\u003c")
+    return "\"" + r + "\""
+}
+
+fn cifra(float v) -> string {
+    if v - v != 0.0 { return "null" }
+    return str(v)
+}
+
+fn textos([string] l) -> string {
+    var p: [string] = []
+    for s in l { push(p, comillas(s)) }
+    return "[" + join(p, ",") + "]"
+}
+
+fn cifras([float] l) -> string {
+    var p: [string] = []
+    for v in l { push(p, cifra(v)) }
+    return "[" + join(p, ",") + "]"
+}
+
+fn tabla([[float]] m) -> string {
+    var p: [string] = []
+    for f in m { push(p, cifras(f)) }
+    return "[" + join(p, ",") + "]"
+}
+
+fn pon(string f, string args) {
+    push(llamadas, f)
+    push(argumentos, args)
+    push(formatos, "")
+    push(opciones, "")
+}
+
+fn serie(string f, string args) {
+    pon(f, args)
+    ultima = len(llamadas) - 1
+}
+
+fn plot([float] x, [float] y) { serie("plot", cifras(x) + "," + cifras(y)) }
+fn plot_cat([string] x, [float] y) { serie("plot", textos(x) + "," + cifras(y)) }
+fn scatter([float] x, [float] y) { serie("scatter", cifras(x) + "," + cifras(y)) }
+fn scatter_canvas([float] x, [float] y) { serie("scatter_canvas", cifras(x) + "," + cifras(y)) }
+fn bar([string] x, [float] y) { serie("bar", textos(x) + "," + cifras(y)) }
+fn barh([string] x, [float] y) { serie("barh", textos(x) + "," + cifras(y)) }
+fn step([float] x, [float] y) { serie("step", cifras(x) + "," + cifras(y)) }
+fn hist([float] datos, int cajas) { serie("hist", cifras(datos) + "," + str(cajas)) }
+fn pie([string] rotulos, [float] valores) { serie("pie", textos(rotulos) + "," + cifras(valores)) }
+fn fill_between([float] x, [float] y1, [float] y2) { serie("fill_between", cifras(x) + "," + cifras(y1) + "," + cifras(y2)) }
+fn errorbar([float] x, [float] y) { serie("errorbar", cifras(x) + "," + cifras(y)) }
+fn boxplot([[float]] grupos) { serie("boxplot", tabla(grupos)) }
+fn violinplot([[float]] grupos) { serie("violinplot", tabla(grupos)) }
+fn stackplot([float] x, [[float]] ys) { serie("stackplot", cifras(x) + ",..." + tabla(ys)) }
+fn quiver([float] x, [float] y, [float] u, [float] v) { serie("quiver", cifras(x) + "," + cifras(y) + "," + cifras(u) + "," + cifras(v)) }
+fn imshow([[float]] m) { serie("imshow", tabla(m)) }
+fn contourf([[float]] m) { serie("contourf", tabla(m)) }
+fn contour([[float]] m) { serie("contour", tabla(m)) }
+
+fn opcion(string clave, string valor) {
+    if ultima < 0 { return }
+    opciones[ultima] = opciones[ultima] + clave + ":" + valor + ","
+}
+
+// Nombres de color de matplotlib a #rrggbb.
+fn hex(string c) -> string {
+    let t = {"r": "#d62728", "red": "#d62728", "g": "#2ca02c", "green": "#2ca02c", "b": "#1f77b4", "blue": "#1f77b4",
+             "c": "#17becf", "cyan": "#17becf", "m": "#9467bd", "purple": "#9467bd", "y": "#bcbd22", "yellow": "#ffd700",
+             "k": "#000000", "black": "#000000", "w": "#ffffff", "white": "#ffffff", "orange": "#ff7f0e",
+             "gray": "#7f7f7f", "brown": "#8c564b", "pink": "#e377c2"}
+    if has(t, c) { return t[c] }
+    return c
+}
+
+fn label(string s) { opcion("label", comillas(s)) }
+fn color(string c) { opcion("color", comillas(hex(c))) }
+fn linewidth(float w) { opcion("linewidth", cifra(w)) }
+fn alpha(float a) { opcion("alpha", cifra(a)) }
+fn cmap(string nombre) { opcion("cmap", comillas(nombre)) }
+
+// Formato de matplotlib: "r--", "bo", "g^-"
+fn estilo(string f) {
+    if ultima >= 0 { formatos[ultima] = f }
+}
+
+fn title(string t) {
+    el_titulo = t
+    pon("title", comillas(t))
+}
+fn suptitle(string t) { pon("suptitle", comillas(t)) }
+fn xlabel(string t) { pon("xlabel", comillas(t)) }
+fn ylabel(string t) { pon("ylabel", comillas(t)) }
+fn legend() { pon("legend", "") }
+fn grid(bool si) { pon("grid", str(si)) }
+fn xlim(float a, float b) { pon("xlim", cifra(a) + "," + cifra(b)) }
+fn ylim(float a, float b) { pon("ylim", cifra(a) + "," + cifra(b)) }
+fn xticks([float] t, [string] rotulos) { pon("xticks", cifras(t) + "," + textos(rotulos)) }
+fn yticks([float] t, [string] rotulos) { pon("yticks", cifras(t) + "," + textos(rotulos)) }
+fn xscale(string s) { pon("xscale", comillas(s)) }
+fn yscale(string s) { pon("yscale", comillas(s)) }
+fn axhline(float y) { serie("axhline", cifra(y)) }
+fn axvline(float x) { serie("axvline", cifra(x)) }
+fn text(float x, float y, string s) { serie("text", cifra(x) + "," + cifra(y) + "," + comillas(s)) }
+fn annotate(string s, float x, float y, float tx, float ty) {
+    pon("annotate", comillas(s) + "," + cifras([x, y]) + ",{xytext:" + cifras([tx, ty]) + "}")
+}
+fn twinx() { pon("twinx", "") }
+fn figure() { pon("figure", "") }
+fn subplot(int filas, int columnas, int n) { pon("subplot", str(filas) + "," + str(columnas) + "," + str(n)) }
+
+// "default", "ggplot", "dark_background" o "seaborn"
+fn style(string nombre) { pon("style.use", comillas(nombre)) }
+
+fn clf() {
+    llamadas = []
+    argumentos = []
+    formatos = []
+    opciones = []
+    ultima = -1
+    el_titulo = ""
+}
+
+// La página completa (HTML con Chart.js y el motor dentro).
+fn html() -> string {
+    var guion: [string] = []
+    var i = 0
+    while i < len(llamadas) {
+        var a = argumentos[i]
+        if formatos[i] != "" { a += "," + comillas(formatos[i]) }
+        if opciones[i] != "" { a += ",{" + opciones[i] + "}" }
+        push(guion, "plt." + llamadas[i] + "(" + a + ");")
+        i += 1
+    }
+    push(guion, "plt.show();")
+    return "<!doctype html>\n<html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Gráfica</title>\n<style>body{margin:0;font-family:sans-serif;background:#fff}\n" + pltjs.estilos() + "</style></head>\n<body><div id=\"app\"></div>\n<script>" + chartjs.codigo() + "</script>\n<script>if(innerWidth<600)Chart.defaults.aspectRatio=1.3;</script>\n<script>" + pltjs.motor() + "</script>\n<script>\n" + join(guion, "\n") + "\n</script>\n</body></html>\n"
+}
+
+// Guarda la gráfica como página .html (se abre con cualquier navegador). Para PNG, el botón de cada gráfica.
+fn savefig(string ruta) {
+    if ends_with(lower(ruta), ".png") {
+        print("plt.savefig: el PNG se baja con el botón de la gráfica; aquí solo se guarda .html")
+        return
+    }
+    fs.write(ruta, html())
+}
+
+// Abre la ventana y espera. Cerrarla termina el programa.
+fn show() {
+    var carpeta = os.env("TEMP")
+    if carpeta == "" { carpeta = os.env("TMPDIR") }   // Android: la caché de la app
+    if carpeta == "" { carpeta = "/tmp" }
+    let ruta = carpeta + "/spk_plt.html"
+    fs.write(ruta, html())
+    var t = el_titulo
+    if t == "" { t = "Gráfica" }
+    ui.web(ruta, t, 900, 650)
+    while true { ui.wait(50) }
+}
