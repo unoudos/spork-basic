@@ -136,6 +136,15 @@ pub extern "C" fn rt_dict_slot(h: i64, k: i64, line: i64) -> i64 {
     }
 }
 
+/// `if has(d, k) { d[k] += v }`: dirección del valor, o 0 si la clave no está.
+pub extern "C" fn rt_dict_find(h: i64, k: i64) -> i64 {
+    let s = d(h);
+    match s.find(k) {
+        Some(i) => &mut s.ents[i].as_mut().unwrap().1 as *mut i64 as i64,
+        None => 0,
+    }
+}
+
 /// get(d, k, def): para strings devuelve siempre una copia propia (el llamador la libera).
 pub extern "C" fn rt_dict_get_or(h: i64, k: i64, def: i64) -> i64 {
     let s = d(h);
@@ -216,6 +225,7 @@ pub fn table() -> Vec<(&'static str, *const u8, &'static str, &'static str)> {
         ("rt_dict_set", rt_dict_set as *const u8, "iii", ""),
         ("rt_dict_get", rt_dict_get as *const u8, "iii", "i"),
         ("rt_dict_slot", rt_dict_slot as *const u8, "iii", "i"),
+        ("rt_dict_find", rt_dict_find as *const u8, "ii", "i"),
         ("rt_dict_get_or", rt_dict_get_or as *const u8, "iii", "i"),
         ("rt_dict_has", rt_dict_has as *const u8, "ii", "i"),
         ("rt_dict_len", rt_dict_len as *const u8, "i", "i"),

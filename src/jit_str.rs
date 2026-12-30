@@ -15,7 +15,61 @@ use super::{layout_for, out, rt_arr_new, Hdr};
 use std::sync::OnceLock;
 
 #[repr(C)]
-pub struct JStr { len: i64, cap: i64, ptr: *mut u8, ascii: i64 }
+pub struct JStr { len: i64, cap: i64, ptr: *mut u8, ascii: i64, buf: [u8; INLINE] }
+
+/// Los textos cortos propios van dentro de la cabecera (`ptr` apunta a `buf`): una sola reserva.
+const INLINE: usize = 24;
+
+fn in_buf(j: &JStr) -> bool { std::ptr::eq(j.ptr, j.buf.as_ptr()) }
+
+/// String propio con `x` seguido de `y`.
+fn join(x: &[u8], y: &[u8], ascii: bool) -> i64 {
+    let n = x.len() + y.len();
+    if n > INLINE {
+        let mut v = Vec::with_capacity(n);
+        v.extend_from_slice(x);
+        v.extend_from_slice(y);
+        return from_vec(v, ascii);
+    }
+    let mut j = Box::new(JStr { len: n as i64, cap: INLINE as i64, ptr: std::ptr::null_mut(), ascii: ascii as i64, buf: [0; INLINE] });
+    j.buf[..x.len()].copy_from_slice(x);
+    j.buf[x.len()..n].copy_from_slice(y);
+    j.ptr = j.buf.as_mut_ptr();
+    Box::into_raw(j) as i64
+}
+
+/// Añade `y` al string propio `a` (`y` no puede apuntar dentro de `a`).
+fn grow(a: i64, y: &[u8]) {
+    let ja = unsafe { &mut *(a as *mut JStr) };
+    let (len, inline) = (ja.len as usize, in_buf(ja));
+    if inline && len + y.len() <= INLINE {
+        ja.buf[len..len + y.len()].copy_from_slice(y);
+        ja.len = (len + y.len()) as i64;
+        ja.ptr = ja.buf.as_mut_ptr();
+        return;
+    }
+    let mut v = if inline {
+        let mut v = Vec::with_capacity((len + y.len()).max(2 * INLINE));
+        v.extend_from_slice(&ja.buf[..len]);
+        v
+    } else {
+        unsafe { Vec::from_raw_parts(ja.ptr, len, ja.cap as usize) }
+    };
+    v.extend_from_slice(y);
+    ja.ptr = v.as_mut_ptr();
+    ja.len = v.len() as i64;
+    ja.cap = v.capacity() as i64;
+    std::mem::forget(v);
+}
+
+/// Cifras de `n` sin reservar memoria.
+fn digits(n: i64, buf: &mut [u8; 20]) -> &[u8] {
+    use std::io::Write;
+    let mut rest: &mut [u8] = &mut buf[..];
+    let _ = write!(rest, "{}", n);
+    let used = 20 - rest.len();
+    &buf[..used]
+}
 
 /// Error de ejecución: termina el proceso o, si el programa usa `try`, lo anota y devuelve un valor vacío.
 pub(super) fn fail<T: Default>(line: i64, msg: &str) -> T {
@@ -39,17 +93,17 @@ fn is_ascii(h: i64) -> bool { jstr(h).map_or(true, |j| j.ascii != 0) }
 /// String propio a partir de bytes UTF-8 válidos.
 fn from_vec(mut v: Vec<u8>, ascii: bool) -> i64 {
     if v.capacity() == 0 { v.reserve(8); }
-    let j = Box::new(JStr { len: v.len() as i64, cap: v.capacity() as i64, ptr: v.as_mut_ptr(), ascii: ascii as i64 });
+    let j = Box::new(JStr { len: v.len() as i64, cap: v.capacity() as i64, ptr: v.as_mut_ptr(), ascii: ascii as i64, buf: [0; INLINE] });
     std::mem::forget(v);
     Box::into_raw(j) as i64
 }
 
-pub(super) fn make(s: &str) -> i64 { from_vec(s.as_bytes().to_vec(), s.is_ascii()) }
+pub(super) fn make(s: &str) -> i64 { join(s.as_bytes(), &[], s.is_ascii()) }
 
 /// String estático (literal): lo crea el JIT al compilar. Vive hasta el final del proceso.
 pub fn make_static(s: &str) -> i64 {
     let leaked: &'static str = Box::leak(s.to_string().into_boxed_str());
-    Box::into_raw(Box::new(JStr { len: leaked.len() as i64, cap: 0, ptr: leaked.as_ptr() as *mut u8, ascii: s.is_ascii() as i64 })) as i64
+    Box::into_raw(Box::new(JStr { len: leaked.len() as i64, cap: 0, ptr: leaked.as_ptr() as *mut u8, ascii: s.is_ascii() as i64, buf: [0; INLINE] })) as i64
 }
 
 /// Strings estáticos de un carácter ASCII: indexar o recorrer no reserva memoria.
@@ -68,7 +122,7 @@ const JSON_MARK: i64 = 2;
 
 pub(super) fn box_json(j: std::rc::Rc<crate::json::JV>) -> i64 {
     let p = Box::into_raw(Box::new(j)) as *mut u8;
-    Box::into_raw(Box::new(JStr { len: 0, cap: 1, ptr: p, ascii: JSON_MARK })) as i64
+    Box::into_raw(Box::new(JStr { len: 0, cap: 1, ptr: p, ascii: JSON_MARK, buf: [0; INLINE] })) as i64
 }
 
 pub(super) fn json_ref<'a>(h: i64) -> Option<&'a std::rc::Rc<crate::json::JV>> {
@@ -90,7 +144,7 @@ pub extern "C" fn rt_str_free(h: i64) {
         }
         if j.cap == 0 { return; }
         unsafe {
-            drop(Vec::from_raw_parts(j.ptr, j.len as usize, j.cap as usize));
+            if !in_buf(j) { drop(Vec::from_raw_parts(j.ptr, j.len as usize, j.cap as usize)); }
             drop(Box::from_raw(h as *mut JStr));
         }
     }
@@ -102,34 +156,20 @@ pub extern "C" fn rt_str_clone(h: i64) -> i64 {
 }
 
 pub extern "C" fn rt_str_concat(a: i64, b: i64) -> i64 {
-    let (x, y) = (text(a), text(b));
-    let mut v = Vec::with_capacity((x.len() + y.len()).max(8));
-    v.extend_from_slice(x.as_bytes());
-    v.extend_from_slice(y.as_bytes());
-    from_vec(v, is_ascii(a) && is_ascii(b))
+    join(text(a).as_bytes(), text(b).as_bytes(), is_ascii(a) && is_ascii(b))
 }
 
 /// a + str(n) en una sola reserva.
 pub extern "C" fn rt_str_concat_int(a: i64, n: i64) -> i64 {
-    use std::io::Write;
-    let x = text(a);
-    let mut v = Vec::with_capacity(x.len() + 20);
-    v.extend_from_slice(x.as_bytes());
-    let _ = write!(v, "{}", n);
-    from_vec(v, is_ascii(a))
+    let mut d = [0u8; 20];
+    join(text(a).as_bytes(), digits(n, &mut d), is_ascii(a))
 }
 
 /// a + str(n) consumiendo `a`, como `rt_str_append`.
 pub extern "C" fn rt_str_append_int(a: i64, n: i64) -> i64 {
-    use std::io::Write;
     if jstr(a).map_or(true, |j| j.cap == 0) { return rt_str_concat_int(a, n); }
-    let ja = unsafe { &mut *(a as *mut JStr) };
-    let mut v = unsafe { Vec::from_raw_parts(ja.ptr, ja.len as usize, ja.cap as usize) };
-    let _ = write!(v, "{}", n);
-    ja.ptr = v.as_mut_ptr();
-    ja.len = v.len() as i64;
-    ja.cap = v.capacity() as i64;
-    std::mem::forget(v);
+    let mut d = [0u8; 20];
+    grow(a, digits(n, &mut d));
     a
 }
 
@@ -137,16 +177,10 @@ pub extern "C" fn rt_str_append_int(a: i64, n: i64) -> i64 {
 pub extern "C" fn rt_str_append(a: i64, b: i64) -> i64 {
     let ja = match jstr(a) { None => return rt_str_clone(b), Some(j) => j };
     if ja.cap == 0 { return rt_str_concat(a, b); }
-    let extra: Vec<u8> = text(b).as_bytes().to_vec(); // b puede ser el mismo string que a
     let b_ascii = is_ascii(b);
-    let ja = unsafe { &mut *(a as *mut JStr) };
-    let mut v = unsafe { Vec::from_raw_parts(ja.ptr, ja.len as usize, ja.cap as usize) };
-    v.extend_from_slice(&extra);
-    ja.ptr = v.as_mut_ptr();
-    ja.len = v.len() as i64;
-    ja.cap = v.capacity() as i64;
-    if !b_ascii { ja.ascii = 0; }
-    std::mem::forget(v);
+    // si b es el mismo string que a, se copia antes de tocarlo
+    if a == b { let y = text(b).as_bytes().to_vec(); grow(a, &y); } else { grow(a, text(b).as_bytes()); }
+    if !b_ascii { unsafe { (*(a as *mut JStr)).ascii = 0; } }
     a
 }
 
@@ -273,7 +307,10 @@ pub extern "C" fn rt_str_ord(h: i64, line: i64) -> i64 {
     }
 }
 
-pub extern "C" fn rt_str_from_int(v: i64) -> i64 { make(&v.to_string()) }
+pub extern "C" fn rt_str_from_int(v: i64) -> i64 {
+    let mut d = [0u8; 20];
+    join(digits(v, &mut d), &[], true)
+}
 pub extern "C" fn rt_str_from_float(v: f64) -> i64 { make(&super::fmt_f(v)) }
 pub extern "C" fn rt_str_from_bool(v: i64) -> i64 { make(if v != 0 { "true" } else { "false" }) }
 

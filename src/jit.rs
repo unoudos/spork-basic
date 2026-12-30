@@ -1875,6 +1875,7 @@ impl<'a> Tr<'a> {
                 }
             }
             Stmt::If { cond, then, els } => {
+                if self.has_add(cond, then, els)? { return Ok(()); }
                 let (c, _) = self.ex(cond)?;
                 let tb = self.b.create_block();
                 let eb = self.b.create_block();
@@ -2261,6 +2262,43 @@ impl<'a> Tr<'a> {
         let v = self.arith(op, x, y, tx, line)?;
         let rt = if matches!(op, "<" | ">" | "<=" | ">=" | "==" | "!=") { Ty::B } else { tx };
         Ok((v, rt))
+    }
+
+    /// `if has(d, k) { d[k] += v } else { ... }` con d int/float: busca la clave una sola vez.
+    /// Devuelve false (sin generar nada) si la sentencia no tiene esa forma.
+    fn has_add(&mut self, cond: &Expr, then: &[Stmt], els: &[Stmt]) -> R<bool> {
+        let EK::Call(f, args) = &cond.k else { return Ok(false) };
+        if f != "has" || args.len() != 2 || self.funcs.contains_key("has") { return Ok(false); }
+        let [Stmt::Assign { target, op, value, line }] = then else { return Ok(false) };
+        let EK::Index(base, key) = &target.k else { return Ok(false) };
+        // solo nombres y literales: nada puede cambiar el diccionario ni la clave entre medias
+        let simple = matches!(args[0].k, EK::Var(_)) && same_simple(&args[0], base)
+            && matches!(args[1].k, EK::Var(_) | EK::Int(_)) && same_simple(&args[1], key)
+            && matches!(value.k, EK::Var(_) | EK::Int(_) | EK::Float(_));
+        if !simple || op == "=" { return Ok(false); }
+        let (h, t) = self.ex(&args[0])?;
+        let Ty::D(e, ks) = t else { return Ok(false) };
+        if !matches!(e, Elem::I | Elem::F) { return Ok(false); }
+        let (k, _) = self.dict_key(&args[1], ks)?;
+        let slot = self.call_rt_ret("rt_dict_find", &[h, k]);
+        let tb = self.b.create_block();
+        let eb = self.b.create_block();
+        let mb = self.b.create_block();
+        self.b.ins().brif(slot, tb, &[], eb, &[]);
+        self.b.switch_to_block(tb);
+        let (v, vt) = self.ex(value)?;
+        if vt != e.ty() { return Err("JIT: tipos distintos en asignación".into()); }
+        let raw = self.b.ins().load(types::I64, MemFlags::new(), slot, 0);
+        let cur = self.dict_from_bits(raw, e);
+        let r = self.arith(op.trim_end_matches('='), cur, v, e.ty(), *line)?;
+        let bits = self.dict_bits(r, e);
+        self.b.ins().store(MemFlags::new(), bits, slot, 0);
+        self.b.ins().jump(mb, &[]);
+        self.b.switch_to_block(eb);
+        self.scoped(els)?;
+        self.b.ins().jump(mb, &[]);
+        self.b.switch_to_block(mb);
+        Ok(true)
     }
 
     /// str(v) de un valor ya evaluado; `arg` es su expresión de origen.
