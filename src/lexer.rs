@@ -32,7 +32,7 @@ pub fn lex(src: &str) -> Result<Vec<Token>, String> {
         if ch == '#' || (ch == '/' && c.get(i + 1) == Some(&'/')) {
             let st = i;
             while i < c.len() && c[i] != '\n' { i += 1; }
-            if ch == '#' { let l: String = c[st..i].iter().collect(); if let Some(r) = l.strip_prefix("#@crate ") { crate::rs::add_crate(r.trim()); } else if let Some(r) = l.strip_prefix("#@cflags ") { crate::rs::add_cflags(r.trim()); } else if let Some(r) = l.strip_prefix("#@cc ") { crate::rs::set_cc(r.trim()); } }
+            if ch == '#' { let l: String = c[st..i].iter().collect(); if let Some(r) = l.strip_prefix("#@crate ") { crate::rs::add_crate(r.trim()); } else if let Some(r) = l.strip_prefix("#@cflags ") { crate::rs::add_cflags(r.trim()); } else if let Some(r) = l.strip_prefix("#@cc ") { crate::rs::set_cc(r.trim()); } else if l.trim() == "#@mimalloc" { crate::rs::set_mimalloc(); } }
             continue;
         }
         // `kt { ... }`, `ts { ... }`, `js { ... }`, `html { ... }`: código nativo del destino, se copia tal cual

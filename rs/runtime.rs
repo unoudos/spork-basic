@@ -15,11 +15,47 @@ impl<T: SbShow> SbShow for Vec<T> {
     fn show(&self) -> String { format!("[{}]", self.iter().map(|x| x.show()).collect::<Vec<String>>().join(", ")) }
 }
 
+//== catint
+fn sb_cat_int(a: &str, n: i64) -> String {
+    let mut d = [0u8; 20];
+    let mut i = d.len();
+    let mut u = n.unsigned_abs();
+    loop {
+        i -= 1;
+        d[i] = b'0' + (u % 10) as u8;
+        u /= 10;
+        if u == 0 { break; }
+    }
+    if n < 0 { i -= 1; d[i] = b'-'; }
+    let mut s = String::with_capacity(a.len() + d.len() - i);
+    s.push_str(a);
+    for &c in &d[i..] { s.push(c as char); }
+    s
+}
+
 //== dict
+/// hash rápido para claves cortas (no protege de claves elegidas para colisionar)
+#[derive(Default, Clone, Copy)]
+struct SbHash(u64);
+impl SbHash { fn add(&mut self, w: u64) { self.0 = (self.0.rotate_left(5) ^ w).wrapping_mul(0x517c_c1b7_2722_0a95); } }
+impl std::hash::Hasher for SbHash {
+    fn write(&mut self, mut b: &[u8]) {
+        while b.len() >= 8 { self.add(u64::from_le_bytes(b[..8].try_into().unwrap())); b = &b[8..]; }
+        if b.len() >= 4 { self.add(u32::from_le_bytes(b[..4].try_into().unwrap()) as u64); b = &b[4..]; }
+        for &c in b { self.add(c as u64); }
+    }
+    fn write_u8(&mut self, c: u8) { self.add(c as u64); }
+    fn write_u64(&mut self, w: u64) { self.add(w); }
+    fn write_i64(&mut self, w: i64) { self.add(w as u64); }
+    fn write_usize(&mut self, w: usize) { self.add(w as u64); }
+    fn finish(&self) -> u64 { self.0.rotate_left(26) }
+}
+type SbHashing = std::hash::BuildHasherDefault<SbHash>;
+
 /// diccionario que conserva el orden de inserción
 #[derive(Clone)]
-struct SbDict<K, V> { keys: Vec<K>, map: std::collections::HashMap<K, V> }
-impl<K, V> Default for SbDict<K, V> { fn default() -> Self { SbDict { keys: Vec::new(), map: std::collections::HashMap::new() } } }
+struct SbDict<K, V> { keys: Vec<K>, map: std::collections::HashMap<K, V, SbHashing> }
+impl<K, V> Default for SbDict<K, V> { fn default() -> Self { SbDict { keys: Vec::new(), map: Default::default() } } }
 impl<K: std::hash::Hash + Eq, V: PartialEq> PartialEq for SbDict<K, V> { fn eq(&self, o: &Self) -> bool { self.map == o.map } }
 impl<K: std::hash::Hash + Eq + Clone + SbShow, V: Clone> SbDict<K, V> {
     fn new() -> Self { Default::default() }
@@ -28,6 +64,7 @@ impl<K: std::hash::Hash + Eq + Clone + SbShow, V: Clone> SbDict<K, V> {
     fn at(&self, k: &K) -> &V { match self.map.get(k) { Some(v) => v, None => panic!("la clave {} no existe en el diccionario", k.show()) } }
     fn at_mut(&mut self, k: &K) -> &mut V { match self.map.get_mut(k) { Some(v) => v, None => panic!("la clave {} no existe en el diccionario", k.show()) } }
     fn has(&self, k: &K) -> bool { self.map.contains_key(k) }
+    fn find_mut(&mut self, k: &K) -> Option<&mut V> { self.map.get_mut(k) }
     fn get(&self, k: &K, def: V) -> V { self.map.get(k).cloned().unwrap_or(def) }
     fn remove(&mut self, k: &K) { if self.map.remove(k).is_some() { self.keys.retain(|x| x != k); } }
     fn len(&self) -> usize { self.keys.len() }

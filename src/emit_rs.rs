@@ -297,6 +297,7 @@ impl<'a> Em<'a> {
         if h.contains("float") { head.push_str(section("float")); }
         if h.contains("show") { head.push_str(section("show")); }
         if h.contains("dict") { head.push_str(section("dict")); }
+        if h.contains("catint") { head.push_str(section("catint")); }
         if h.contains("json") {
             // el árbol JSON, el lector y el escritor son los mismos de spk
             let a = JSON_SRC.find("#[derive").unwrap_or(0);
@@ -316,6 +317,11 @@ impl<'a> Em<'a> {
         if h.contains("re") { deps.push("regex = \"1\"".into()); }
         if h.contains("chrono") { deps.push("chrono = \"0.4\"".into()); }
         let groups = self.rs_groups.clone();
+        // `#@mimalloc`, salvo que un `rs{}` ya declare su propio gestor
+        if crate::rs::mimalloc() && !groups.iter().any(|g| g.1.iter().any(|b| b.contains("global_allocator"))) {
+            deps.push("mimalloc = \"0.1\"".into());
+            head.push_str("#[global_allocator]\nstatic SB_MEMORIA: mimalloc::MiMalloc = mimalloc::MiMalloc;\n\n");
+        }
         for (name, blocks, crates, _) in &groups {
             let items: Vec<String> = blocks.iter().filter(|b| items_only(b)).map(|b| dedent(b)).collect();
             if !items.is_empty() {
@@ -498,7 +504,12 @@ impl<'a> Em<'a> {
                         ix = t;
                     }
                 }
-                if dict { format!("{}.{}(&{})", b, if mutable { "at_mut" } else { "at" }, ix) } else { format!("{}[{}]", b, ix) }
+                // una variable local como clave se presta: no hace falta copiarla
+                let key = match &i.k {
+                    EK::Var(n) if dict && pre.is_none() && !self.is_global(n) => self.borrow(i),
+                    _ => format!("&{}", ix),
+                };
+                if dict { format!("{}.{}({})", b, if mutable { "at_mut" } else { "at" }, key) } else { format!("{}[{}]", b, ix) }
             }
             _ => String::new(),
         }
@@ -655,6 +666,16 @@ impl<'a> Em<'a> {
 
     fn bin(&mut self, e: &Expr, op: &str, a: &Expr, b: &Expr) -> String {
         let (ta, tb) = (self.infer(a), self.infer(b));
+        // texto + str(int): sin pasar por `format!`
+        if op == "+" && self.infer(e) == Type::Str && ta == Type::Str && !matches!(a.k, EK::Bin(..)) {
+            if let EK::Call(n, args) = &b.k {
+                if n == "str" && args.len() == 1 && !self.funcs.contains_key("str") && self.infer(&args[0]) == Type::Int {
+                    self.need("catint");
+                    let x = match &a.k { EK::Str(s) => format!("\"{}\"", esc(s, false)), _ => self.borrow(a) };
+                    return format!("sb_cat_int({}, {})", x, self.ex(&args[0]));
+                }
+            }
+        }
         if op == "+" && self.infer(e) == Type::Str {
             let (mut fmt, mut args) = (String::new(), vec![]);
             self.pieces(e, &mut fmt, &mut args);
@@ -1005,6 +1026,29 @@ impl<'a> Em<'a> {
         else { self.line(&format!("{}{} {} {};", base, path, op, val)); }
     }
 
+    /// `if has(d, k) { d[k] += v }` con d local int/float: una sola búsqueda (como en el JIT).
+    fn has_add(&mut self, cond: &Expr, then: &[Stmt], els: &[Stmt]) -> bool {
+        let EK::Call(f, args) = &cond.k else { return false };
+        if f != "has" || args.len() != 2 || self.funcs.contains_key("has") { return false; }
+        let [Stmt::Assign { target, op, value, line }] = then else { return false };
+        let EK::Index(base, key) = &target.k else { return false };
+        let (EK::Var(d), EK::Var(b)) = (&args[0].k, &base.k) else { return false };
+        let same_key = match (&args[1].k, &key.k) { (EK::Var(x), EK::Var(y)) => x == y, (EK::Int(x), EK::Int(y)) => x == y, _ => false };
+        if d != b || !same_key || op == "=" || self.is_global(d) || !matches!(value.k, EK::Var(_) | EK::Int(_) | EK::Float(_)) { return false; }
+        let Type::Dict(_, vt) = self.infer(&args[0]) else { return false };
+        if !matches!(*vt, Type::Int | Type::Float) { return false; }
+        let dict = self.place_as(&args[0], true);
+        let k = self.borrow(&args[1]);
+        self.line(&format!("if let Some(sb_s) = {}.find_mut({}) {{", dict, k));
+        self.line_no = *line;
+        let mut v = self.ex(value);
+        if *vt == Type::Float && self.infer(value) == Type::Int { v = format!("({} as f64)", v); }
+        self.line(&format!("    *sb_s {} {};", op, v));
+        if !els.is_empty() { self.line("} else {"); self.block(els); }
+        self.line("}");
+        true
+    }
+
     fn stmt(&mut self, s: &Stmt) {
         match s {
             Stmt::Let { line, .. } | Stmt::Assign { line, .. } | Stmt::Return(_, line) | Stmt::Break(line) | Stmt::Continue(line) => self.line_no = *line,
@@ -1071,6 +1115,7 @@ impl<'a> Em<'a> {
             }
             Stmt::Expr(e) => { let v = self.ex(e); self.line(&format!("{};", v)); }
             Stmt::If { cond, then, els } => {
+                if self.has_add(cond, then, els) { return; }
                 let c = self.ex(cond);
                 self.line(&format!("if {} {{", c));
                 self.block(then);

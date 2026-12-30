@@ -75,6 +75,11 @@ pub fn add_block(code: &str) {
     let g = group(&mut s);
     if !g.blocks.iter().any(|b| b == code) { g.blocks.push(code.to_string()); g.built = false; }
 }
+/// `#@mimalloc`: el ejecutable de `spk rs` usa mimalloc como gestor de memoria
+static MIMALLOC: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn set_mimalloc() { MIMALLOC.store(true, std::sync::atomic::Ordering::Relaxed); }
+pub fn mimalloc() -> bool { MIMALLOC.load(std::sync::atomic::Ordering::Relaxed) }
+
 pub fn add_crate(dep: &str) {
     let mut s = ST.lock().unwrap();
     let g = group(&mut s);

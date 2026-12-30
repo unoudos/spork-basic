@@ -1589,9 +1589,33 @@ Kotlin, HTML, HTV y HTX escriben en su propia carpeta junto al `.sb` (`programa_
 | `#@html`, `#@htv`, `#@htx` | página web (`inline`, `min`, `noopen`; y las opciones de publicación de abajo: `single`, `pwa`, `serve`) |
 | `#@wasm` | compila los bloques `rs{}` a WebAssembly (ver §15) |
 | `#@rs` | genera Rust, lo compila con `rustc` (o `cargo`) y lo ejecuta; `#@rs norun` solo compila (experimental) |
+| `#@mimalloc` | con `spk rs` / `#@rs`, el ejecutable usa mimalloc como gestor de memoria (ver abajo) |
 | `#@spk3d` | guion para Spk3d |
 
 **Rust (`spk rs` / `#@rs`, experimental).** Traduce el programa a Rust. Sin dependencias sale un `.rs` que compila `rustc`; si usa `re`, hora local o `#@crate`, sale un proyecto de `cargo`. Admite tipos básicos, arrays, diccionarios, structs, `ref`, globales, funciones como valor y anónimas, `try/catch` y `fail`, `@memo`, `rs{}`, `json`, `xml`, `text`, `math`, `fs`, `os`, `time` y `random`. `mix`, `audio`, `ui.pixels`, `net`, `sql`, `local_storage`, `session_storage` y `fs.write_png` también van por esa biblioteca (el mismo código que en `spk`), con o sin ventana; la primera vez que se usan tarda varios minutos en compilar. Los programas con ventana (ventana, dibujo, widgets, sonido, teclado y ratón) usan `rs/ui`, que es el mismo código de ventana de `spk` compilado como biblioteca: la primera vez tarda varios minutos (compila `spkui`), y el ejecutable se copia junto al `.sb`. No admite GPS, `serial` ni bloques `c{}`, `js{}`, `kt{}` o `html{}`: da un error al generar. Algún mensaje de error de ejecución puede no coincidir con el de spk. Ejemplo: `example/emit_rs/rs_basico.sb`.
+
+**Memoria: `#@mimalloc` (opcional).** El ejecutable de `spk rs` usa el gestor de memoria del sistema. En Windows puede ser lento cuando el programa crea y libera muchas veces bloques grandes, como un array que crece con `push` dentro de una función llamada en bucle. La línea `#@mimalloc` le pone mimalloc, el mismo gestor que lleva `spk`:
+
+```
+#@rs
+#@mimalloc
+
+fn criba(int n) -> int {
+    var [int] comp = []
+    for i in 0..n + 1 { push(comp, 0) }
+    return len(comp)
+}
+
+var suma = 0
+for v in 0..50 { suma += criba(2000000) }
+print(suma)
+```
+
+- **Cuándo ponerla:** si el programa mueve mucha memoria. Mide el tiempo con y sin ella: en programas de puro cálculo no cambia casi nada.
+- **Ejemplo medido:** una criba de Eratóstenes repetida 50 veces, en Windows, bajó de 665 a 446 ms.
+- **Lo que cuesta:** se compila con `cargo` en vez de solo `rustc`, la primera vez descarga la librería y necesita un compilador de C (en Windows, el de las Build Tools de Visual Studio), así que compilar tarda más.
+- **A qué afecta:** solo a `spk rs` / `#@rs`. El intérprete, el JIT y los demás destinos ignoran la línea.
+- Si un bloque `rs{}` ya declara su propio `#[global_allocator]`, se respeta el suyo.
 
 **Rust directo en `#@rs`.** Aquí `rs{}` no crea ninguna DLL: el código entra tal cual en el Rust generado.
 
