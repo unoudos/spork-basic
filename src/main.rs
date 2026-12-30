@@ -1085,6 +1085,12 @@ fn main() {
     let packed: Option<String> = None;
     let args: Vec<String> = match &packed { Some(e) => { let mut a = vec![e.clone()]; a.extend(args); a } _ => args };
 
+    // `spk --version` (un .exe con app pegada pasa sus argumentos a la app)
+    if packed.is_none() && matches!(args.first().map(|s| s.as_str()), Some("--version") | Some("-V")) {
+        println!("spk {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
+
     // spk [run|check|interp] archivo.sb [argumentos del programa...]
     // `ispk` = `spk ispk [archivo.sb]` (o `spk` sin nada): modo interactivo
     let ispk = !cfg!(target_arch = "wasm32") && (args.is_empty() || args[0] == "ispk");
