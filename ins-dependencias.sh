@@ -19,7 +19,7 @@ if [ "$(uname)" = Darwin ]; then
     tiene git || brew install git
 elif tiene apt-get; then
     $SUDO apt-get update
-    $SUDO apt-get install -y build-essential pkg-config git curl unzip libgtk-3-dev libwebkit2gtk-4.1-dev libasound2-dev
+    $SUDO apt-get -o DPkg::Lock::Timeout=600 install -y build-essential pkg-config git curl unzip libgtk-3-dev libwebkit2gtk-4.1-dev libasound2-dev
 elif tiene dnf; then
     $SUDO dnf install -y gcc gcc-c++ make pkgconf-pkg-config git curl unzip gtk3-devel webkit2gtk4.1-devel alsa-lib-devel
 elif tiene pacman; then
@@ -38,7 +38,7 @@ if [ "$1" != basico ]; then
     echo "== Java 17"
     if ! tiene javac || ! javac -version >/dev/null 2>&1; then
         if [ "$(uname)" = Darwin ]; then brew install openjdk@17
-        elif tiene apt-get; then $SUDO apt-get install -y openjdk-17-jdk
+        elif tiene apt-get; then $SUDO apt-get -o DPkg::Lock::Timeout=600 install -y openjdk-17-jdk
         elif tiene dnf; then $SUDO dnf install -y java-17-openjdk-devel
         else $SUDO pacman -S --needed --noconfirm jdk17-openjdk
         fi
