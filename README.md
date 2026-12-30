@@ -147,6 +147,8 @@ cd spork-basic
 
 Con `basico` al final, `ins-dependencias` instala solo lo necesario para compilar `spk`, sin Kotlin ni Android.
 
+En Linux, con `android` al final (`sh ins-dependencias.sh android`) instala Java 17, Kotlin, Gradle, `adb` y el SDK de Android por línea de comandos, sin Android Studio. Pide aceptar las licencias de Google.
+
 ## Usar
 
 | Orden | Qué hace |
