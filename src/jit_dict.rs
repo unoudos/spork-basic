@@ -126,6 +126,16 @@ pub extern "C" fn rt_dict_get(h: i64, k: i64, line: i64) -> i64 {
     }
 }
 
+/// d[k] += v con int/float: dirección del valor, para leer y escribir buscando la clave una sola vez.
+/// La dirección solo vale hasta la siguiente inserción o borrado en el diccionario.
+pub extern "C" fn rt_dict_slot(h: i64, k: i64, line: i64) -> i64 {
+    let s = d(h);
+    match s.find(k) {
+        Some(i) => &mut s.ents[i].as_mut().unwrap().1 as *mut i64 as i64,
+        None => fail(line, &format!("la clave {} no existe en el diccionario", show_key(s, k))),
+    }
+}
+
 /// get(d, k, def): para strings devuelve siempre una copia propia (el llamador la libera).
 pub extern "C" fn rt_dict_get_or(h: i64, k: i64, def: i64) -> i64 {
     let s = d(h);
@@ -205,6 +215,7 @@ pub fn table() -> Vec<(&'static str, *const u8, &'static str, &'static str)> {
         ("rt_dict_clone", rt_dict_clone as *const u8, "i", "i"),
         ("rt_dict_set", rt_dict_set as *const u8, "iii", ""),
         ("rt_dict_get", rt_dict_get as *const u8, "iii", "i"),
+        ("rt_dict_slot", rt_dict_slot as *const u8, "iii", "i"),
         ("rt_dict_get_or", rt_dict_get_or as *const u8, "iii", "i"),
         ("rt_dict_has", rt_dict_has as *const u8, "ii", "i"),
         ("rt_dict_len", rt_dict_len as *const u8, "i", "i"),

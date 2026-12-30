@@ -759,7 +759,7 @@ fn only_called_from_top(p: &Program) -> bool {
 }
 
 /// Variable raíz de un destino (`a`, `a[i]`, `a.f[i]`...).
-const FALLIBLE: [&str; 19] = ["rt_acc_suma", "rt_acc_matmul_mat", "rt_acc_punto", "rt_acc_matmul", "rt_acc_raiz", "rt_dict_get", "rt_json_of", "rt_json_at_str", "rt_json_at_int", "rt_json_len", "rt_json_items", "rt_native", "rt_gui", "rt_str_index", "rt_str_repeat", "rt_str_chr", "rt_str_ord", "rt_str_to_int", "rt_str_to_float"];
+const FALLIBLE: [&str; 20] = ["rt_dict_slot", "rt_acc_suma", "rt_acc_matmul_mat", "rt_acc_punto", "rt_acc_matmul", "rt_acc_raiz", "rt_dict_get", "rt_json_of", "rt_json_at_str", "rt_json_at_int", "rt_json_len", "rt_json_items", "rt_native", "rt_gui", "rt_str_index", "rt_str_repeat", "rt_str_chr", "rt_str_ord", "rt_str_to_int", "rt_str_to_float"];
 
 fn root_var(e: &Expr) -> Option<&str> {
     match &e.k {
@@ -1057,6 +1057,18 @@ impl<'a> Tr<'a> {
         let (k, ktmp) = self.dict_key(ke, ks)?;
         let (v, vt) = if matches!(e, Elem::Str | Elem::J | Elem::A(_)) { self.own_value_as(value, e.ty())? } else { self.ex(value)? };
         if vt != e.ty() { return Err("JIT: tipos distintos en asignación".into()); }
+        // int/float con operador compuesto: una sola búsqueda (`v` ya está evaluado, nada mueve el hueco)
+        if op != "=" && matches!(e, Elem::I | Elem::F) {
+            let l = self.iconst(line as i64);
+            let slot = self.call_rt_ret("rt_dict_slot", &[h, k, l]);
+            let raw = self.b.ins().load(types::I64, MemFlags::new(), slot, 0);
+            let cur = self.dict_from_bits(raw, e);
+            let r = self.arith(op.trim_end_matches('='), cur, v, e.ty(), line)?;
+            let bits = self.dict_bits(r, e);
+            self.b.ins().store(MemFlags::new(), bits, slot, 0);
+            if ktmp { self.call_rt("rt_str_free", &[k]); }
+            return Ok(());
+        }
         let nv = if op == "=" {
             v
         } else {
@@ -2224,7 +2236,18 @@ impl<'a> Tr<'a> {
             return Ok((self.b.block_params(merge)[0], Ty::B));
         }
         let (x, tx) = self.ex(a)?;
-        let (y, ty) = self.ex(b)?;
+        // texto + str(n): el número se escribe directamente, sin crear un texto intermedio
+        let (y, ty) = match &b.k {
+            EK::Call(f, args) if op == "+" && tx == Ty::Str && f == "str" && args.len() == 1 && !self.funcs.contains_key("str") => {
+                let (n, tn) = self.ex(&args[0])?;
+                if tn == Ty::I {
+                    let rt = if self.is_place(a) { "rt_str_concat_int" } else { "rt_str_append_int" };
+                    return Ok((self.call_rt_ret(rt, &[x, n]), Ty::Str));
+                }
+                self.str_of(n, tn, &args[0])?
+            }
+            _ => self.ex(b)?,
+        };
         if tx != ty { return Err("JIT: operandos de tipos distintos".into()); }
         if tx == Ty::J {
             if op != "==" && op != "!=" { return Err("JIT: entre valores json solo valen == y !=".into()); }
@@ -2238,6 +2261,28 @@ impl<'a> Tr<'a> {
         let v = self.arith(op, x, y, tx, line)?;
         let rt = if matches!(op, "<" | ">" | "<=" | ">=" | "==" | "!=") { Ty::B } else { tx };
         Ok((v, rt))
+    }
+
+    /// str(v) de un valor ya evaluado; `arg` es su expresión de origen.
+    fn str_of(&mut self, v: Value, t: Ty, arg: &Expr) -> R<(Value, Ty)> {
+        match t {
+            Ty::I => Ok((self.call_rt_ret("rt_str_from_int", &[v]), Ty::Str)),
+            Ty::F => Ok((self.call_rt_ret("rt_str_from_float", &[v]), Ty::Str)),
+            Ty::B => {
+                let w = self.b.ins().uextend(types::I64, v);
+                Ok((self.call_rt_ret("rt_str_from_bool", &[w]), Ty::Str))
+            }
+            Ty::Str => {
+                // un temporal ya es propio: se reutiliza; una variable se clona
+                if self.is_place(arg) { Ok((self.call_rt_ret("rt_str_clone", &[v]), Ty::Str)) } else { Ok((v, Ty::Str)) }
+            }
+            Ty::J => {
+                let r = self.call_rt_ret("rt_json_text", &[v]);
+                self.free_str(v, arg);
+                Ok((r, Ty::Str))
+            }
+            _ => Err("JIT: str de structs/arrays aún no soportado".into()),
+        }
     }
 
     /// Operadores entre strings. `a`/`b` son las expresiones de origen (para liberar temporales).
@@ -2632,24 +2677,7 @@ impl<'a> Tr<'a> {
             "str" => {
                 if args.len() != 1 { return Err("JIT: str espera 1 argumento".into()); }
                 let (v, t) = self.ex(&args[0])?;
-                match t {
-                    Ty::I => Ok((self.call_rt_ret("rt_str_from_int", &[v]), Ty::Str)),
-                    Ty::F => Ok((self.call_rt_ret("rt_str_from_float", &[v]), Ty::Str)),
-                    Ty::B => {
-                        let w = self.b.ins().uextend(types::I64, v);
-                        Ok((self.call_rt_ret("rt_str_from_bool", &[w]), Ty::Str))
-                    }
-                    Ty::Str => {
-                        // un temporal ya es propio: se reutiliza; una variable se clona
-                        if self.is_place(&args[0]) { Ok((self.call_rt_ret("rt_str_clone", &[v]), Ty::Str)) } else { Ok((v, Ty::Str)) }
-                    }
-                    Ty::J => {
-                        let r = self.call_rt_ret("rt_json_text", &[v]);
-                        self.free_str(v, &args[0]);
-                        Ok((r, Ty::Str))
-                    }
-                    _ => Err("JIT: str de structs/arrays aún no soportado".into()),
-                }
+                self.str_of(v, t, &args[0])
             }
             "input" => {
                 if args.len() > 1 { return Err("JIT: input espera 0 o 1 argumento".into()); }

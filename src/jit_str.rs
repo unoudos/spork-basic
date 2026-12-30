@@ -109,6 +109,30 @@ pub extern "C" fn rt_str_concat(a: i64, b: i64) -> i64 {
     from_vec(v, is_ascii(a) && is_ascii(b))
 }
 
+/// a + str(n) en una sola reserva.
+pub extern "C" fn rt_str_concat_int(a: i64, n: i64) -> i64 {
+    use std::io::Write;
+    let x = text(a);
+    let mut v = Vec::with_capacity(x.len() + 20);
+    v.extend_from_slice(x.as_bytes());
+    let _ = write!(v, "{}", n);
+    from_vec(v, is_ascii(a))
+}
+
+/// a + str(n) consumiendo `a`, como `rt_str_append`.
+pub extern "C" fn rt_str_append_int(a: i64, n: i64) -> i64 {
+    use std::io::Write;
+    if jstr(a).map_or(true, |j| j.cap == 0) { return rt_str_concat_int(a, n); }
+    let ja = unsafe { &mut *(a as *mut JStr) };
+    let mut v = unsafe { Vec::from_raw_parts(ja.ptr, ja.len as usize, ja.cap as usize) };
+    let _ = write!(v, "{}", n);
+    ja.ptr = v.as_mut_ptr();
+    ja.len = v.len() as i64;
+    ja.cap = v.capacity() as i64;
+    std::mem::forget(v);
+    a
+}
+
 /// a + b consumiendo `a`: si `a` es propio crece en el sitio (amortizado O(1)); si es estático, crea uno nuevo.
 pub extern "C" fn rt_str_append(a: i64, b: i64) -> i64 {
     let ja = match jstr(a) { None => return rt_str_clone(b), Some(j) => j };
@@ -282,6 +306,8 @@ pub fn table() -> Vec<(&'static str, *const u8, &'static str, &'static str)> {
         ("rt_str_clone", rt_str_clone as *const u8, "i", "i"),
         ("rt_str_concat", rt_str_concat as *const u8, "ii", "i"),
         ("rt_str_append", rt_str_append as *const u8, "ii", "i"),
+        ("rt_str_concat_int", rt_str_concat_int as *const u8, "ii", "i"),
+        ("rt_str_append_int", rt_str_append_int as *const u8, "ii", "i"),
         ("rt_str_cmp", rt_str_cmp as *const u8, "ii", "i"),
         ("rt_str_len", rt_str_len as *const u8, "i", "i"),
         ("rt_str_index", rt_str_index as *const u8, "iii", "i"),
