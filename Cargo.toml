@@ -15,7 +15,7 @@ cranelift = { version = "=0.125.3", optional = true }
 cranelift-module = { version = "=0.125.3", optional = true }
 cranelift-jit = { version = "=0.125.3", optional = true }
 cranelift-native = { version = "=0.125.3", optional = true }
-spkui = { git = "https://github.com/unoudos/spkui", rev = "c60fc6353fcc720a28c0921d18dc8a641d0630d6", optional = true }
+spkui = { git = "https://github.com/unoudos/spkui", rev = "1a8d63a22c40a13420683ccd4ce7250f535d7bc9", optional = true }
 serde_json = "1"
 matrixmultiply = { version = "0.3", optional = true, features = ["threading"] }
 ahash = "0.8"
