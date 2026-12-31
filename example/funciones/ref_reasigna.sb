@@ -1,0 +1,33 @@
+// Reasignar un parámetro `ref` debe verse fuera, igual con el intérprete y con el JIT.
+struct P { int life, string c }
+
+fn cut(ref [P] ps) {
+    var [P] v = []
+    for q in ps { if q.life > 1 { push(v, q) } }
+    ps = v
+}
+fn nums(ref [int] a) { a = [7, 8, 9]  push(a, 10) }
+fn textos(ref [string] a) { a = [a[0] + "!", "z"] }
+fn filas(ref [[int]] a) { a = [[1], [2, 3]] }
+fn mapa(ref {string: int} d) { d = {"x": 1, "y": 2} }
+fn mismo(ref [int] a) { a = a }
+
+fn main() {
+    var [P] a = [P { life: 1, c: "a" }, P { life: 5, c: "b" }]
+    cut(a)
+    print(len(a), a)
+    var [int] n = [1]
+    for i in 0..1000 { nums(n) }
+    print(n)
+    var [string] t = ["hola"]
+    textos(t)
+    print(t)
+    var [[int]] f = [[0]]
+    filas(f)
+    print(f)
+    var {string: int} d = {"a": 0}
+    mapa(d)
+    print(len(d), d["y"])
+    mismo(n)
+    print(n)
+}

@@ -154,6 +154,11 @@ extern "C" fn rt_arr_free(h: *mut Hdr, words: i64) {
 }
 
 /// Libera un array de strings: sus elementos (propios del array) y luego el array.
+/// Intercambia el contenido de dos arrays sin cambiar sus direcciones (reasignar un parámetro `ref`).
+extern "C" fn rt_arr_swap(a: *mut Hdr, b: *mut Hdr) {
+    unsafe { std::ptr::swap(a, b) }
+}
+
 extern "C" fn rt_arr_free_str(h: *mut Hdr) {
     if h.is_null() { return; }
     unsafe {
@@ -444,7 +449,7 @@ pub fn compile(p: &Program) -> R<Jit> {
     let isa = cranelift_native::builder().map_err(|e| e.to_string())?
         .finish(settings::Flags::new(fb)).map_err(|e| e.to_string())?;
     let mut jb = JITBuilder::with_isa(isa, cranelift_module::default_libcall_names());
-    let syms: [(&str, *const u8); 29] = [
+    let syms: [(&str, *const u8); 30] = [
         ("rt_fn_static", rt_fn_static as *const u8),
         ("rt_closure_new", rt_closure_new as *const u8),
         ("rt_take_err", rt_take_err as *const u8),
@@ -462,6 +467,7 @@ pub fn compile(p: &Program) -> R<Jit> {
         ("rt_arr_push_slot", rt_arr_push_slot as *const u8),
         ("rt_arr_clone", rt_arr_clone as *const u8),
         ("rt_arr_free", rt_arr_free as *const u8),
+        ("rt_arr_swap", rt_arr_swap as *const u8),
         ("rt_trash", rt_trash as *const u8),
         ("rt_drain", rt_drain as *const u8),
         ("rt_arr_free_str", rt_arr_free_str as *const u8),
@@ -480,7 +486,7 @@ pub fn compile(p: &Program) -> R<Jit> {
     let mut module = JITModule::new(jb);
 
     let i64t = types::I64;
-    let imports: [(&'static str, Vec<types::Type>, Vec<types::Type>); 29] = [
+    let imports: [(&'static str, Vec<types::Type>, Vec<types::Type>); 30] = [
         ("rt_fn_static", vec![i64t], vec![i64t]),
         ("rt_closure_new", vec![i64t, i64t], vec![i64t]),
         ("rt_print_int", vec![i64t], vec![]),
@@ -497,6 +503,7 @@ pub fn compile(p: &Program) -> R<Jit> {
         ("rt_arr_push_slot", vec![i64t, i64t], vec![i64t]),
         ("rt_arr_clone", vec![i64t, i64t], vec![i64t]),
         ("rt_arr_free", vec![i64t, i64t], vec![]),
+        ("rt_arr_swap", vec![i64t, i64t], vec![]),
         ("rt_trash", vec![i64t, i64t, i64t], vec![]),
         ("rt_drain", vec![], vec![]),
         ("rt_arr_free_str", vec![i64t], vec![]),
@@ -562,6 +569,7 @@ pub fn compile(p: &Program) -> R<Jit> {
         }
     }
     *ARRS.lock().unwrap() = layouts.iter().map(|l| l.arrs).collect();
+    *VOLATILE.lock().unwrap() = volatile_globals(p);
 
     // Declarar funciones
     let mut funcs: HashMap<String, FInfo> = HashMap::new();
@@ -605,11 +613,11 @@ pub fn compile(p: &Program) -> R<Jit> {
     let top_sig = module.make_signature();
     let top_id = module.declare_function("__spork_top", Linkage::Export, &top_sig).map_err(|e| e.to_string())?;
     let main_is_root = only_called_from_top(p);
-    define(&mut module, &rt, &funcs, &layouts, &sids, &mut globals, top_id, &[], Ty::V, &p.stmts, true, false, top_id.as_u32(), true, false, None)?;
+    define(&mut module, &rt, &funcs, &layouts, &sids, &mut globals, top_id, &[], Ty::V, &p.stmts, true, false, top_id.as_u32(), true, false, None, &[])?;
 
     for (id, ps, ret, f) in &sigs {
         let root = main_is_root && f.name == "main";
-        define(&mut module, &rt, &funcs, &layouts, &sids, &mut globals, *id, ps, *ret, &f.body, false, f.memo, id.as_u32(), root, f.fast, f.accel.as_deref().map(|a| (a, f.line)))
+        define(&mut module, &rt, &funcs, &layouts, &sids, &mut globals, *id, ps, *ret, &f.body, false, f.memo, id.as_u32(), root, f.fast, f.accel.as_deref().map(|a| (a, f.line)), &f.refs)
             .map_err(|e| en_sitio(e, &f.name))?;
     }
 
@@ -655,7 +663,7 @@ fn define(
     module: &mut JITModule, rt: &HashMap<&'static str, FuncId>, funcs: &HashMap<String, FInfo>,
     layouts: &Vec<Layout2>, sids: &HashMap<String, usize>, globals: &mut HashMap<String, (i64, Ty)>,
     id: FuncId, params: &[(String, Ty)], ret: Ty, body: &[Stmt], call_main: bool,
-    memo: bool, fid: u32, drains: bool, fast: bool, accel: Option<(&str, usize)>,
+    memo: bool, fid: u32, drains: bool, fast: bool, accel: Option<(&str, usize)>, refs: &[String],
 ) -> R<()> {
     let mut ctx = module.make_context();
     let mut fbc = FunctionBuilderContext::new();
@@ -672,13 +680,14 @@ fn define(
         let mut tr = Tr {
             b, module, rt, funcs, layouts, sids, globals,
             scopes: vec![HashMap::new()], lets: vec![vec![]], loops: vec![], loop_depth: vec![], ret, sret,
-            fid, memo_vars: vec![], memo_slot: None, handlers: vec![], errmode: err_mode(), drains, each_depth: 0, fast, fresh: Default::default(),
+            fid, memo_vars: vec![], memo_slot: None, handlers: vec![], errmode: err_mode(), drains, each_depth: 0, fast, fresh: Default::default(), ref_vars: Default::default(),
         };
         for (i, (n, t)) in params.iter().enumerate() {
             let v = tr.b.block_params(entry)[i + sret_off];
             let var = tr.b.declare_var(cl(*t).unwrap());
             tr.b.def_var(var, v);
             tr.scopes[0].insert(n.clone(), (var, *t));
+            if refs.contains(n) { tr.ref_vars.insert(var.as_u32()); }
         }
         // Prólogo de caché para @memo int -> int
         if memo && ret == Ty::I && !params.is_empty() && params.iter().all(|(_, t)| *t == Ty::I) {
@@ -812,6 +821,30 @@ fn en_sitio(e: String, sitio: &str) -> String {
     format!("{} [en {}]", e, sitio)
 }
 
+/// Globales que alguna función asigna (o pasa a un parámetro `ref`).
+static VOLATILE: std::sync::Mutex<std::collections::BTreeSet<String>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+fn volatile_globals(p: &Program) -> std::collections::BTreeSet<String> {
+    let mut out = std::collections::BTreeSet::new();
+    let refs: HashMap<&str, Vec<usize>> = p.funcs.iter().filter(|f| !f.refs.is_empty())
+        .map(|f| (f.name.as_str(), f.params.iter().enumerate().filter(|(_, (n, _))| f.refs.contains(n)).map(|(i, _)| i).collect())).collect();
+    for s in &p.stmts {
+        if let Stmt::Let { name, global: true, .. } = s {
+            if p.funcs.iter().any(|f| body_assigns(&f.body, name)) { out.insert(name.clone()); }
+        }
+    }
+    let mut all: Vec<Stmt> = p.stmts.clone();
+    for f in &p.funcs { all.extend(f.body.iter().cloned()); }
+    crate::hof::for_exprs(&mut all, &mut |e: &mut Expr| {
+        if let EK::Call(f, args) = &e.k {
+            for &i in refs.get(f.as_str()).map(|v| v.as_slice()).unwrap_or(&[]) {
+                if let Some(n) = args.get(i).and_then(root_var) { out.insert(n.to_string()); }
+            }
+        }
+    });
+    out
+}
+
 fn is_place(e: &Expr) -> bool { matches!(e.k, EK::Var(_) | EK::Field(..) | EK::Index(..)) }
 
 struct Tr<'a> {
@@ -845,6 +878,8 @@ struct Tr<'a> {
     each_depth: usize,
     /// índices `j[k]` ya generados: su resultado es propio, no prestado
     fresh: std::collections::HashSet<usize>,
+    /// variables que son parámetros `ref`
+    ref_vars: std::collections::HashSet<u32>,
 }
 
 impl<'a> Tr<'a> {
@@ -1766,8 +1801,14 @@ impl<'a> Tr<'a> {
                                 let (v, vt) = self.own_value(value)?;
                                 if vt != t { return Err("JIT: tipos distintos en asignación".into()); }
                                 let old = self.b.use_var(var);
-                                self.call_rt("rt_dict_free", &[old]);
-                                self.b.def_var(var, v);
+                                if self.ref_vars.contains(&var.as_u32()) {
+                                    // el que llama conserva `old`: se le da el contenido nuevo y se libera el viejo
+                                    self.call_rt("rt_dict_swap", &[old, v]);
+                                    self.call_rt("rt_dict_free", &[v]);
+                                } else {
+                                    self.call_rt("rt_dict_free", &[old]);
+                                    self.b.def_var(var, v);
+                                }
                             }
                             Ty::A(_) => {
                                 if op != "=" { return Err("JIT: operador compuesto sobre array".into()); }
@@ -1775,9 +1816,15 @@ impl<'a> Tr<'a> {
                                 if vt != t { return Err("JIT: tipos distintos en asignación".into()); }
                                 if let Ty::A(e) = t {
                                     let old = self.b.use_var(var);
-                                    self.arr_free(old, e);
+                                    if self.ref_vars.contains(&var.as_u32()) {
+                                        // el que llama conserva `old`: se le da el contenido nuevo y se libera el viejo
+                                        self.call_rt("rt_arr_swap", &[old, v]);
+                                        self.arr_free(v, e);
+                                    } else {
+                                        self.arr_free(old, e);
+                                        self.b.def_var(var, v);
+                                    }
                                 }
-                                self.b.def_var(var, v);
                             }
                             Ty::Str | Ty::J => {
                                 // s += x  y  s = s + x  añaden en el sitio (la variable es la única dueña)
@@ -2074,7 +2121,19 @@ impl<'a> Tr<'a> {
 
     // ----- expresiones -----
 
+    /// Un string leído de una global que alguna función cambia no se puede prestar: quien lo usa puede llamar
+    /// (en la misma expresión o dentro de la función que lo recibe) a algo que la reasigne y lo libere. Se copia.
     fn ex(&mut self, e: &Expr) -> R<(Value, Ty)> {
+        let (v, t) = self.ex_borrow(e)?;
+        if matches!(t, Ty::Str | Ty::J) && self.is_place(e) && root_var(e).map_or(false, |n| self.lookup(n).is_none() && VOLATILE.lock().unwrap().contains(n)) {
+            let c = self.call_rt_ret("rt_str_clone", &[v]);
+            self.fresh.insert(e as *const Expr as usize);
+            return Ok((c, t));
+        }
+        Ok((v, t))
+    }
+
+    fn ex_borrow(&mut self, e: &Expr) -> R<(Value, Ty)> {
         match &e.k {
             EK::Int(i) => Ok((self.iconst(*i), Ty::I)),
             EK::Float(f) => Ok((self.b.ins().f64const(*f), Ty::F)),

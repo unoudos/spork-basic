@@ -69,6 +69,11 @@ pub extern "C" fn rt_dict_new(kstr: i64, vkind: i64) -> i64 {
     Box::into_raw(Box::new(JD { ents: Vec::new(), idx_i: HashMap::default(), idx_s: HashMap::default(), kstr: kstr != 0, vkind })) as i64
 }
 
+/// Intercambia el contenido de dos diccionarios sin cambiar sus direcciones (reasignar un parámetro `ref`).
+pub extern "C" fn rt_dict_swap(a: i64, b: i64) {
+    unsafe { std::ptr::swap(a as *mut JD, b as *mut JD) }
+}
+
 pub extern "C" fn rt_dict_free(h: i64) {
     if h == 0 { return; }
     let b = unsafe { Box::from_raw(h as *mut JD) };
@@ -221,6 +226,7 @@ pub fn table() -> Vec<(&'static str, *const u8, &'static str, &'static str)> {
     vec![
         ("rt_dict_new", rt_dict_new as *const u8, "ii", "i"),
         ("rt_dict_free", rt_dict_free as *const u8, "i", ""),
+        ("rt_dict_swap", rt_dict_swap as *const u8, "ii", ""),
         ("rt_dict_clone", rt_dict_clone as *const u8, "i", "i"),
         ("rt_dict_set", rt_dict_set as *const u8, "iii", ""),
         ("rt_dict_get", rt_dict_get as *const u8, "iii", "i"),

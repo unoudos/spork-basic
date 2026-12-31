@@ -1,0 +1,27 @@
+// Una función que recibe un texto de una global sigue viendo el valor aunque otra cambie la global.
+import json
+struct P { string s }
+var string g = "a" + "bcdefghijklmnopqrstuvwxyz"
+var [string] l = ["b" + "cdefghijklmnopqrstuvwxyz"]
+var {string: string} d = {"k": "c" + "defghijklmnopqrstuvwxyz"}
+var P p = P { s: "d" + "efghijklmnopqrstuvwxyz" }
+var json j = json.parse("[\"abcdefghijklmnopqrstuvwxyz\"]")
+
+fn change() -> string {
+    g = "n" + "1"
+    g += "2"
+    l[0] = "n" + "3"
+    d["k"] = "n" + "4"
+    p.s = "n" + "5"
+    j = json.parse("[1]")
+    return "-"
+}
+fn show(string a, string b, string c, string e, json f) {
+    change()
+    print(a, b, c, e, f)
+}
+fn main() {
+    show(g, l[0], d["k"], p.s, j)
+    print(g + change(), l[0], change())
+    print(g, l[0], d["k"], p.s, j)
+}
