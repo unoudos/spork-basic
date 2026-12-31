@@ -3,6 +3,7 @@
 // Reciben año, mes y día gregorianos.
 
 import calendario as cal
+import cal_horas as horas
 
 // China 1900-2099: bits 0..12 = meses de 30 días; lo que pasa de 8192 = mes intercalar
 global let CHINO = [
@@ -373,11 +374,31 @@ struct Evento { int minuto, string texto }
 
 fn minuto_de(float jd) -> int { return hora_espana(int(round((jd - 2440587.5) * 1440.0))) }
 
-// equinoccios, solsticios, lunas y eclipses, en orden y con hora peninsular
-fn eventos(int anio) -> [Evento] {
+// ---------- cómputo: ciclo metónico, número áureo y epacta ----------
+// posición del año en el ciclo de 19 años (1..19)
+fn numero_aureo(int anio) -> int { return cal.resto(anio, 19) + 1 }
+
+// primer año del ciclo metónico al que pertenece (dura 19 años, 235 lunaciones)
+fn inicio_metonico(int anio) -> int { return anio - cal.resto(anio, 19) }
+
+// epacta gregoriana (0..29): edad convencional de la luna eclesiástica al empezar el año
+fn epacta(int anio) -> int {
+    let siglo = anio / 100 + 1
+    let solar = 3 * siglo / 4 - 12
+    let lunar = (8 * siglo + 5) / 25 - 5
+    return cal.resto(11 * numero_aureo(anio) + 20 + lunar - solar, 30)
+}
+
+fn minuto_en(float jd, string zona) -> int {
+    let utc = int(round((jd - 2440587.5) * 1440.0))
+    return utc + horas.desfase(utc, zona)
+}
+
+// equinoccios, solsticios, lunas y eclipses, en orden y con la hora de la zona (ver cal_horas.zonas())
+fn eventos_en(int anio, string zona) -> [Evento] {
     var [Evento] r = []
     let nombres = ["equinoccio de primavera", "solsticio de verano", "equinoccio de otoño", "solsticio de invierno"]
-    for n in 0..4 { push(r, Evento { minuto: minuto_de(estacion(anio, n)), texto: nombres[n] }) }
+    for n in 0..4 { push(r, Evento { minuto: minuto_en(estacion(anio, n), zona), texto: nombres[n] }) }
     var k = floor((float(anio) - 2000.0) * 12.3685) - 2.0
     for i in 0..17 {
         for fase in 0..2 {
@@ -386,7 +407,7 @@ fn eventos(int anio) -> [Evento] {
             var texto = "luna nueva"
             var kk = k
             if llena { jd = luna_llena(k)  texto = "luna llena"  kk = k + 0.5 }
-            let m = minuto_de(jd)
+            let m = minuto_en(jd, zona)
             if cal.de_dias(cal.suelo(m, 1440)).anio == anio {
                 push(r, Evento { minuto: m, texto: texto })
                 let ec = eclipse(kk)
@@ -407,6 +428,9 @@ fn eventos(int anio) -> [Evento] {
     }
     return r
 }
+
+// lo mismo con hora peninsular
+fn eventos(int anio) -> [Evento] { return eventos_en(anio, "madrid") }
 
 // lo que coincide con una fecha concreta
 fn coincide(int a, int m, int d) -> [string] {

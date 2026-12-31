@@ -3,6 +3,8 @@
 //   spk calendario_consola.sb 2027-02-06               -> esa fecha
 //   spk calendario_consola.sb lunas 2027               -> lunas llenas
 //   spk calendario_consola.sb eventos 2027             -> solsticios, equinoccios, lunas y eclipses
+//   spk calendario_consola.sb eventos 2027 tokio       -> lo mismo, con la hora de otra zona
+//   spk calendario_consola.sb aureo 2027               -> número áureo, epacta y ciclo metónico
 //   spk calendario_consola.sb festivos 2027            -> festivos de Málaga
 //   spk calendario_consola.sb laborables 2027-01-01 2027-03-31
 //   spk calendario_consola.sb cita 2027-02-14 18:30 anual "Aniversario"   (no, diaria, semanal, mensual, anual)
@@ -41,8 +43,18 @@ if orden == "lunas" {
     os.exit(0)
 }
 if orden == "eventos" {
-    print("Fechas señaladas de #{a[1]} (hora peninsular española)")
-    for ev in otros.eventos(int(a[1])) { imprime_momento(ev.minuto, ev.texto) }
+    var zona = ZONA
+    if len(a) > 2 { zona = a[2] }
+    print("Fechas señaladas de #{a[1]} (hora de #{zona})")
+    for ev in otros.eventos_en(int(a[1]), zona) { imprime_momento(ev.minuto, ev.texto) }
+    os.exit(0)
+}
+if orden == "aureo" {
+    let anio = int(a[1])
+    let inicio = otros.inicio_metonico(anio)
+    print("Número áureo: #{otros.numero_aureo(anio)}")
+    print("Epacta: #{otros.epacta(anio)}")
+    print("Ciclo metónico: #{inicio}-#{inicio + 18}")
     os.exit(0)
 }
 if orden == "festivos" {
