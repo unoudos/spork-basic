@@ -134,3 +134,78 @@ fn tile_at([int] mapa, int cols, int tw, int th, int px, int py) -> int {
     if i >= len(mapa) { return -1 }
     return mapa[i]
 }
+
+// ---- partículas ----
+// Nieve, chispas, humo y fuego. El programa guarda la lista y la pasa por `ref`:
+//   var [game.Particle] ps = []
+//   game.emit(ps, "snow", random(800), 0, 2, 600)     // tipo, x, y, cuántas, máximo en la lista
+//   ps = game.update_particles(ps, dt, 20.0)          // dt en ms; viento en píxeles por segundo
+//   game.draw_particles(ps)                           // después de ui.clear
+struct Particle { float x, y, vx, vy, gravity, int life, size, string color }
+
+// Número al azar entre a y b (los dos incluidos).
+fn between(int a, int b) -> float { return float(a + random(b - a + 1)) }
+
+// Añade hasta `n` partículas en (x, y) sin pasar de `max`. Tipos: "snow", "spark", "smoke" y "fire".
+fn emit(ref [Particle] ps, string tipo, int x, int y, int n, int max) {
+    for i in 0..n {
+        if len(ps) >= max { break }
+        var p = Particle { x: float(x), y: float(y), vx: 0.0, vy: 0.0, gravity: 0.0, life: 1000, size: 2, color: "white" }
+        if tipo == "snow" {
+            p.vx = between(-15, 15)
+            p.vy = between(30, 80)
+            p.life = 15000
+            p.size = 1 + random(3)
+        } else if tipo == "spark" {
+            p.vx = between(-200, 200)
+            p.vy = between(-260, 60)
+            p.gravity = 400.0
+            p.life = 400 + random(600)
+            p.color = "yellow"
+        } else if tipo == "smoke" {
+            p.vx = between(-12, 12)
+            p.vy = between(-60, -25)
+            p.life = 1200 + random(1200)
+            p.size = 4 + random(5)
+            p.color = "gray"
+        } else if tipo == "fire" {
+            p.x = p.x + between(-12, 12)
+            p.vx = between(-15, 15)
+            p.vy = between(-110, -50)
+            p.life = 300 + random(500)
+            p.size = 3 + random(5)
+            p.color = "orange"
+            if random(3) == 0 { p.color = "red" }
+        } else {
+            fail("game.emit: tipo desconocido: " + tipo)
+        }
+        push(ps, p)
+    }
+}
+
+// Mueve las partículas `dt` milisegundos y devuelve las que siguen vivas:
+//   ps = game.update_particles(ps, dt, 0.0)
+fn update_particles([Particle] ps, int dt, float viento) -> [Particle] {
+    let s = float(dt) / 1000.0
+    var [Particle] vivas = []
+    for q in ps {
+        var p = q
+        p.life = p.life - dt
+        if p.life > 0 {
+            p.vy = p.vy + p.gravity * s
+            p.x = p.x + (p.vx + viento) * s
+            p.y = p.y + p.vy * s
+            push(vivas, p)
+        }
+    }
+    return vivas
+}
+
+// Pinta las partículas; en su último cuarto de segundo se van encogiendo.
+fn draw_particles([Particle] ps) {
+    for p in ps {
+        var r = p.size
+        if p.life < 250 { r = 1 + p.size * p.life / 250 }
+        ui.circle(int(p.x), int(p.y), r, p.color)
+    }
+}

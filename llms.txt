@@ -24,6 +24,7 @@ Referencia completa: [MANUAL.md](MANUAL.md). Ejemplos: carpeta `example/`. Instr
 - `x++` es una sentencia, no una expresión.
 - Una función anónima que devuelve algo necesita `-> tipo`.
 - Todo bucle de ventana necesita `ui.wait(ms)` o `game.frame(fps)`.
+- Partículas: `var [game.Particle] ps = []`, `game.emit(ps, "snow"|"spark"|"smoke"|"fire", x, y, n, max)`, `ps = game.update_particles(ps, dt_ms, viento)`, `game.draw_particles(ps)`.
 - No hay clases: usa `struct` y funciones.
 
 ## Lo básico

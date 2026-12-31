@@ -1,0 +1,10 @@
+import game
+fn main() {
+    var [game.Particle] ps = []
+    game.emit(ps, "snow", 100, 0, 5, 3)
+    print(len(ps))
+    ps = game.update_particles(ps, 100, 0.0)
+    print(len(ps), ps[0].y > 0.0)
+    ps = game.update_particles(ps, 20000, 0.0)
+    print(len(ps))
+}

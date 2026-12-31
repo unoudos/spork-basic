@@ -1608,6 +1608,25 @@ while true {
 
 Hay un Pong completo en `example/pong/pong_game.sb`.
 
+**Partículas.** Nieve (`"snow"`), chispas (`"spark"`), humo (`"smoke"`) y fuego (`"fire"`). El programa guarda la lista:
+
+```sb
+import game
+import ui
+
+ui.window("Nieve", 800, 500)
+var [game.Particle] nieve = []
+while true {
+    let dt = game.frame(60)
+    game.emit(nieve, "snow", random(800), 0, 2, 500)   // tipo, x, y, cuántas, máximo de la lista
+    nieve = game.update_particles(nieve, dt, 20.0)     // dt en ms; viento en píxeles por segundo
+    ui.clear("black")
+    game.draw_particles(nieve)
+}
+```
+
+El máximo de `emit` cuenta todas las partículas de la lista: para mezclar efectos, usa una lista por efecto. Demo en `example/particulas/particulas.sb`. En `compose`, `game.pressed()` funciona; las teclas todavía no.
+
 ## 14. Otros destinos y empaquetado
 
 La **primera línea** del programa puede pedir otro destino al hacer `spk run`:

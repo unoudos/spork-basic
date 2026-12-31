@@ -1,0 +1,33 @@
+// Partículas de `game`: nieve, una hoguera con humo y chispas al hacer clic o tocar.
+// El deslizador cambia el viento.
+import game
+import ui
+
+ui.window("Partículas", 800, 500)
+let Viento = ui.slider(12, 40, 220, 24, -100, 100, 0)
+var [game.Particle] nieve = []
+var [game.Particle] humo = []
+var [game.Particle] fuego = []
+var [game.Particle] chispas = []
+
+while true {
+    let dt = game.frame(60)
+    let viento = float(ui.value(Viento))
+
+    game.emit(nieve, "snow", random(800), 0, 2, 500)
+    game.emit(humo, "smoke", 400, 430, 1, 80)
+    game.emit(fuego, "fire", 400, 470, 4, 250)
+    if game.pressed() { game.emit(chispas, "spark", ui.mouse_x(), ui.mouse_y(), 12, 300) }
+
+    nieve = game.update_particles(nieve, dt, viento)
+    humo = game.update_particles(humo, dt, viento * 0.5)
+    fuego = game.update_particles(fuego, dt, viento * 0.5)
+    chispas = game.update_particles(chispas, dt, viento)
+
+    ui.clear("#10203a")
+    game.draw_particles(humo)
+    game.draw_particles(fuego)
+    game.draw_particles(chispas)
+    game.draw_particles(nieve)
+    ui.text(12, 24, "Partículas: #{len(nieve) + len(humo) + len(fuego) + len(chispas)}   Viento: #{int(viento)}", "white")
+}

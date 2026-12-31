@@ -86,6 +86,7 @@ object SbUi {
     @Volatile var paused = false
     @Volatile var mx = 0L
     @Volatile var my = 0L
+    @Volatile var down = false          // dedo o botón del ratón apretado
 
     @Synchronized fun draw(f: SbCmd) { pending.add(f); dirty = true }
     @Synchronized fun clear(c: Color) { pending.clear(); dirty = true; back = c }
@@ -253,7 +254,7 @@ fun sbui_play_sound(p: String): Unit = sb_no("play_sound")
 fun sbui_play_sound_loop(p: String): Unit = sb_no("play_sound_loop")
 fun sbui_play_sound_loop_volume(p: String, v: Long): Unit = sb_no("play_sound_loop_volume")
 fun sbui_stop_sound(): Unit = sb_no("stop_sound")
-fun sbui_key_down(k: String): Boolean = sb_no("key_down")
+fun sbui_key_down(k: String): Boolean = if (k == "mouse") SbUi.down else sb_no("key_down")
 fun sbui_mouse_x(): Long = SbUi.mx
 fun sbui_mouse_y(): Long = SbUi.my
 
@@ -281,7 +282,9 @@ private fun SbWindow(w: Long, h: Long) {
     Box(Modifier.requiredSize(w.toInt().dp, h.toInt().dp).pointerInput(Unit) {
         awaitPointerEventScope {
             while (true) {
-                val p = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull()?.position ?: continue
+                val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull() ?: continue
+                SbUi.down = change.pressed
+                val p = change.position
                 SbUi.mx = (p.x / density).toLong()
                 SbUi.my = (p.y / density).toLong()
             }
