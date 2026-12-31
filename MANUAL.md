@@ -240,6 +240,41 @@ loop {                                // bucle sin fin
 
 `continue` salta a la siguiente vuelta.
 
+### Rangos
+
+Como en Rust: `a..b` no incluye el final y `a..=b` sí.
+
+```sb
+for i in 0..3  { print(i) }           // 0 1 2
+for i in 0..=3 { print(i) }           // 0 1 2 3
+```
+
+La variable del `for` es nueva y solo existe dentro del bucle: si fuera había otra con el mismo nombre, no cambia.
+
+### `case`
+
+Elige una rama según un valor. Cada `when` admite varios valores separados por comas, rangos o las dos cosas; `else` es opcional y va el último.
+
+```sb
+let n = 3
+case n {
+    when 1, 2  { print("bajo") }
+    when 3..=5 { print("medio") }
+    when 6..10, 100 { print("alto") }  // 6 a 9, o 100
+    else       { print("otro") }
+}
+
+case "sábado" {
+    when "sábado", "domingo" { print("finde") }
+    else { print("laborable") }
+}
+```
+
+- Solo se ejecuta la primera rama que encaja: no hace falta `break`. Un `break` o `continue` dentro actúa sobre el bucle que haya alrededor.
+- El valor se calcula una sola vez.
+- `case` es una sentencia, no devuelve un valor: se asigna o se hace `return` dentro de cada rama. En una función, pon el `return` de reserva en el `else`.
+- `case` y `when` no son palabras reservadas.
+
 ## 6. Funciones
 
 `func` y `fn` son lo mismo. El tipo va delante del nombre.

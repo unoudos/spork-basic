@@ -164,6 +164,12 @@ pub fn lex(src: &str) -> Result<Vec<Token>, String> {
             out.push(tok(kind, text, line));
             continue;
         }
+        // `a..=b`: rango que incluye el final
+        if ch == '.' && c.get(i + 1) == Some(&'.') && c.get(i + 2) == Some(&'=') {
+            out.push(tok(Kind::Sym, "..=".to_string(), line));
+            i += 3;
+            continue;
+        }
         if i + 1 < c.len() {
             let two: String = [ch, c[i + 1]].iter().collect();
             if ["==", "!=", "<=", ">=", "&&", "||", "->", "=>", "|>", "..", "+=", "-=", "*=", "/=", "%=", "++", "--"].contains(&two.as_str()) {

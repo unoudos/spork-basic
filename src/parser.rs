@@ -539,6 +539,73 @@ impl Parser {
         e
     }
 
+    /// ¿Empieza aquí un `case sujeto { when ... }`? Si no (una variable o función llamada `case`), no consume nada.
+    fn case_head(&mut self) -> Option<Expr> {
+        let (p, nlam, lifted) = (self.p, self.nlam, self.lifted.len());
+        self.next(); // 'case'
+        if let Ok(e) = self.cond() {
+            let arm = |t: &Token| (t.kind == Kind::Ident && t.text == "when") || (t.kind == Kind::Kw && t.text == "else");
+            if self.is_sym("{") && arm(self.at(1)) { self.next(); return Some(e); }
+        }
+        self.p = p;
+        self.nlam = nlam;
+        self.lifted.truncate(lifted);
+        None
+    }
+
+    /// Se traduce a `if / else if`, así vale igual en todos los destinos. El sujeto se calcula una sola vez.
+    fn case_stmt(&mut self, subject: Expr, line: usize) -> R<Stmt> {
+        let bin = |op: &str, a: Expr, b: Expr| { let l = b.line; Expr { k: EK::Bin(op.to_string(), Box::new(a), Box::new(b)), line: l } };
+        let (name, bind) = match &subject.k {
+            EK::Var(v) => (v.clone(), None),
+            _ => {
+                let tmp = format!("it${}", self.nlam);
+                self.nlam += 1;
+                (tmp.clone(), Some(Stmt::Let { name: tmp, ty: None, mutable: false, global: false, init: subject, line }))
+            }
+        };
+        let mut arms = vec![];
+        let mut other = vec![];
+        while !self.is_sym("}") {
+            if self.is_kw("else") {
+                self.next();
+                other = self.block()?;
+                if !self.is_sym("}") { return Err(self.err("'else' tiene que ser lo último del 'case'")); }
+                break;
+            }
+            if !(self.peek().kind == Kind::Ident && self.peek().text == "when") { return Err(self.err("se esperaba 'when', 'else' o '}' en el 'case'")); }
+            self.next();
+            let mut test: Option<Expr> = None;
+            loop {
+                let v = self.cond()?;
+                let var = Expr { k: EK::Var(name.clone()), line: v.line };
+                let one = if self.is_sym("..") || self.is_sym("..=") {
+                    let op = if self.next().text == "..=" { "<=" } else { "<" };
+                    let to = self.cond()?;
+                    bin("&&", bin(">=", var.clone(), v), bin(op, var, to))
+                } else {
+                    bin("==", var, v)
+                };
+                test = Some(match test { Some(t) => bin("||", t, one), None => one });
+                if !self.eat_sym(",") { break; }
+            }
+            let body = self.block()?;
+            arms.push((test.unwrap(), body));
+        }
+        self.next(); // '}'
+        let mut chain = other;
+        for (cond, then) in arms.into_iter().rev() { chain = vec![Stmt::If { cond, then, els: chain }]; }
+        // una sola sentencia delante (la del sujeto, si hace falta) y el `if` detrás
+        let mut out = match chain.as_slice() {
+            [Stmt::If { .. }] => chain,
+            _ => vec![Stmt::If { cond: Expr { k: EK::Bool(true), line }, then: chain, els: vec![] }],
+        };
+        match bind {
+            Some(b) => { self.extra.extend(out); Ok(b) }
+            None => Ok(out.remove(0)),
+        }
+    }
+
     fn stmt(&mut self) -> R<Stmt> {
         let line = self.peek().line;
         if self.is_kw("let") || self.is_kw("var") {
@@ -565,6 +632,10 @@ impl Parser {
             self.next();
             let body = self.block()?;
             return Ok(Stmt::While { cond: Expr { k: EK::Bool(true), line }, body });
+        }
+        // `case x { when 1, 2 { } when 3..=5 { } else { } }` (`case` y `when` solo son palabras especiales aquí)
+        if self.peek().kind == Kind::Ident && self.peek().text == "case" {
+            if let Some(subject) = self.case_head() { return self.case_stmt(subject, line); }
         }
         if self.is_kw("while") {
             self.next();
@@ -619,8 +690,12 @@ impl Parser {
                 let bind = Stmt::Let { name: tmp.clone(), ty: None, mutable: false, global: false, init: a, line };
                 return Ok(Stmt::If { cond: Expr { k: EK::Bool(true), line }, then: vec![bind, each], els: vec![] });
             }
-            if self.eat_sym("..") {
-                let b = self.cond()?;
+            // `a..b` no incluye el final; `a..=b` sí (es `a..b + 1`)
+            let inclusive = self.is_sym("..=");
+            if inclusive || self.is_sym("..") {
+                self.next();
+                let mut b = self.cond()?;
+                if inclusive { let l = b.line; b = Expr { k: EK::Bin("+".to_string(), Box::new(b), Box::new(Expr { k: EK::Int(1), line: l })), line: l }; }
                 let body = self.block()?;
                 return Ok(Stmt::Range { var, from: a, to: b, body });
             }

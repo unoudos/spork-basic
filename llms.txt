@@ -41,6 +41,12 @@ push(v, 3)
 push(v, 4)
 for x in v { total += x }
 for i in 0..3 { total += i }          // 0, 1, 2
+for i in 0..=3 { total += i }         // 0, 1, 2, 3 (incluye el final)
+case total {                          // primera rama que encaja; sin break
+    when 1, 2 { print("bajo") }
+    when 3..=9 { print("medio") }     // rangos: a..b sin b, a..=b con b
+    else { print("otro") }
+}
 
 var {string: int} edades = {"Ana": 31}
 edades["Leo"] = 8
