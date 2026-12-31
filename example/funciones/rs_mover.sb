@@ -1,0 +1,29 @@
+// `#@rs`: una variable se mueve en su ultimo uso; la salida no cambia
+struct P { string n, int v }
+fn eco(string s) -> string { return s + "!" }
+fn main() {
+    var [P] out = []
+    for i in 0..3 {
+        var s = "a" + str(i)
+        var t = s
+        print(s, t)
+        var u = s
+        var p = P { n: u, v: i }
+        push(out, p)
+        var q = "q" + str(i)
+        if i > 0 { var r = q  print(r, q) }
+        var w = "w"
+        for k in 0..2 { var z = w  print(z) }
+        var x = "x"
+        x = eco(x)
+        var y = x
+        print("#{y} fin")
+        var d = {"a": 1}
+        var e = d
+        print(len(e))
+        var m = "m"
+        try { var m2 = m  print(m2) } catch err { print(err) }
+        try { var k2 = "k"  var k3 = k2  print(k3) } catch err2 { print(err2) }
+    }
+    for o in out { var c = o  c.v += 9  print(c.n, c.v) }
+}

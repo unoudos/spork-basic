@@ -215,6 +215,8 @@ struct Em<'a> {
     /// parámetros `&T` y `&mut T` de la función actual
     borrowed: HashSet<String>,
     mutref: HashSet<String>,
+    movable: HashSet<String>,
+    loop_var: Option<String>,
     helpers: BTreeSet<&'static str>,
     line_no: usize,
     uid: usize,
@@ -230,7 +232,7 @@ pub fn emit(p: &Program) -> Result<Output, String> {
         structs: p.structs.iter().map(|s| (s.name.as_str(), s)).collect(),
         funcs: p.funcs.iter().map(|f| (f.name.as_str(), f)).collect(),
         globals: HashMap::new(), touches: HashMap::new(), out: String::new(), ind: 0, errs: vec![], scopes: vec![],
-        borrowed: HashSet::new(), mutref: HashSet::new(), helpers: BTreeSet::new(), line_no: 0, uid: 0, loops: 0, tries: vec![], ret: Type::Void,
+        borrowed: HashSet::new(), mutref: HashSet::new(), movable: HashSet::new(), loop_var: None, helpers: BTreeSet::new(), line_no: 0, uid: 0, loops: 0, tries: vec![], ret: Type::Void,
         rs_groups: crate::rs::sources(),
     };
     for s in &p.stmts {
@@ -570,7 +572,7 @@ impl<'a> Em<'a> {
                     };
                 }
                 let t = self.lookup(n).cloned().unwrap_or(Type::Any);
-                if self.mutref.contains(n) { format!("(*{}).clone()", id(n)) } else if copy(&t) { id(n) } else { format!("{}.clone()", id(n)) }
+                if self.mutref.contains(n) { format!("(*{}).clone()", id(n)) } else if copy(&t) || (self.movable.contains(n) && !self.borrowed.contains(n)) { id(n) } else { format!("{}.clone()", id(n)) }
             }
             EK::Field(..) | EK::Index(..) => {
                 if let EK::Index(b, i) = &e.k {
@@ -981,15 +983,38 @@ impl<'a> Em<'a> {
         self.ret = Type::Void;
     }
 
-    fn block(&mut self, b: &[Stmt]) {
+    fn block(&mut self, b: &[Stmt]) { self.block_with(b, None) }
+
+    /// `var_bucle`: la variable de un `for`, que es nueva en cada vuelta
+    fn block_with(&mut self, b: &[Stmt], var_bucle: Option<&str>) {
         self.ind += 1;
         self.scopes.push(HashMap::new());
+        self.loop_var = var_bucle.map(String::from);
         self.stmts(b);
         self.scopes.pop();
         self.ind -= 1;
     }
 
-    fn stmts(&mut self, b: &[Stmt]) { for s in b { self.stmt(s); } }
+    /// Traduce un bloque. Una variable declarada en él se mueve (sin clonar) en su último uso:
+    /// una sentencia sencilla que la nombra una sola vez y detrás de la cual no vuelve a aparecer.
+    fn stmts(&mut self, b: &[Stmt]) {
+        let mut locales: Vec<String> = self.loop_var.take().into_iter().collect();
+        // los bloques `rs{}` ven las variables por su nombre: ahí no se mueve nada
+        let txt: Vec<String> = b.iter().map(|s| format!("{:?}", s)).collect();
+        let nativo = txt.iter().any(|t| t.contains("__native"));
+        for (i, s) in b.iter().enumerate() {
+            let sencilla = matches!(s, Stmt::Let { .. } | Stmt::Assign { .. } | Stmt::Expr(_)) && !txt[i].contains("Bind(");
+            self.movable = if nativo || !sencilla { Default::default() } else {
+                locales.iter().filter(|n| {
+                    let n_q = format!("\"{}\"", n);
+                    txt[i].matches(&n_q).count() == 1 && !txt[i + 1..].iter().any(|t| t.contains(&n_q))
+                }).cloned().collect()
+            };
+            self.stmt(s);
+            self.movable.clear();
+            if let Stmt::Let { name, global: false, .. } = s { locales.push(name.clone()); }
+        }
+    }
 
     /// guarda `val` (una expresión ya traducida) en el lugar `target`; `op` es `=`, `+=`...
     fn assign(&mut self, target: &Expr, op: &str, val: String, needs_tmp: bool) {
@@ -1155,7 +1180,7 @@ impl<'a> Em<'a> {
                 self.line(&format!("for {} in {} {{", id(var), it));
                 self.scopes.push(HashMap::from([(var.clone(), et)]));
                 self.loops += 1;
-                self.block(body);
+                self.block_with(body, Some(var));
                 self.loops -= 1;
                 self.scopes.pop();
                 self.line("}");
